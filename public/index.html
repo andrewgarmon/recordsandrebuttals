@@ -20,6 +20,7 @@
         <li><a href="#albums">Albums</a></li>
         <li><a href="#listeners">Listeners</a></li>
         <li><a href="#genres">Genres</a></li>
+        <li><a href="#world">World</a></li>
         <li><a href="#stats">Stats</a></li>
       </ul>
     </nav>
@@ -87,6 +88,27 @@
       <p><small id="genre-note"></small></p>
     </section>
 
+    <section id="world" class="page" hidden>
+      <p id="world-summary"></p>
+      <div id="world-cards" class="cards names"></div>
+      <article>
+        <header>Popularity vs. our score <small id="world-pop-r"></small></header>
+        <div id="chart-world-pop" class="chart tall"></div>
+      </article>
+      <div class="grid">
+        <article><header>How we score by popularity</header><div id="chart-world-bands" class="chart"></div></article>
+        <article><header>How obscure everyone's picks are <small>(median Deezer fans)</small></header><div id="chart-world-pickers" class="chart"></div></article>
+      </div>
+      <article>
+        <header>Us vs. MusicBrainz raters <small id="world-comm-r"></small></header>
+        <div id="chart-world-comm" class="chart tall"></div>
+      </article>
+      <article><header>We liked it more than the world</header><div class="table-wrap"><table id="world-we-loved" class="striped"></table></div></article>
+      <article><header>The world liked it more than us</header><div class="table-wrap"><table id="world-they-loved" class="striped"></table></div></article>
+      <article><header>Whose taste matches the world <small>(correlation with popularity and with MusicBrainz ratings; own picks left out)</small></header><div class="table-wrap"><table id="world-listeners" class="striped"></table></div></article>
+      <p><small id="world-note"></small></p>
+    </section>
+
     <section id="stats" class="page" hidden>
       <div id="superlatives" class="cards"></div>
       <article><header>Who picks the best records? <small>(requester's own scores excluded)</small></header><div class="table-wrap"><table id="requester-table" class="striped"></table></div></article>
@@ -95,6 +117,15 @@
         <article><header>Release year vs. score <small id="pearson"></small></header><div id="chart-years" class="chart"></div></article>
       </div>
       <article><header>Club timeline</header><div id="chart-timeline" class="chart"></div></article>
+      <article>
+        <header>Album length <small id="length-r"></small></header>
+        <div id="length-cards" class="cards names"></div>
+        <div class="grid">
+          <div id="chart-length-scatter" class="chart"></div>
+          <div id="chart-length-bands" class="chart"></div>
+        </div>
+        <div class="table-wrap"><table id="length-listeners" class="striped"></table></div>
+      </article>
       <article><header>Hottest takes <small>(furthest from the rest of the club)</small></header><div class="table-wrap"><table id="hot-takes" class="striped"></table></div></article>
     </section>
   </main>

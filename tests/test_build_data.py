@@ -1,4 +1,5 @@
 import json
+from datetime import date
 
 import pytest
 
@@ -37,7 +38,7 @@ def test_needs_a_source(monkeypatch):
         build_data.main([])
 
 
-def test_reuses_genres_from_previous_build(tmp_path, raw_csv, monkeypatch):
+def test_reuses_lookups_from_previous_build(tmp_path, raw_csv, monkeypatch):
     import genres
 
     monkeypatch.setattr(genres, "http_get_json", lambda url: pytest.fail(f"network call: {url}"))
@@ -45,17 +46,19 @@ def test_reuses_genres_from_previous_build(tmp_path, raw_csv, monkeypatch):
     src = tmp_path / "sheet.csv"
     src.write_text(raw_csv, encoding="utf-8")
     prev = tmp_path / "prev.json"
+    TODAY = date.today().isoformat()
     prev.write_text(json.dumps({"albums": [
-        {"artist": "The Beatles", "album": "Abbey Road", "genres": ["Rock"]},
-        {"artist": "The Rolling Stones", "album": "Let It Bleed", "genres": ["Rock"]},
-        {"artist": "Led Zeppelin", "album": "IV", "genres": ["Rock", "Hard Rock"]},
-        {"artist": "Radiohead", "album": "OK Computer", "genres": ["Alternative"]},
+        {"artist": "The Beatles", "album": "Abbey Road", "genres": ["Rock"], "fans": 10, "world_checked": TODAY},
+        {"artist": "The Rolling Stones", "album": "Let It Bleed", "genres": ["Rock"], "fans": 10, "world_checked": TODAY},
+        {"artist": "Led Zeppelin", "album": "IV", "genres": ["Rock", "Hard Rock"], "fans": 10, "world_checked": TODAY},
+        {"artist": "Radiohead", "album": "OK Computer", "genres": ["Alternative"], "fans": 10, "world_checked": TODAY},
     ]}))
     out = tmp_path / "club-data.json"
     assert build_data.main(["--csv", str(src), "--out", str(out), "--previous", str(prev)]) == 0
     payload = json.loads(out.read_text())
     assert [a["genre"] for a in payload["albums"]] == ["Rock", "Rock", "Rock", "Alternative"]
     assert payload["genres"]["chart_genres"] == ["Rock", "Other"]
+    assert [a["fans"] for a in payload["albums"]] == [10, 10, 10, 10]
 
 
 def test_missing_previous_build_is_fine(tmp_path, raw_csv):

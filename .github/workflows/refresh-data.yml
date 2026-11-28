@@ -1,7 +1,7 @@
 name: Refresh club data
 
-# Rebuilds the stats from the Google Sheet (plus album genres from
-# Deezer/iTunes) and stores them in Workers KV,
+# Rebuilds the stats from the Google Sheet (plus genres, popularity and
+# community ratings from Deezer/iTunes/MusicBrainz) and stores them in Workers KV,
 # where the Worker serves them from. Runs every 30 minutes, after changes to
 # the stats code or KV config land on main, and on demand (Actions tab > Run workflow).
 
@@ -20,7 +20,7 @@ concurrency:
 jobs:
   refresh:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20  # the first build of new lookups can take several minutes
     steps:
       - uses: actions/checkout@v4
 
@@ -32,9 +32,9 @@ jobs:
         with:
           node-version: "22"
 
-      # The last build's album genres are reused, so only new albums are
-      # looked up on Deezer/iTunes. If this fails, every album is looked up
-      # (about 1.5 minutes).
+      # The last build's lookups are reused, so only new albums (and a few
+      # month-old ones) hit Deezer/iTunes/MusicBrainz. If this fails, every
+      # album is looked up again (several minutes).
       - name: Fetch the previous build
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

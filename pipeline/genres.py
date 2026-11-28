@@ -14,6 +14,7 @@ this file) beats both, for albums the APIs miss or get wrong.
 from __future__ import annotations
 
 import json
+import re
 import sys
 import time
 import urllib.request
@@ -65,16 +66,46 @@ def http_get_json(url: str) -> Any:
         return json.load(resp)
 
 
-def deezer_genres(artist: str, album: str, get_json: GetJson) -> list[str]:
+_BRACKETS = re.compile(r"\s*[\(\[][^\)\]]*[\)\]]")
+_SPECIAL_EDITION = re.compile(r"deluxe|expanded|anniversary|live|super|bonus|edition|collector", re.I)
+
+
+def is_special_edition(title: str | None) -> bool:
+    """True for "(Deluxe Edition)", "(Live)", "(50th Anniversary ...)" and the like."""
+    return bool(_SPECIAL_EDITION.search(" ".join(_BRACKETS.findall(title or ""))))
+
+
+def candidate_rank(album: str, title: str | None, kind: str | None) -> tuple[bool, bool, bool, bool]:
+    """Sort key for search results (lower is better): albums before singles
+    and EPs, then the same title once "(Remaster)"-style notes are dropped,
+    then standard editions before deluxe/live ones, then an exact title."""
+    title = title or ""
+    base = _BRACKETS.sub("", title)
+    return (
+        (kind or "album").lower() != "album",
+        normalize(base) != normalize(_BRACKETS.sub("", album)),
+        is_special_edition(title),
+        normalize(title) != normalize(album),
+    )
+
+
+def deezer_album(artist: str, album: str, get_json: GetJson) -> dict | None:
+    """Deezer's full album record for the best search match, or None."""
     q = urlencode({"q": f"{artist} {album}", "limit": 10})
-    for item in (get_json(f"https://api.deezer.com/search/album?{q}") or {}).get("data") or []:
+    items = (get_json(f"https://api.deezer.com/search/album?{q}") or {}).get("data") or []
+    items = sorted(items, key=lambda it: candidate_rank(album, it.get("title"), it.get("record_type")))
+    for item in items:
         if names_match(artist, (item.get("artist") or {}).get("name")) and names_match(
             album, item.get("title")
         ):
-            detail = get_json(f"https://api.deezer.com/album/{item['id']}") or {}
-            names = [g.get("name") for g in (detail.get("genres") or {}).get("data") or []]
-            return _dedupe(canonical(n) for n in names if n)
-    return []
+            return get_json(f"https://api.deezer.com/album/{item['id']}") or {}
+    return None
+
+
+def deezer_genres(artist: str, album: str, get_json: GetJson) -> list[str]:
+    detail = deezer_album(artist, album, get_json) or {}
+    names = [g.get("name") for g in (detail.get("genres") or {}).get("data") or []]
+    return _dedupe(canonical(n) for n in names if n)
 
 
 def itunes_genres(artist: str, album: str, get_json: GetJson) -> list[str]:

@@ -7,7 +7,7 @@ Streamlit app in [`andrewgarmon/record_club`](https://github.com/andrewgarmon/re
 ## How it fits together
 
 ```
-Google Sheet + Deezer/iTunes genres ──► pipeline/ (GitHub Action, every 30 min) ──► Workers KV ──► GET /api/club-data
+Google Sheet + Deezer/iTunes/MusicBrainz lookups ──► pipeline/ (GitHub Action, every 30 min) ──► Workers KV ──► GET /api/club-data
 Deezer → iTunes → Last.fm → MusicBrainz ──► src/art.py ──► GET /api/album-art?artist=…&album=…
 public/ (HTML + vanilla JS + Pico CSS + Plotly) ◄── everything else
 ```
@@ -23,7 +23,8 @@ stored JSON.
 | `pipeline/analytics.py` | Every stat on the site, in one payload. Standard library only. |
 | `pipeline/genres.py` | Album genres from Deezer, with iTunes as the fallback. Each run reuses the previous build's genres, so only new albums are looked up. |
 | `pipeline/genre_overrides.json` | Fixes for albums the lookup misses or gets wrong. Edit it on GitHub: `"Artist - Album": "Genre"`, spelled as in the sheet. |
-| `pipeline/build_data.py` | Fetches the sheet, adds genres, and writes `club-data.json`. |
+| `pipeline/world.py` | Popularity (Deezer fans) and community ratings (MusicBrainz stars × 20) for the World page. Reused between runs, re-checked monthly (25 albums per run at most). Albums whose lookup failed are retried on the next run. |
+| `pipeline/build_data.py` | Fetches the sheet, adds the lookups, and writes `club-data.json`. |
 | `.github/workflows/refresh-data.yml` | Runs the build and writes the result to KV: every 30 min, after pipeline changes on `main`, or on demand. |
 | `src/art.py` | Album covers from a chain of providers (fuzzy name matching), cached in the R2 bucket `record-club-art`. |
 | `src/entry.py` | The Worker: routing, edge cache, KV read. |
