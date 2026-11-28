@@ -28,7 +28,7 @@ def fake_api(routes):
 
 DEEZER = {
     "search/album": {"data": [{"id": 9, "title": "Illmatic", "artist": {"name": "Nas"}}]},
-    "api.deezer.com/album/9": {"fans": 123456},
+    "api.deezer.com/album/9": {"fans": 123456, "duration": 2390, "nb_tracks": 10},
 }
 MB_SEARCH = {"release-groups": [
     {"id": "x", "title": "Illmatic XX", "artist-credit": [{"name": "Nas"}]},
@@ -41,7 +41,8 @@ no_pause = lambda s: None  # noqa: E731
 def test_lookup_fans_and_rating():
     api = fake_api({**DEEZER, "release-group/?": MB_SEARCH, "release-group/rg1": MB_DETAIL})
     out = world.lookup("Nas", "Illmatic", api, no_pause)
-    assert out == {"fans": 123456, "community": 90.0, "community_votes": 12, "complete": True, "mb_failed": False}
+    assert out == {"fans": 123456, "duration": 2390, "track_count": 10, "community": 90.0,
+                   "community_votes": 12, "complete": True, "mb_failed": False}
     assert "releasegroup%3A%28Illmatic%29+AND+artist%3A%28Nas%29" in api.calls[2]
 
 
@@ -145,3 +146,19 @@ def test_world_without_any_outside_data():
     w = analytics.build_payload(ClubData(albums=[Album(1, "a", "b")], reviews=[Review(1, "X", 50.0)], listeners=["X"]))["world"]
     assert w["popularity"]["pearson_r"] is None and w["community"]["album_count"] == 0
     assert w["superlatives"]["most_in_tune"] == {"listeners": [], "value": None}
+
+
+def test_length_breakdown():
+    # 10 albums, 30..75 minutes. X prefers long albums, Y short ones.
+    albums = [Album(i + 1, f"a{i}", f"b{i}", "Z", duration=(30 + 5 * i) * 60, track_count=10) for i in range(10)]
+    reviews = []
+    for i in range(10):
+        reviews += [Review(i + 1, "X", 50.0 + 4 * i), Review(i + 1, "Y", 90.0 - 4 * i)]
+    L = analytics.build_payload(ClubData(albums=albums + [Album(11, "x", "y")], reviews=reviews, listeners=["X", "Y"]))["length"]
+    assert L["album_count"] == 10 and L["total_hours"] == pytest.approx(8.75)
+    assert L["longest_ids"] == [10] and L["shortest_ids"] == [1]
+    assert L["median_minutes"] == pytest.approx(52.5) and L["avg_tracks"] == 10
+    assert [b["album_count"] for b in L["bands"]] == [1, 2, 2, 2, 3]
+    assert L["superlatives"]["likes_them_long"]["listeners"] == ["X"]
+    assert L["superlatives"]["likes_them_short"]["listeners"] == ["Y"]
+    assert L["pearson_r"] is None or abs(L["pearson_r"]) < 1e-9  # X and Y cancel out

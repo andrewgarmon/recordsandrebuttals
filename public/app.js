@@ -8,6 +8,7 @@ const $ = (sel) => document.querySelector(sel);
 const esc = (v) =>
   String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const fmt = (v, digits = 1) => (v === null || v === undefined ? "—" : Number(v).toFixed(digits));
+const fmtMin = (sec) => (sec ? `${Math.floor(sec / 60)}:${String(Math.round(sec % 60)).padStart(2, "0")}` : "—");
 const fmtInt = (v) => (v === null || v === undefined ? "—" : String(v));
 
 const BLANK = "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==";
@@ -192,6 +193,7 @@ function renderAlbums() {
     { key: "album", label: "Album", html: (r) => albumBlock(r.album_id, { size: "sm" }) },
     { key: "genre", label: "Genre", html: (r) => (r.genre ? genreTag(r.genre) : "—") },
     { key: "date", label: "Date" },
+    { key: "duration", label: "Length", num: true, html: (r) => fmtMin(r.duration) },
     { key: "mean", label: "Mean", num: true, html: (r) => `<span class="${scoreClass(r.mean)}">${fmt(r.mean)}</span>` },
     { key: "median", label: "Median", num: true },
     { key: "stdev", label: "σ", num: true },
@@ -485,6 +487,52 @@ function renderWorld() {
     "r runs from −1 to 1: 0 means no link. Critic sites like Metacritic don't offer data we can use.";
 }
 
+function renderLength() {
+  const L = DATA.length;
+  const box = $("#length-cards").closest("article");
+  if (!L || !L.album_count) {
+    box.hidden = true;
+    return;
+  }
+  const sup = L.superlatives;
+  const who = (x) => (x.listeners.length ? x.listeners.map(esc).join(", ") : "—");
+  const named = (ids) => ids.map((id) => esc(ALBUMS.get(id)?.album)).join(", ") || "—";
+  const len = (ids) => (ids.length ? fmtMin(ALBUMS.get(ids[0]).duration) : "");
+  $("#length-r").textContent = L.pearson_r === null ? "" : `(score vs. length: r = ${fmt(L.pearson_r, 2)}, ${describeR(L.pearson_r)})`;
+  $("#length-cards").innerHTML = [
+    card("Total listening", `${fmt(L.total_hours, 0)} hours`, `${L.album_count} albums · median ${fmt(L.median_minutes, 0)} min`),
+    card("Longest", named(L.longest_ids), len(L.longest_ids)),
+    card("Shortest", named(L.shortest_ids), len(L.shortest_ids)),
+    card("Loves an epic", who(sup.likes_them_long), `r ${fmt(sup.likes_them_long.value, 2)} with length`),
+    card("Short attention span", who(sup.likes_them_short), `r ${fmt(sup.likes_them_short.value, 2)} with length`),
+  ].join("");
+
+  const pts = DATA.albums.filter((a) => a.duration && a.mean !== null);
+  const ring = { color: getComputedStyle(document.documentElement).getPropertyValue("--pico-card-background-color").trim() || "#fff", width: 2 };
+  plot("chart-length-scatter", [{
+    type: "scatter", mode: "markers",
+    x: pts.map((a) => a.duration / 60), y: pts.map((a) => a.mean),
+    text: pts.map((a) => `${esc(a.album)} — ${esc(a.artist)}`),
+    customdata: pts.map((a) => `${fmtMin(a.duration)} · ${a.track_count ?? "?"} tracks`),
+    hovertemplate: "%{text}<br>%{customdata} · %{y:.1f} from us<extra></extra>",
+    marker: { size: 9, color: "#257de0", line: ring },
+  }], { xaxis: { title: "Running time (minutes)" }, yaxis: { title: "Club average" } });
+
+  const bands = L.bands.filter((b) => b.album_count);
+  plot("chart-length-bands", [{
+    type: "bar", x: bands.map((b) => b.label), y: bands.map((b) => b.album_mean),
+    text: bands.map((b) => `${b.album_count} albums`), textposition: "auto",
+    hovertemplate: "%{x}: %{y:.1f} average · %{text}<extra></extra>",
+    marker: { color: "#257de0", line: ring },
+  }], { yaxis: { title: "Average album score", range: [AXIS_MIN, SCALE.max] } });
+
+  renderTable($("#length-listeners"), [
+    { key: "listener", label: "Listener" },
+    { key: "r", label: "Score vs. length", num: true, html: (r) => `${fmt(r.r, 2)} <small>${r.r === null ? "" : r.r > 0 ? "likes them longer" : "likes them shorter"}</small>` },
+    { key: "n", label: "Albums", num: true, html: (r) => fmtInt(r.n) },
+  ], DATA.listeners.map((l) => ({ listener: l, ...L.listeners[l] })), { sortKey: "r" });
+}
+
 function renderStats() {
   const s = DATA.stats;
   const sup = s.superlatives;
@@ -539,6 +587,7 @@ function renderStats() {
     { key: "club_avg", label: "Everyone else", num: true },
     { key: "delta", label: "Δ", num: true, html: (r) => `<span class="${r.delta < 0 ? "score-bad" : "score-good"}">${r.delta > 0 ? "+" : ""}${fmt(r.delta)}</span>` },
   ], s.hot_takes);
+  renderLength();
 }
 
 // ---------------------------------------------------------------------------

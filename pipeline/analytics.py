@@ -39,6 +39,13 @@ OTHER = "Other"
 WORLD_MIN_VOTES = 5  # MusicBrainz ratings with fewer votes are too noisy to compare
 WORLD_MIN_SHARED = 8  # albums needed before a correlation means anything
 WORLD_GAPS_N = 8
+LENGTH_BANDS = (  # (shortest running time in minutes, label)
+    (0, "Under 35 min"),
+    (35, "35–45 min"),
+    (45, "45–55 min"),
+    (55, "55–65 min"),
+    (65, "Over 65 min"),
+)
 POPULARITY_BANDS = (  # (lowest Deezer fan count, label)
     (0, "Deep cuts"),
     (1_000, "Under the radar"),
@@ -182,6 +189,8 @@ def _album_row(idx: _Index, a: Album) -> dict[str, Any]:
         "genre": a.genres[0] if a.genres else None,
         "genres": list(a.genres),
         "fans": a.fans,
+        "duration": a.duration,
+        "track_count": a.track_count,
         "community": a.community,
         "community_votes": a.community_votes,
         "world_checked": a.world_checked,
@@ -760,6 +769,58 @@ def world_comparison(data: ClubData, rows: list[dict[str, Any]]) -> dict[str, An
     }
 
 
+def length_breakdown(data: ClubData, rows: list[dict[str, Any]]) -> dict[str, Any]:
+    """Album running times (from Deezer) against club scores."""
+    idx = _index(data)
+    timed = [r for r in rows if r["duration"]]
+    minutes = {r["album_id"]: r["duration"] / 60 for r in timed}
+    scored = [r for r in timed if r["mean"] is not None]
+
+    def band_of(m: float) -> str:
+        return [label for low, label in LENGTH_BANDS if m >= low][-1]
+
+    bands = []
+    for low, label in LENGTH_BANDS:
+        members = [r for r in scored if band_of(minutes[r["album_id"]]) == label]
+        bands.append(
+            {
+                "label": label,
+                "album_count": len(members),
+                "album_mean": mean([r["mean"] for r in members]),
+            }
+        )
+
+    listeners = {}
+    for lst in idx.listeners:
+        pts = [(rv.score, minutes[rv.album_id]) for rv in idx.by_listener[lst]
+               if rv.album_id in minutes and not idx.is_self(rv)]
+        listeners[lst] = {
+            "r": pearson([x for x, _ in pts], [y for _, y in pts]) if len(pts) >= WORLD_MIN_SHARED else None,
+            "n": len(pts),
+        }
+    by_r = {l: v["r"] for l, v in listeners.items() if v["r"] is not None}
+
+    def pick(highest: bool) -> dict[str, Any]:
+        names = _argbest(by_r, highest=highest)
+        return {"listeners": names, "value": by_r[names[0]] if names else None}
+
+    lengths = {str(aid): m for aid, m in minutes.items()}
+    tracks = [r["track_count"] for r in timed if r["track_count"]]
+    return {
+        "album_count": len(timed),
+        "total_hours": sum(minutes.values()) / 60,
+        "median_minutes": median(list(minutes.values())),
+        "avg_tracks": mean([float(t) for t in tracks]),
+        "longest_ids": [int(k) for k in _argbest(lengths, highest=True)],
+        "shortest_ids": [int(k) for k in _argbest(lengths, highest=False)],
+        "pearson_r": pearson([r["mean"] for r in scored], [minutes[r["album_id"]] for r in scored])
+        if len(scored) >= WORLD_MIN_SHARED else None,
+        "bands": bands,
+        "listeners": listeners,
+        "superlatives": {"likes_them_long": pick(True), "likes_them_short": pick(False)},
+    }
+
+
 def build_payload(data: ClubData) -> dict[str, Any]:
     """Everything the frontend needs, as one JSON-ready dict."""
     rows = album_stats(data)
@@ -788,5 +849,6 @@ def build_payload(data: ClubData) -> dict[str, Any]:
         },
         "genres": genre_breakdown(data, rows),
         "world": world_comparison(data, rows),
+        "length": length_breakdown(data, rows),
     }
     return round_floats(payload)

@@ -1,9 +1,11 @@
-"""How the rest of the world rates the club's albums.
+"""How the rest of the world rates the club's albums, and how long they are.
 
-Two outside measures, looked up in the GitHub Action (never the Worker):
+Outside facts, looked up in the GitHub Action (never the Worker):
 
 * Popularity: Deezer's fan count per album (people who saved it), which
   covers nearly everything the club picks.
+* Album length: total running time and track count, from the same Deezer
+  record.
 * Community rating: MusicBrainz's user star rating, converted to the club's
   0-100 scale, with its vote count. Many albums have only a handful of
   votes, so stats only use ratings with at least MIN_VOTES votes.
@@ -38,10 +40,11 @@ RATING_SCALE = 20  # MusicBrainz stars are 0-5; the club scores 0-100
 _LUCENE_SPECIAL = re.compile(r'[+\-&|!(){}\[\]^"~*?:\\/]')
 
 
-def deezer_fans(artist: str, album: str, get_json) -> int | None:
-    detail = genres.deezer_album(artist, album, get_json)
-    fans = (detail or {}).get("fans")
-    return int(fans) if isinstance(fans, (int, float)) else None
+def deezer_facts(artist: str, album: str, get_json) -> dict[str, int | None]:
+    """Fans, total running time (seconds) and track count from Deezer."""
+    detail = genres.deezer_album(artist, album, get_json) or {}
+    num = lambda k: int(detail[k]) if isinstance(detail.get(k), (int, float)) and detail[k] > 0 else None  # noqa: E731
+    return {"fans": num("fans"), "duration": num("duration"), "track_count": num("nb_tracks")}
 
 
 def _with_retries(get_json, pause):
@@ -95,14 +98,17 @@ def lookup(
 ) -> dict[str, Any]:
     """Fans and community rating. ``complete`` is False if a source failed
     (or was skipped); ``mb_failed`` says whether MusicBrainz was the one."""
-    out: dict[str, Any] = {"fans": None, "community": None, "community_votes": 0, "complete": True, "mb_failed": False}
+    out: dict[str, Any] = {
+        "fans": None, "duration": None, "track_count": None,
+        "community": None, "community_votes": 0, "complete": True, "mb_failed": False,
+    }
     if not musicbrainz:
         out["complete"] = False
     try:
-        out["fans"] = deezer_fans(artist, album, get_json)
+        out.update(deezer_facts(artist, album, get_json))
     except Exception as exc:
         out["complete"] = False
-        print(f"warning: Deezer fans ({artist!r}, {album!r}): {exc}", file=sys.stderr)
+        print(f"warning: Deezer ({artist!r}, {album!r}): {exc}", file=sys.stderr)
     try:
         if musicbrainz:
             out["community"], out["community_votes"] = musicbrainz_rating(artist, album, get_json, pause)
@@ -118,6 +124,8 @@ def cache_from_payload(payload: dict | None) -> dict[str, dict[str, Any]]:
         if isinstance(row, dict) and row.get("world_checked") and row.get("artist") and row.get("album"):
             cache[genres.album_key(row["artist"], row["album"])] = {
                 "fans": row.get("fans"),
+                "duration": row.get("duration"),
+                "track_count": row.get("track_count"),
                 "community": row.get("community"),
                 "community_votes": row.get("community_votes") or 0,
                 "world_checked": row["world_checked"],
@@ -169,6 +177,8 @@ def attach_world(
             replace(
                 a,
                 fans=info.get("fans"),
+                duration=info.get("duration"),
+                track_count=info.get("track_count"),
                 community=info.get("community"),
                 community_votes=info.get("community_votes") or 0,
                 world_checked=info.get("world_checked"),
