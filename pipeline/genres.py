@@ -65,16 +65,24 @@ def http_get_json(url: str) -> Any:
         return json.load(resp)
 
 
-def deezer_genres(artist: str, album: str, get_json: GetJson) -> list[str]:
+def deezer_album(artist: str, album: str, get_json: GetJson) -> dict | None:
+    """Deezer's full album record for the best search match, or None."""
     q = urlencode({"q": f"{artist} {album}", "limit": 10})
-    for item in (get_json(f"https://api.deezer.com/search/album?{q}") or {}).get("data") or []:
+    items = (get_json(f"https://api.deezer.com/search/album?{q}") or {}).get("data") or []
+    # Exact titles first, so the album beats its deluxe/anniversary reissues.
+    items = sorted(items, key=lambda it: normalize(it.get("title") or "") != normalize(album))
+    for item in items:
         if names_match(artist, (item.get("artist") or {}).get("name")) and names_match(
             album, item.get("title")
         ):
-            detail = get_json(f"https://api.deezer.com/album/{item['id']}") or {}
-            names = [g.get("name") for g in (detail.get("genres") or {}).get("data") or []]
-            return _dedupe(canonical(n) for n in names if n)
-    return []
+            return get_json(f"https://api.deezer.com/album/{item['id']}") or {}
+    return None
+
+
+def deezer_genres(artist: str, album: str, get_json: GetJson) -> list[str]:
+    detail = deezer_album(artist, album, get_json) or {}
+    names = [g.get("name") for g in (detail.get("genres") or {}).get("data") or []]
+    return _dedupe(canonical(n) for n in names if n)
 
 
 def itunes_genres(artist: str, album: str, get_json: GetJson) -> list[str]:

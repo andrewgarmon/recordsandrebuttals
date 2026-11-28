@@ -43,6 +43,11 @@ class Album:
     release_year: int | None = None
     decade: str | None = None
     genres: tuple[str, ...] = ()  # broadest first; filled by pipeline/genres.py
+    # Filled by pipeline/world.py: Deezer fans, MusicBrainz rating (0-100) and votes.
+    fans: int | None = None
+    community: float | None = None
+    community_votes: int = 0
+    world_checked: str | None = None  # ISO date of the last lookup
 
 
 @dataclass(frozen=True)

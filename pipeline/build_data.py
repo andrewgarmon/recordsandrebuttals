@@ -8,9 +8,10 @@ serves the result from KV, so no stats are computed per request.
 
 SHEETS_DOC_ID / SHEETS_GID environment variables work in place of the flags.
 
-Album genres come from Deezer/iTunes (pipeline/genres.py). Pass the last
-build with --previous to reuse its genres and only look up new albums, or
---no-genre-lookup to skip the network (overrides still apply).
+Album genres come from Deezer/iTunes (pipeline/genres.py), and popularity
+and community ratings from Deezer/MusicBrainz (pipeline/world.py). Pass the
+last build with --previous to reuse what it looked up, or --no-genre-lookup
+to skip the network (genre overrides still apply).
 """
 
 from __future__ import annotations
@@ -28,6 +29,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import analytics  # noqa: E402
 import genres  # noqa: E402
 import sheet_parser  # noqa: E402
+import world  # noqa: E402
 
 
 def fetch_csv(doc_id: str, gid: str | None = None) -> str:
@@ -55,6 +57,11 @@ def build(csv_text: str, *, previous: dict | None = None, lookup: bool = True) -
         overrides=genres.load_overrides(),
         get_json=genres.http_get_json if lookup else None,
     )
+    data = world.attach_world(
+        data,
+        cache=world.cache_from_payload(previous),
+        get_json=genres.http_get_json if lookup else None,
+    )
     payload = analytics.build_payload(data)
     payload["generated_at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
     return payload
@@ -67,8 +74,8 @@ def main(argv: list[str] | None = None) -> int:
     src.add_argument("--doc-id", default=os.environ.get("SHEETS_DOC_ID"))
     parser.add_argument("--gid", default=os.environ.get("SHEETS_GID") or None)
     parser.add_argument("--out", type=Path, default=Path("club-data.json"))
-    parser.add_argument("--previous", type=Path, help="last build, to reuse its album genres")
-    parser.add_argument("--no-genre-lookup", action="store_true", help="don't call Deezer/iTunes")
+    parser.add_argument("--previous", type=Path, help="last build, to reuse its lookups")
+    parser.add_argument("--no-genre-lookup", action="store_true", help="don't call Deezer/iTunes/MusicBrainz")
     args = parser.parse_args(argv)
 
     if args.csv:
