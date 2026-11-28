@@ -60,6 +60,28 @@ at startup with `No module named 'workers'`.
    cover cache. Without it, remove `r2_buckets` from `wrangler.jsonc` and covers
    fall back to the edge cache.
 
+### Refresh when the sheet changes
+
+GitHub runs scheduled workflows late or not at all on quiet repositories,
+so the 30-minute schedule is only a backup. `scripts/sheet-refresh.gs`
+starts the refresh from the sheet itself whenever it changes (at most one
+run every 2 minutes; edits inside that window get one follow-up run).
+
+1. **GitHub token:** github.com → Settings → Developer settings →
+   Fine-grained tokens → Generate new token. Repository access: only
+   `recordsandrebuttals`. Permissions: *Actions · Read and write* (nothing
+   else). Pick an expiry you'll remember to renew, and copy the token.
+2. **Script:** in the sheet, Extensions → Apps Script. Replace the editor's
+   contents with `scripts/sheet-refresh.gs` and save.
+3. **Token in the script:** Project Settings (gear icon) → Script properties
+   → Add property: name `GITHUB_TOKEN`, value the token.
+4. **Turn it on:** back in the editor, pick `setup` in the function menu and
+   click Run. Approve the permissions Google asks for. A refresh should
+   appear in the repository's Actions tab within seconds.
+
+If the token expires, refreshes fall back to the schedule. Make a new one
+and replace the script property; no need to run `setup` again.
+
 The sheet must stay viewable by anyone with the link. If it isn't, the
 Action fails and the site keeps serving the last good data.
 
