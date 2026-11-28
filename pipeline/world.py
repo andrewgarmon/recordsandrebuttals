@@ -27,7 +27,7 @@ from typing import Any
 from urllib.parse import urlencode
 
 import genres
-from art import names_match, normalize
+from art import names_match
 from sheet_parser import ClubData
 
 REFRESH_DAYS = 30
@@ -41,10 +41,18 @@ _LUCENE_SPECIAL = re.compile(r'[+\-&|!(){}\[\]^"~*?:\\/]')
 
 
 def deezer_facts(artist: str, album: str, get_json) -> dict[str, int | None]:
-    """Fans, total running time (seconds) and track count from Deezer."""
+    """Fans, total running time (seconds) and track count from Deezer.
+
+    Length is left out when the only match is a deluxe/anniversary/live
+    edition, whose bonus tracks would overstate it."""
     detail = genres.deezer_album(artist, album, get_json) or {}
     num = lambda k: int(detail[k]) if isinstance(detail.get(k), (int, float)) and detail[k] > 0 else None  # noqa: E731
-    return {"fans": num("fans"), "duration": num("duration"), "track_count": num("nb_tracks")}
+    special = genres.is_special_edition(detail.get("title")) and not genres.is_special_edition(album)
+    return {
+        "fans": num("fans"),
+        "duration": None if special else num("duration"),
+        "track_count": None if special else num("nb_tracks"),
+    }
 
 
 def _with_retries(get_json, pause):
@@ -76,8 +84,8 @@ def musicbrainz_rating(artist: str, album: str, get_json, pause=time.sleep) -> t
         + urlencode({"query": query, "fmt": "json", "limit": 10})
     ) or {}
     candidates = found.get("release-groups") or []
-    # Exact titles first, so "Illmatic" beats "Illmatic XX" (a reissue).
-    candidates.sort(key=lambda rg: normalize(rg.get("title") or "") != normalize(album))
+    # Albums first, then exact titles, so "Illmatic" beats "Illmatic XX".
+    candidates.sort(key=lambda rg: genres.candidate_rank(album, rg.get("title"), rg.get("primary-type")))
     for rg in candidates:
         credit = "".join(
             (c.get("name") or "") + (c.get("joinphrase") or "") for c in rg.get("artist-credit") or []

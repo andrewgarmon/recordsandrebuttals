@@ -372,6 +372,14 @@ function fmtFans(n) {
   return String(n);
 }
 
+// Log axis labelled only at powers of ten (10, 100, 1k, ...).
+function logAxis(title, values) {
+  const hi = Math.max(10, ...values);
+  const ticks = [];
+  for (let t = 1; t <= hi * 10; t *= 10) ticks.push(t);
+  return { title, type: "log", tickvals: ticks, ticktext: ticks.map(fmtFans) };
+}
+
 // Plain-English reading of a correlation coefficient.
 function describeR(r) {
   if (r === null || r === undefined) return "not enough data";
@@ -425,7 +433,7 @@ function renderWorld() {
       hovertemplate: "%{text}<br>%{customdata} Deezer fans · %{y:.1f} from us<extra></extra>",
       marker: { size: 10, color: GENRE_COLORS[g] || "#999", line: ring },
     };
-  }), { xaxis: { title: "Deezer fans (log scale)", type: "log" }, yaxis: { title: "Club average" }, legend: { orientation: "h", y: -0.2 }, margin: { t: 10, r: 10, b: 90, l: 60 } });
+  }), { xaxis: logAxis("Deezer fans (log scale)", withFans.map((a) => a.fans)), yaxis: { title: "Club average" }, legend: { orientation: "h", y: -0.2 }, margin: { t: 10, r: 10, b: 90, l: 60 } });
 
   const bands = P.bands.filter((b) => b.album_count);
   const range = (b, i) => {
@@ -447,7 +455,7 @@ function renderWorld() {
     customdata: reqs.map((r) => `${r.deep_cuts} of ${r.picks} picks under 10k fans`),
     hovertemplate: "%{y}: median %{text} fans<br>%{customdata}<extra></extra>",
     marker: { color: "#257de0", line: ring },
-  }], { xaxis: { title: "Median Deezer fans (log scale)", type: "log" }, yaxis: { autorange: "reversed" }, margin: { t: 10, r: 10, b: 50, l: 80 } });
+  }], { xaxis: { title: "Median Deezer fans" }, yaxis: { autorange: "reversed" }, margin: { t: 10, r: 10, b: 50, l: 80 } });
 
   // Scatter: community rating vs club score, with a dashed "agree" line.
   const rated = DATA.albums.filter((a) => a.community !== null && a.community_votes >= C.min_votes && a.mean !== null);

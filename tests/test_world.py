@@ -162,3 +162,24 @@ def test_length_breakdown():
     assert L["superlatives"]["likes_them_long"]["listeners"] == ["X"]
     assert L["superlatives"]["likes_them_short"]["listeners"] == ["Y"]
     assert L["pearson_r"] is None or abs(L["pearson_r"]) < 1e-9  # X and Y cancel out
+
+
+@pytest.mark.parametrize("candidates, expected", [
+    # (title, record type) -> the one to pick
+    ([("Breakfast In America (Deluxe Edition)", "album"), ("Breakfast In America (Remastered 2026)", "album")], 1),
+    ([("Paranoid", "single"), ("Paranoid (Remaster)", "album")], 1),
+    ([("Illmatic XX", "Album"), ("Illmatic", "Album")], 1),
+])
+def test_candidate_rank_prefers_the_standard_album(candidates, expected):
+    import genres
+    album = candidates[expected][0].split(" (")[0].split(" XX")[0]
+    best = min(range(len(candidates)), key=lambda i: genres.candidate_rank(album, *candidates[i]))
+    assert best == expected
+
+
+def test_no_length_from_a_deluxe_only_match():
+    api = fake_api({
+        "search/album": {"data": [{"id": 5, "title": "Blizzard Of Ozz (40th Anniversary Expanded Edition)", "artist": {"name": "Ozzy Osbourne"}, "record_type": "album"}]},
+        "api.deezer.com/album/5": {"title": "Blizzard Of Ozz (40th Anniversary Expanded Edition)", "fans": 50000, "duration": 5570, "nb_tracks": 19},
+    })
+    assert world.deezer_facts("Ozzy Osbourne", "Blizzard of Ozz", api) == {"fans": 50000, "duration": None, "track_count": None}

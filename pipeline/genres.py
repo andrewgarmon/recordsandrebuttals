@@ -14,6 +14,7 @@ this file) beats both, for albums the APIs miss or get wrong.
 from __future__ import annotations
 
 import json
+import re
 import sys
 import time
 import urllib.request
@@ -65,12 +66,34 @@ def http_get_json(url: str) -> Any:
         return json.load(resp)
 
 
+_BRACKETS = re.compile(r"\s*[\(\[][^\)\]]*[\)\]]")
+_SPECIAL_EDITION = re.compile(r"deluxe|expanded|anniversary|live|super|bonus|edition|collector", re.I)
+
+
+def is_special_edition(title: str | None) -> bool:
+    """True for "(Deluxe Edition)", "(Live)", "(50th Anniversary ...)" and the like."""
+    return bool(_SPECIAL_EDITION.search(" ".join(_BRACKETS.findall(title or ""))))
+
+
+def candidate_rank(album: str, title: str | None, kind: str | None) -> tuple[bool, bool, bool, bool]:
+    """Sort key for search results (lower is better): albums before singles
+    and EPs, then the same title once "(Remaster)"-style notes are dropped,
+    then standard editions before deluxe/live ones, then an exact title."""
+    title = title or ""
+    base = _BRACKETS.sub("", title)
+    return (
+        (kind or "album").lower() != "album",
+        normalize(base) != normalize(_BRACKETS.sub("", album)),
+        is_special_edition(title),
+        normalize(title) != normalize(album),
+    )
+
+
 def deezer_album(artist: str, album: str, get_json: GetJson) -> dict | None:
     """Deezer's full album record for the best search match, or None."""
     q = urlencode({"q": f"{artist} {album}", "limit": 10})
     items = (get_json(f"https://api.deezer.com/search/album?{q}") or {}).get("data") or []
-    # Exact titles first, so the album beats its deluxe/anniversary reissues.
-    items = sorted(items, key=lambda it: normalize(it.get("title") or "") != normalize(album))
+    items = sorted(items, key=lambda it: candidate_rank(album, it.get("title"), it.get("record_type")))
     for item in items:
         if names_match(artist, (item.get("artist") or {}).get("name")) and names_match(
             album, item.get("title")
