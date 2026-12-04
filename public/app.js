@@ -209,7 +209,9 @@ function renderAlbums() {
   };
   search.oninput = draw;
   draw();
+}
 
+function renderTracks() {
   // Hovering a pick count names who picked it on that list's side.
   const trackCols = (side) => [
     { key: "track", label: "Track", html: (r) => `<strong>${esc(r.track)}</strong><br><small>${esc(ALBUMS.get(r.album_id)?.album)} — ${esc(ALBUMS.get(r.album_id)?.artist)}</small>` },
@@ -607,9 +609,9 @@ function renderStats() {
 // Routing and boot
 // ---------------------------------------------------------------------------
 
-const PAGES = ["overview", "albums", "listeners", "genres", "world", "stats"];
+const PAGES = ["overview", "albums", "tracks", "listeners", "genres", "world", "stats"];
 const rendered = new Set();
-const RENDER = { overview: renderOverview, albums: renderAlbums, listeners: renderListeners, genres: renderGenres, world: renderWorld, stats: renderStats };
+const RENDER = { overview: renderOverview, albums: renderAlbums, tracks: renderTracks, listeners: renderListeners, genres: renderGenres, world: renderWorld, stats: renderStats };
 
 function show() {
   const page = PAGES.includes(location.hash.slice(1)) ? location.hash.slice(1) : "overview";

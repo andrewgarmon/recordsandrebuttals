@@ -18,6 +18,7 @@
       <ul id="tabs">
         <li><a href="#overview">Overview</a></li>
         <li><a href="#albums">Albums</a></li>
+        <li><a href="#tracks">Tracks</a></li>
         <li><a href="#listeners">Listeners</a></li>
         <li><a href="#genres">Genres</a></li>
         <li><a href="#world">World</a></li>
@@ -52,6 +53,10 @@
         <input id="album-search" type="search" placeholder="Search artist, album or requester" aria-label="Search albums">
         <div class="table-wrap"><table id="album-table" class="striped"></table></div>
       </article>
+    </section>
+
+    <section id="tracks" class="page" hidden>
+      <p><small>Each favorite pick adds the picker's score for that album / 100. Each least favorite pick subtracts 1 minus that. So the best song on an album someone loved counts for a lot, and the worst song on it barely counts against it.</small></p>
       <div class="grid">
         <article><header>Favorite tracks</header><div class="table-wrap"><table id="fav-tracks" class="striped"></table></div></article>
         <article><header>Least favorite tracks</header><div class="table-wrap"><table id="least-tracks" class="striped"></table></div></article>
