@@ -84,6 +84,16 @@ class R2ArtCache:
         await self.bucket.put(key, to_js(body), opts)  # bytes -> Uint8Array
 
 
+def _log_art(artist, album, cover, errors):
+    """One line per cover lookup, for the Worker's logs (observability is on)."""
+    print(json.dumps({
+        "event": "album-art",
+        "key": art.cache_key(artist, album),
+        "source": cover.source if cover else None,
+        "errors": [f"{where}: {err}"[:300] for where, err in errors],
+    }))
+
+
 def _json_response(data, status=200, max_age=0):
     headers = {"content-type": "application/json; charset=utf-8"}
     headers["cache-control"] = f"public, max-age={max_age}" if max_age else "no-store"
@@ -154,23 +164,30 @@ class Default(WorkerEntrypoint):
         bucket = _env(self.env, "COVER_ART_BUCKET")
         if bucket is not None:
             cover = await art.get_cover(artist, album, resolver, R2ArtCache(bucket))
-            return self._art_response(cover, R2_ART_CACHE_CONTROL)
+            _log_art(artist, album, cover, resolver.errors)
+            # Cache errors also go in a header, readable with curl -I without
+            # dashboard access. Not provider errors: those can carry request
+            # URLs with API keys in them.
+            cache_errors = [f"{where}: {err}" for where, err in resolver.errors if where.startswith("cache.")]
+            extra = {"x-art-cache-error": " | ".join(cache_errors)[:500]} if cache_errors else None
+            return self._art_response(cover, R2_ART_CACHE_CONTROL, extra)
 
         key = f"{url.scheme}://{url.netloc}/api/album-art/{art.cache_key(artist, album)}"
 
         async def build():
             cover = await art.get_cover(artist, album, resolver)
+            _log_art(artist, album, cover, resolver.errors)
             return self._art_response(cover, f"public, max-age={ART_TTL}")
 
         return await _cached(key, build)
 
     @staticmethod
-    def _art_response(cover, cache_control):
+    def _art_response(cover, cache_control, extra_headers=None):
         if cover is None:
             return Response(
                 "no cover found",
                 status=404,
-                headers={"cache-control": f"public, max-age={ART_MISS_TTL}"},
+                headers={"cache-control": f"public, max-age={ART_MISS_TTL}", **(extra_headers or {})},
             )
         return Response(
             cover.body,
@@ -178,5 +195,6 @@ class Default(WorkerEntrypoint):
                 "content-type": cover.content_type,
                 "cache-control": cache_control,
                 "x-art-source": cover.source,
+                **(extra_headers or {}),
             },
         )

@@ -176,3 +176,29 @@ def test_album_art_miss_is_404_and_cached(entry):
     assert resp.status == 404
     assert resp.headers["cache-control"] == "public, max-age=86400"
     assert len(entry._test.cache.store) == 1
+
+
+def test_album_art_reports_r2_cache_errors(entry, capsys):
+    class BrokenBucket:
+        async def get(self, key):
+            raise RuntimeError("get broke")
+
+        async def put(self, key, body, opts):
+            raise RuntimeError("put broke")
+
+    entry._test.routes["https://api.deezer.com/"] = FakeResponse(json.dumps({"data": [
+        {"title": "OK Computer", "artist": {"name": "Radiohead"}, "cover_xl": "https://img.test/ok.jpg"}
+    ]}))
+    entry._test.routes["https://img.test/ok.jpg"] = FakeResponse(
+        b"JPEGDATA", headers={"content-type": "image/jpeg"}
+    )
+    resp = call(
+        entry, "https://x.test/api/album-art?artist=Radiohead&album=OK%20Computer",
+        COVER_ART_BUCKET=BrokenBucket(),
+    )
+    assert resp.status == 200 and resp.body == b"JPEGDATA"  # a broken cache doesn't break art
+    err = resp.headers["x-art-cache-error"]
+    assert "cache.get" in err and "get broke" in err
+    log = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    assert log["key"] == "radiohead__ok-computer" and log["source"] == "deezer"
+    assert any("put" in e for e in log["errors"])
