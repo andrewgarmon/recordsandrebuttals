@@ -17,27 +17,21 @@ about 3 requests per album; MusicBrainz allows one request per second.
 
 from __future__ import annotations
 
-import re
 import sys
 import time
-import urllib.error
 from dataclasses import replace
 from datetime import date, timedelta
 from typing import Any
-from urllib.parse import urlencode
 
 import genres
-from art import names_match
 from sheet_parser import ClubData
 
 REFRESH_DAYS = 30
 MAX_REFRESHES = 25  # stale albums re-checked per run; new albums are always looked up
-MB_PAUSE = 1.1  # seconds between MusicBrainz requests (their limit is 1/s)
-RETRY_WAITS = (3, 6, 12)  # MusicBrainz answers 503 when busy or rate-limiting
-MB_GIVE_UP_AFTER = 3  # albums failing in a row before a run stops asking MusicBrainz
+MB_PAUSE = genres.MB_PAUSE
+RETRY_WAITS = genres.RETRY_WAITS
+MB_GIVE_UP_AFTER = genres.MB_GIVE_UP_AFTER
 RATING_SCALE = 20  # MusicBrainz stars are 0-5; the club scores 0-100
-
-_LUCENE_SPECIAL = re.compile(r'[+\-&|!(){}\[\]^"~*?:\\/]')
 
 
 def deezer_facts(artist: str, album: str, get_json) -> dict[str, int | None]:
@@ -55,50 +49,17 @@ def deezer_facts(artist: str, album: str, get_json) -> dict[str, int | None]:
     }
 
 
-def _with_retries(get_json, pause):
-    """get_json that waits and retries when MusicBrainz is busy (503/429)."""
-
-    def get(url):
-        for wait in (*RETRY_WAITS, None):
-            try:
-                return get_json(url)
-            except urllib.error.HTTPError as exc:
-                if exc.code not in (429, 503) or wait is None:
-                    raise
-                pause(wait)
-            except urllib.error.URLError:  # e.g. connection reset
-                if wait is None:
-                    raise
-                pause(wait)
-
-    return get
-
-
 def musicbrainz_rating(artist: str, album: str, get_json, pause=time.sleep) -> tuple[float | None, int]:
     """(rating on 0-100, vote count) for the album's release group."""
-    get_json = _with_retries(get_json, pause)
-    words = lambda s: " ".join(_LUCENE_SPECIAL.sub(" ", s).split())  # noqa: E731
-    query = f"releasegroup:({words(album)}) AND artist:({words(artist)})"
-    found = get_json(
-        "https://musicbrainz.org/ws/2/release-group/?"
-        + urlencode({"query": query, "fmt": "json", "limit": 10})
-    ) or {}
-    candidates = found.get("release-groups") or []
-    # Albums first, then exact titles, so "Illmatic" beats "Illmatic XX".
-    candidates.sort(key=lambda rg: genres.candidate_rank(album, rg.get("title"), rg.get("primary-type")))
-    for rg in candidates:
-        credit = "".join(
-            (c.get("name") or "") + (c.get("joinphrase") or "") for c in rg.get("artist-credit") or []
-        )
-        if names_match(artist, credit) and names_match(album, rg.get("title")):
-            pause(MB_PAUSE)
-            detail = get_json(
-                f"https://musicbrainz.org/ws/2/release-group/{rg['id']}?inc=ratings&fmt=json"
-            ) or {}
-            rating = detail.get("rating") or {}
-            value, votes = rating.get("value"), int(rating.get("votes-count") or 0)
-            return (value * RATING_SCALE if value is not None and votes else None), votes
-    return None, 0
+    get_json = genres.with_retries(get_json, pause)
+    rg = genres.musicbrainz_release_group(artist, album, get_json)
+    if rg is None:
+        return None, 0
+    pause(MB_PAUSE)
+    detail = get_json(f"https://musicbrainz.org/ws/2/release-group/{rg['id']}?inc=ratings&fmt=json") or {}
+    rating = detail.get("rating") or {}
+    value, votes = rating.get("value"), int(rating.get("votes-count") or 0)
+    return (value * RATING_SCALE if value is not None and votes else None), votes
 
 
 def lookup(

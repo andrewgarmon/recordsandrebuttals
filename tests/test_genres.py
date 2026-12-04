@@ -1,4 +1,5 @@
 import json
+import urllib.error
 
 import pytest
 
@@ -24,16 +25,52 @@ def fake_api(routes):
     return get_json
 
 
+no_pause = lambda s: None  # noqa: E731
+busy = urllib.error.HTTPError("u", 503, "busy", {}, None)
+
 DEEZER_SEARCH = {"data": [
     {"id": 1, "title": "Something Else", "artist": {"name": "Nobody"}},
     {"id": 42, "title": "Paranoid (Remastered)", "artist": {"name": "Black Sabbath"}},
 ]}
 DEEZER_ALBUM = {"genres": {"data": [{"name": "Rock"}, {"name": "Hard Rock"}]}}
+MB_SEARCH = {"release-groups": [
+    {"id": "single", "title": "Paranoid", "primary-type": "Single", "artist-credit": [{"name": "Black Sabbath", "artist": {"id": "bs"}}]},
+    {"id": "rg1", "title": "Paranoid", "primary-type": "Album", "artist-credit": [{"name": "Black Sabbath", "artist": {"id": "bs"}}]},
+]}
+MB_ARTIST = {"genres": [{"name": "heavy metal", "count": 40}, {"name": "hard rock", "count": 20}, {"name": "doom metal", "count": 10}]}
 
 
-def test_deezer_genres_broadest_first():
-    api = fake_api({"search/album": DEEZER_SEARCH, "album/42": DEEZER_ALBUM})
-    assert genres.lookup("Black Sabbath", "Paranoid", api) == ["Rock", "Hard Rock"]
+def tags(**counts):
+    return [{"name": name.replace("_", " "), "count": n} for name, n in counts.items()]
+
+
+def test_lookup_prefers_musicbrainz():
+    api = fake_api({
+        "release-group/?": MB_SEARCH,
+        "release-group/rg1": {"genres": tags(heavy_metal=6, rock=3, hard_rock=2)},
+        "deezer": RuntimeError("shouldn't be asked"),
+    })
+    assert genres.lookup("Black Sabbath", "Paranoid", api, no_pause) == (["Metal", "Rock"], "musicbrainz", False)
+    assert not any("/artist/" in u for u in api.calls)  # enough album votes: artist not needed
+
+
+def test_thin_album_votes_lean_on_the_artist():
+    api = fake_api({
+        "release-group/?": MB_SEARCH,
+        "release-group/rg1": {"genres": tags(rock=1)},
+        "musicbrainz.org/ws/2/artist/bs": MB_ARTIST,
+    })
+    assert genres.musicbrainz_genres("Black Sabbath", "Paranoid", api, no_pause)[0] == "Metal"
+
+
+def test_album_without_votes_uses_the_artist():
+    api = fake_api({"release-group/?": MB_SEARCH, "release-group/rg1": {}, "artist/bs": MB_ARTIST})
+    assert genres.musicbrainz_genres("Black Sabbath", "Paranoid", api, no_pause) == ["Metal", "Rock"]
+
+
+def test_deezer_when_musicbrainz_doesnt_know_the_album():
+    api = fake_api({"release-group/?": {"release-groups": []}, "search/album": DEEZER_SEARCH, "album/42": DEEZER_ALBUM})
+    assert genres.lookup("Black Sabbath", "Paranoid", api, no_pause) == (["Rock", "Hard Rock"], "deezer", False)
 
 
 def test_falls_back_to_itunes_with_renamed_genre():
@@ -41,7 +78,7 @@ def test_falls_back_to_itunes_with_renamed_genre():
         "deezer": {"data": []},
         "itunes": {"results": [{"artistName": "Nas", "collectionName": "Illmatic", "primaryGenreName": "Hip-Hop/Rap"}]},
     })
-    assert genres.lookup("Nas", "Illmatic", api) == ["Rap/Hip Hop"]
+    assert genres.lookup("Nas", "Illmatic", api, no_pause) == (["Rap/Hip Hop"], "itunes", False)
 
 
 def test_a_failing_source_is_skipped():
@@ -49,11 +86,57 @@ def test_a_failing_source_is_skipped():
         "deezer": RuntimeError("down"),
         "itunes": {"results": [{"artistName": "Nas", "collectionName": "Illmatic", "primaryGenreName": "Hip-Hop/Rap"}]},
     })
-    assert genres.lookup("Nas", "Illmatic", api) == ["Rap/Hip Hop"]
+    assert genres.lookup("Nas", "Illmatic", api, no_pause)[0] == ["Rap/Hip Hop"]
+
+
+def test_musicbrainz_failure_falls_back_but_is_not_final():
+    api = fake_api({"musicbrainz": busy, "search/album": DEEZER_SEARCH, "album/42": DEEZER_ALBUM})
+    waits = []
+    assert genres.lookup("Black Sabbath", "Paranoid", api, waits.append) == (["Rock", "Hard Rock"], None, True)
+    assert waits == list(genres.RETRY_WAITS)  # retried while busy before giving up
 
 
 def test_unknown_album_has_no_genres():
-    assert genres.lookup("Nobody", "Nothing", fake_api({})) == []
+    assert genres.lookup("Nobody", "Nothing", fake_api({}), no_pause) == ([], None, False)
+
+
+@pytest.mark.parametrize("name, expected", [
+    ("heavy metal", "Metal"), ("thrash metal", "Metal"), ("nu metal", "Metal"),
+    ("hip hop", "Rap/Hip Hop"), ("jazz rap", "Rap/Hip Hop"), ("trap", "Rap/Hip Hop"), ("trip hop", "Electro"),
+    ("post-grunge", "Alternative"), ("post-punk", "Alternative"), ("indie rock", "Alternative"), ("emo", "Alternative"),
+    ("ska punk", "Alternative"), ("ska", "Reggae"), ("dubstep", "Electro"), ("uk garage", "Electro"), ("garage rock", "Alternative"),
+    ("indie folk", "Folk"), ("folk rock", "Folk"), ("singer-songwriter", "Singer & Songwriter"),
+    ("chicago blues", "Blues"), ("blues rock", "Rock"), ("rhythm and blues", "R&B"), ("contemporary r&b", "R&B"),
+    ("soul", "Soul & Funk"), ("psychedelic soul", "Soul & Funk"), ("disco", "Soul & Funk"), ("soul jazz", "Jazz"),
+    ("hard bop", "Jazz"), ("jùjú", "African Music"), ("afrobeat", "African Music"), ("afro-cuban jazz", "Latin Music"),
+    ("rock en español", "Latin Music"), ("son cubano", "Latin Music"), ("alt-country", "Country"),
+    ("soft rock", "Rock"), ("progressive rock", "Rock"), ("city pop", "Pop"), ("synth-pop", "Electro"),
+    ("dirty south", "Rap/Hip Hop"), ("phonk", "Rap/Hip Hop"), ("post-hardcore", "Alternative"), ("new wave", "Alternative"),
+    ("breakbeat", "Electro"), ("dark wave", "Electro"), ("italo-disco", "Electro"), ("gospel", "Soul & Funk"),
+    ("corrido tumbado", "Latin Music"), ("funk carioca", "Latin Music"), ("calypso", "Reggae"), ("makossa", "African Music"),
+    ("baroque pop", "Pop"), ("chanson française", "Pop"), ("romantic classical", "Classical"), ("goregrind", "Metal"),
+    ("no wave", "Alternative"), ("third wave ska", "Reggae"), ("country blues", "Blues"), ("funk brasileiro", "Latin Music"),
+    ("piosenka aktorska", None), ("spoken word", None), ("demo", None), ("experimental", None),
+])
+def test_site_genre(name, expected):
+    assert genres.site_genre(name) == expected
+
+
+def test_musicbrainz_rejects_a_shorter_namesake():
+    api = fake_api({"release-group/?": {"release-groups": [
+        {"id": "b", "title": "Brandy", "primary-type": "Album", "artist-credit": [{"name": "Brandy", "artist": {"id": "x"}}]},
+    ]}})
+    assert genres.musicbrainz_release_group("Brandy Senki", "BRANDY SENKI", api) is None
+    assert genres.same_artist("Ms. Lauryn Hill", "Lauryn Hill") and genres.same_artist("Wu-Tang", "Wu-Tang Clan")
+
+
+def test_rank_genres_weighs_votes():
+    # Jagged Little Pill: "rock" is a catch-all, so the specific tags win.
+    jlp = tags(rock=14, alternative_rock=13, post_grunge=8, pop_rock=6, pop=4, singer_songwriter=2)
+    assert genres.rank_genres(jlp, None)[0] == "Alternative"
+    # Secondary genres need MIN_SHARE of the votes.
+    assert genres.rank_genres(tags(soul=11, funk=4, smooth_soul=2, psychedelic_rock=1), None) == ["Soul & Funk"]
+    assert genres.rank_genres([], None) == []
 
 
 def test_overrides_beat_cache_beat_lookup(tmp_path):
@@ -66,13 +149,33 @@ def test_overrides_beat_cache_beat_lookup(tmp_path):
         data,
         overrides=genres.load_overrides(path),
         cache=genres.cache_from_payload({"albums": [
-            {"artist": "The Beatles", "album": "Abbey Road", "genres": ["Rock"]},
-            {"artist": "nas", "album": "illmatic", "genres": ["Rap/Hip Hop"]},
+            {"artist": "The Beatles", "album": "Abbey Road", "genres": ["Rock"], "genres_source": "musicbrainz"},
+            {"artist": "nas", "album": "illmatic", "genres": ["Rap/Hip Hop"], "genres_source": "deezer"},
         ]}),
-        get_json=api, pause=0,
+        get_json=api, pause=no_pause,
     )
     assert [a.genres for a in out.albums] == [("Pop",), ("Rap/Hip Hop",), ("Jazz",)]
+    assert [a.genres_source for a in out.albums] == ["override", "deezer", "deezer"]
     assert all("Abbey" not in u and "Illmatic" not in u for u in api.calls)  # only the new album
+
+
+def test_cache_skips_rows_to_look_up_again():
+    cache = genres.cache_from_payload({"albums": [
+        {"artist": "a", "album": "old build", "genres": ["Pop"]},  # from before MusicBrainz
+        {"artist": "a", "album": "mb failed", "genres": ["Pop"], "genres_source": None},
+        {"artist": "a", "album": "was overridden", "genres": ["Pop"], "genres_source": "override"},
+        {"artist": "a", "album": "kept", "genres": ["Pop"], "genres_source": "deezer"},
+    ]})
+    assert list(cache) == [genres.album_key("a", "kept")]
+
+
+def test_gives_up_on_musicbrainz_after_repeated_failures():
+    api = fake_api({"musicbrainz": busy, "search/album": DEEZER_SEARCH, "album/42": DEEZER_ALBUM})
+    albums = [Album(i, "Black Sabbath", "Paranoid") for i in range(1, 7)]
+    out = genres.attach_genres(ClubData(albums=albums), get_json=api, pause=no_pause)
+    mb_calls = [u for u in api.calls if "musicbrainz" in u]
+    assert len(mb_calls) == genres.MB_GIVE_UP_AFTER * (len(genres.RETRY_WAITS) + 1)
+    assert all(a.genres == ("Rock", "Hard Rock") and a.genres_source is None for a in out.albums)
 
 
 def test_no_lookup_leaves_unknown_albums_empty():

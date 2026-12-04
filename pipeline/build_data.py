@@ -8,7 +8,7 @@ serves the result from KV, so no stats are computed per request.
 
 SHEETS_DOC_ID / SHEETS_GID environment variables work in place of the flags.
 
-Album genres come from Deezer/iTunes (pipeline/genres.py), and popularity
+Album genres come from MusicBrainz, then Deezer/iTunes (pipeline/genres.py), and popularity
 and community ratings from Deezer/MusicBrainz (pipeline/world.py). Pass the
 last build with --previous to reuse what it looked up, or --no-genre-lookup
 to skip the network (genre overrides still apply).
@@ -75,7 +75,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--gid", default=os.environ.get("SHEETS_GID") or None)
     parser.add_argument("--out", type=Path, default=Path("club-data.json"))
     parser.add_argument("--previous", type=Path, help="last build, to reuse its lookups")
-    parser.add_argument("--no-genre-lookup", action="store_true", help="don't call Deezer/iTunes/MusicBrainz")
+    parser.add_argument("--no-genre-lookup", action="store_true", help="don't call MusicBrainz/Deezer/iTunes")
     args = parser.parse_args(argv)
 
     if args.csv:
