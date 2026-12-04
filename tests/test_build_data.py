@@ -48,10 +48,10 @@ def test_reuses_lookups_from_previous_build(tmp_path, raw_csv, monkeypatch):
     prev = tmp_path / "prev.json"
     TODAY = date.today().isoformat()
     prev.write_text(json.dumps({"albums": [
-        {"artist": "The Beatles", "album": "Abbey Road", "genres": ["Rock"], "fans": 10, "world_checked": TODAY},
-        {"artist": "The Rolling Stones", "album": "Let It Bleed", "genres": ["Rock"], "fans": 10, "world_checked": TODAY},
-        {"artist": "Led Zeppelin", "album": "IV", "genres": ["Rock", "Hard Rock"], "fans": 10, "world_checked": TODAY},
-        {"artist": "Radiohead", "album": "OK Computer", "genres": ["Alternative"], "fans": 10, "world_checked": TODAY},
+        {"artist": "The Beatles", "album": "Abbey Road", "genres": ["Rock"], "genres_source": "musicbrainz", "fans": 10, "world_checked": TODAY},
+        {"artist": "The Rolling Stones", "album": "Let It Bleed", "genres": ["Rock"], "genres_source": "musicbrainz", "fans": 10, "world_checked": TODAY},
+        {"artist": "Led Zeppelin", "album": "IV", "genres": ["Rock", "Hard Rock"], "genres_source": "deezer", "fans": 10, "world_checked": TODAY},
+        {"artist": "Radiohead", "album": "OK Computer", "genres": ["Alternative"], "genres_source": "musicbrainz", "fans": 10, "world_checked": TODAY},
     ]}))
     out = tmp_path / "club-data.json"
     assert build_data.main(["--csv", str(src), "--out", str(out), "--previous", str(prev)]) == 0
