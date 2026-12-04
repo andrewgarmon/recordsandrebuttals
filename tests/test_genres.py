@@ -111,10 +111,23 @@ def test_unknown_album_has_no_genres():
     ("hard bop", "Jazz"), ("jùjú", "African Music"), ("afrobeat", "African Music"), ("afro-cuban jazz", "Latin Music"),
     ("rock en español", "Latin Music"), ("son cubano", "Latin Music"), ("alt-country", "Country"),
     ("soft rock", "Rock"), ("progressive rock", "Rock"), ("city pop", "Pop"), ("synth-pop", "Electro"),
-    ("spoken word", None), ("demo", None),
+    ("dirty south", "Rap/Hip Hop"), ("phonk", "Rap/Hip Hop"), ("post-hardcore", "Alternative"), ("new wave", "Alternative"),
+    ("breakbeat", "Electro"), ("dark wave", "Electro"), ("italo-disco", "Electro"), ("gospel", "Soul & Funk"),
+    ("corrido tumbado", "Latin Music"), ("funk carioca", "Latin Music"), ("calypso", "Reggae"), ("makossa", "African Music"),
+    ("baroque pop", "Pop"), ("chanson française", "Pop"), ("romantic classical", "Classical"), ("goregrind", "Metal"),
+    ("no wave", "Alternative"), ("third wave ska", "Reggae"), ("country blues", "Blues"), ("funk brasileiro", "Latin Music"),
+    ("piosenka aktorska", None), ("spoken word", None), ("demo", None), ("experimental", None),
 ])
 def test_site_genre(name, expected):
     assert genres.site_genre(name) == expected
+
+
+def test_musicbrainz_rejects_a_shorter_namesake():
+    api = fake_api({"release-group/?": {"release-groups": [
+        {"id": "b", "title": "Brandy", "primary-type": "Album", "artist-credit": [{"name": "Brandy", "artist": {"id": "x"}}]},
+    ]}})
+    assert genres.musicbrainz_release_group("Brandy Senki", "BRANDY SENKI", api) is None
+    assert genres.same_artist("Ms. Lauryn Hill", "Lauryn Hill") and genres.same_artist("Wu-Tang", "Wu-Tang Clan")
 
 
 def test_rank_genres_weighs_votes():

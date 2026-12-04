@@ -17,6 +17,7 @@ this file) beats all of them, for albums the lookups miss or get wrong.
 
 from __future__ import annotations
 
+import difflib
 import json
 import re
 import sys
@@ -31,7 +32,7 @@ from urllib.parse import urlencode
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
-from art import names_match, normalize  # noqa: E402
+from art import FUZZY_RATIO, names_match, normalize  # noqa: E402
 from sheet_parser import ClubData  # noqa: E402
 
 OVERRIDES_PATH = Path(__file__).resolve().parent / "genre_overrides.json"
@@ -150,6 +151,8 @@ GENRE_EXACT = {
     "contemporary r&b": "R&B",
     "neo soul": "R&B",
     "new jack swing": "R&B",
+    "quiet storm": "R&B",
+    "doo-wop": "R&B",
     "singer-songwriter": "Singer & Songwriter",
     "blues rock": "Rock",
     "funk rock": "Rock",
@@ -161,29 +164,44 @@ GENRE_EXACT = {
     "city pop": "Pop",
     "art pop": "Pop",
     "chamber pop": "Pop",
+    "baroque pop": "Pop",
     "bossa nova": "Latin Music",
     "pop punk": "Alternative",
     "dance-punk": "Alternative",
+    "new wave": "Alternative",
     "disco": "Soul & Funk",
     "motown": "Soul & Funk",
+    "go-go": "Soul & Funk",
+    "minneapolis sound": "Soul & Funk",
+    "old-time": "Folk",
+    "no wave": "Alternative",
+    "third wave ska": "Reggae",
+    "country blues": "Blues",
+    "hill country blues": "Blues",
+    "boogie-woogie": "Blues",
+    "boogie rock": "Rock",
+    "western classical": "Classical",
+    "wassoulou": "African Music",
+    "jam band": "Rock",
 }
 GENRE_RULES = [
-    (r"metal|metalcore|grindcore|djent", "Metal"),
-    (r"hip hop|hip-hop|\brap\b|trap|boom bap|grime|drill|g-funk|horrorcore|crunk|turntablism", "Rap/Hip Hop"),
+    (r"metal|grind|thrash|deathcore|djent|nwobhm|neue deutsche härte|'n' roll", "Metal"),
+    (r"hip hop|hip-hop|\brap\b|trap|boom bap|grime|drill|g-funk|horrorcore|crunk|turntablism|dirty south|phonk|plugg|hyphy|bounce\b|chopped and screwed|houston sound|nerdcore|miami bass|mobb music|\bsnap\b", "Rap/Hip Hop"),
     (r"\br&b\b|\brnb\b", "R&B"),
     (r"folk|americana", "Folk"),
-    (r"country|bluegrass|honky tonk|outlaw|western swing", "Country"),
-    (r"latin|afro-cuban|salsa|reggaeton|bolero|cumbia|bachata|tango|son cubano|\bmpb\b|samba|merengue|en español|mariachi|ranchera|trova|nueva canción|guaracha|mambo|rumba", "Latin Music"),
-    (r"afro|jùjú|juju|highlife|mbalax|soukous|kwaito|amapiano|african", "African Music"),
-    (r"electro|house|techno|\bedm\b|ambient|downtempo|synth|\bidm\b|drum and bass|dubstep|trance|chillwave|vaporwave|garage house|jungle|footwork|glitch|indietronica|bass music|big beat", "Electro"),
-    (r"punk|\bemo\b|grunge|shoegaze|indie|alternative|new wave|britpop|garage rock|noise|math rock|dream pop|slowcore|lo-fi|post-rock|gothic rock|madchester|no wave|surf rock|psychobilly", "Alternative"),
-    (r"reggae|ska\b|\bdub\b|dancehall|rocksteady|lovers rock", "Reggae"),
+    (r"country|bluegrass|honky tonk|outlaw|western|nashville sound|bakersfield sound|red dirt|cajun|zydeco", "Country"),
+    (r"latin|afro-cuban|salsa|reggaeton|bolero|cumbia|bachata|tango|son cubano|\bmpb\b|samba|merengue|en español|mariachi|ranchera|trova|nueva canción|guaracha|mambo|rumba|corrido|norteñ|regional mexicano|sertanejo|forró|pagode|\bchoro\b|chachach|danzón|guaguancó|boogaloo|dembow|perreo|vallenato|tropicália|funk carioca|baile funk|música|descarga|grupera|huapango|\bbanda\b|funk (brasileiro|mandelão|ostentação|proibidão|consciente|melody|automotivo|de bh)|mega funk|brega|arrocha|funknejo", "Latin Music"),
+    (r"afro|jùjú|juju|highlife|mbalax|soukous|kwaito|amapiano|african|makossa|mbaqanga|mbube|kwela|gnawa|coupé-décalé|kuduro|benga|palm-wine|\bfuji\b|apala|isicathamiya|marrabenta|morna|chimurenga|bongo flava|griot|kizomba|semba|hiplife|gqom|ethio", "African Music"),
+    (r"electro|house|techno|\bedm\b|ambient|downtempo|synth|\bidm\b|drum and bass|dubstep|trance|chill|vaporwave|jungle|footwork|glitch|indietronica|bass music|big beat|break|euro|hi-nrg|italo|future|gabber|hardstyle|\brave\b|industrial|\bebm\b|chiptune|new beat|nu disco|leftfield|^dance$|club|ghettotech|juke|bassline|2-step|wave\b", "Electro"),
+    (r"punk|\bemo\b|emocore|grunge|shoegaze|gaze\b|indie|alternative|britpop|garage rock|noise|math rock|dream pop|slowcore|lo-fi|post-rock|gothic rock|madchester|no wave|surf rock|psychobilly|post-hardcore|melodic hardcore|screamo|riot grrrl|\boi\b|c86|paisley underground|dunedin sound|grebo|queercore|neo-acoustic", "Alternative"),
+    (r"reggae|\bska\b|skacore|\bdub\b|dancehall|rocksteady|lovers rock|calypso|soca|\bmento\b|ragga|deejay", "Reggae"),
     (r"blues", "Blues"),
-    (r"jazz|bebop|\bbop\b|swing|big band|fusion", "Jazz"),
-    (r"soul|funk|boogie", "Soul & Funk"),
-    (r"rock|prog|glam|psychedeli|krautrock", "Rock"),
-    (r"pop|bubblegum|schlager|chanson|k-pop|j-pop|kayōkyoku", "Pop"),
-    (r"world|celtic|flamenco|fado|bhangra|qawwali|gamelan|klezmer", "World"),
+    (r"jazz|bebop|\bbop\b|swing|big band|fusion|dixieland|ragtime|free improvisation", "Jazz"),
+    (r"soul|funk|boogie|gospel", "Soul & Funk"),
+    (r"rock|prog|glam|psychedeli|skiffle|merseybeat|beat music|freakbeat|\bmod\b", "Rock"),
+    (r"pop|bubblegum|schlager|chanson|kayō|shibuya-kei|ballad|easy listening|lounge|exotica|cabaret|\benka\b|musical|brill building|new romantic|neue deutsche welle", "Pop"),
+    (r"classical|opera|orchestral|symphon|concerto|baroque|choral|\bchant|cantata|oratorio|requiem|madrigal|minimalism", "Classical"),
+    (r"world|celtic|flamenco|fado|bhangra|qawwali|gamelan|klezmer|raï|dangdut|rebetiko|laiko|ghazal|filmi|polka|sevdalinka|manele|chalga|luk thung|mor lam|keroncong|throat", "World"),
 ]
 _RULES = [(re.compile(pattern), genre) for pattern, genre in GENRE_RULES]
 
@@ -247,6 +265,18 @@ def with_retries(get_json: GetJson, pause: Callable[[float], Any]) -> GetJson:
     return get
 
 
+def same_artist(wanted: str, found: str | None) -> bool:
+    """names_match, except that a found name that's just part of ours must
+    also be spelled almost the same: "Brandy" isn't "Brandy Senki", but
+    "Lauryn Hill" is "Ms. Lauryn Hill"."""
+    if not names_match(wanted, found):
+        return False
+    a, b = normalize(wanted), normalize(found or "")
+    if b != a and b in a:
+        return difflib.SequenceMatcher(None, a, b).ratio() >= FUZZY_RATIO
+    return True
+
+
 def musicbrainz_release_group(artist: str, album: str, get_json: GetJson) -> dict | None:
     """The best-matching release group from a MusicBrainz search, or None."""
     words = lambda s: " ".join(_LUCENE_SPECIAL.sub(" ", s).split())  # noqa: E731
@@ -262,7 +292,7 @@ def musicbrainz_release_group(artist: str, album: str, get_json: GetJson) -> dic
         credit = "".join(
             (c.get("name") or "") + (c.get("joinphrase") or "") for c in rg.get("artist-credit") or []
         )
-        if names_match(artist, credit) and names_match(album, rg.get("title")):
+        if same_artist(artist, credit) and names_match(album, rg.get("title")):
             return rg
     return None
 
