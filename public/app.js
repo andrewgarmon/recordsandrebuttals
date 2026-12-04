@@ -210,12 +210,17 @@ function renderAlbums() {
   search.oninput = draw;
   draw();
 
-  const trackCols = [
+  // Hovering a pick count names who picked it on that list's side.
+  const trackCols = (side) => [
     { key: "track", label: "Track", html: (r) => `<strong>${esc(r.track)}</strong><br><small>${esc(ALBUMS.get(r.album_id)?.album)} — ${esc(ALBUMS.get(r.album_id)?.artist)}</small>` },
-    { key: "count", label: "Votes", num: true, html: (r) => `<span title="${esc(r.listeners.join(", "))}">${r.count}</span>` },
+    { key: "score", label: "Score", num: true, html: (r) => `<span title="Each favorite adds the picker's album score / 100; each least favorite subtracts 1 minus that">${r.score > 0 ? "+" : ""}${r.score.toFixed(2)}</span>` },
+    ...[["favorite_count", "Fav"], ["least_favorite_count", "Worst"]].map(([key, label]) => ({
+      key, label, num: true,
+      html: (r) => (key === side ? `<span title="${esc(r.listeners.join(", "))}">${r[key]}</span>` : `${r[key]}`),
+    })),
   ];
-  renderTable($("#fav-tracks"), trackCols, DATA.tracks.favorite.slice(0, 50), { sortKey: "count" });
-  renderTable($("#least-tracks"), trackCols, DATA.tracks.least_favorite.slice(0, 50), { sortKey: "count" });
+  renderTable($("#fav-tracks"), trackCols("favorite_count"), DATA.tracks.favorite.slice(0, 50), { sortKey: "score" });
+  renderTable($("#least-tracks"), trackCols("least_favorite_count"), DATA.tracks.least_favorite.slice(0, 50), { sortKey: "score", desc: false });
 }
 
 function renderListenerProfile(name) {

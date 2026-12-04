@@ -252,21 +252,47 @@ def overview(data: ClubData, rows: list[dict[str, Any]] | None = None) -> dict[s
 
 
 def track_counts(data: ClubData) -> dict[str, list[dict[str, Any]]]:
+    """Favorite / least favorite tracks, ranked by a score that weighs each pick.
+
+    A pick is weighted by how much the picker liked the album: a favorite adds
+    their score / SCORE_MAX, a least favorite subtracts 1 - score / SCORE_MAX.
+    So the best song on an album you gave 95 counts for a lot, and the worst
+    song on it barely counts against it. Both lists carry the same net score;
+    ``favorite`` is ordered best first and ``least_favorite`` worst first.
+    """
     idx = _index(data)
+    span = SCORE_MAX - SCORE_MIN
+    picks: dict[tuple[int, str], dict[str, list[str]]] = defaultdict(lambda: {"fav": [], "least": []})
+    score: dict[tuple[int, str], float] = defaultdict(float)
+    for r in idx.reviews:
+        liked = (r.score - SCORE_MIN) / span
+        if r.favorite_track:
+            key = (r.album_id, r.favorite_track)
+            picks[key]["fav"].append(r.listener)
+            score[key] += liked
+        if r.least_favorite_track:
+            key = (r.album_id, r.least_favorite_track)
+            picks[key]["least"].append(r.listener)
+            score[key] -= 1 - liked
 
-    def count(attr: str) -> list[dict[str, Any]]:
-        counts: dict[tuple[int, str], list[str]] = defaultdict(list)
-        for r in idx.reviews:
-            track = getattr(r, attr)
-            if track:
-                counts[(r.album_id, track)].append(r.listener)
-        out = [
-            {"album_id": aid, "track": track, "count": len(who), "listeners": sorted(who)}
-            for (aid, track), who in counts.items()
-        ]
-        return sorted(out, key=lambda t: (-t["count"], t["album_id"], t["track"]))
+    def rows(side: str) -> list[dict[str, Any]]:
+        out = []
+        for (aid, track), who in picks.items():
+            if not who[side]:
+                continue
+            out.append({
+                "album_id": aid,
+                "track": track,
+                "score": round(score[(aid, track)], 2),
+                "count": len(who[side]),
+                "listeners": sorted(who[side]),
+                "favorite_count": len(who["fav"]),
+                "least_favorite_count": len(who["least"]),
+            })
+        best_first = side == "fav"
+        return sorted(out, key=lambda t: (-t["score"] if best_first else t["score"], -t["count"], t["album_id"], t["track"]))
 
-    return {"favorite": count("favorite_track"), "least_favorite": count("least_favorite_track")}
+    return {"favorite": rows("fav"), "least_favorite": rows("least")}
 
 
 # --------------------------------------------------------------------------
