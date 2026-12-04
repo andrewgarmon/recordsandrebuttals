@@ -100,23 +100,22 @@ def test_track_counts_aggregate_same_track():
     }
 
 
-def test_own_rank():
-    assert analytics._own_rank(90, [90, 30, 60]) == 1
-    assert analytics._own_rank(30, [90, 30, 60]) == 0
-    assert analytics._own_rank(60, [90, 30, 60]) == 0.5
-    assert analytics._own_rank(80, [80, 80, 50]) == 0.75  # ties share places 1 and 2
-    assert analytics._own_rank(70, [70]) == 0.5
+def test_rank():
+    assert analytics._rank(90, [90, 30, 60]) == 1
+    assert analytics._rank(30, [90, 30, 60]) == 0
+    assert analytics._rank(60, [90, 30, 60]) == 0.5
+    assert analytics._rank(80, [80, 80, 50]) == 0.75  # ties share places 1 and 2
+    assert analytics._rank(70, [70]) == 0.5
 
 
-def test_track_score_weights_picks_by_pickers_own_ranking():
+def test_track_score_weights_picks_by_album_club_rank():
     albums = [Album(1, "A", "Loved"), Album(2, "B", "Panned"), Album(3, "C", "Middling")]
     reviews = [
-        # X's top album gives a full-weight favorite and a harmless least favorite;
-        # X's bottom album the reverse.
+        # The club's top album (avg 80) gives a full-weight favorite and a
+        # harmless least favorite; its bottom album (avg 40) the reverse.
         Review(1, "X", 90, "Hit", "Filler"),
         Review(2, "X", 30, "Single", "Dud"),
         Review(3, "X", 60),
-        # Z scores low across the board, but album 1 is still Z's top album.
         Review(1, "Z", 70, "Hit"),
         Review(2, "Z", 50),
     ]
@@ -128,10 +127,11 @@ def test_track_score_weights_picks_by_pickers_own_ranking():
 
 
 def test_track_picked_both_ways_nets_out():
-    albums = [Album(1, "A", "One"), Album(2, "B", "Two")]
+    # Album 1 sits in the middle of the club's ranking, so each pick weighs 0.5.
+    albums = [Album(1, "A", "One"), Album(2, "B", "Two"), Album(3, "C", "Three")]
     reviews = [
-        Review(1, "X", 90, "Song"), Review(2, "X", 40),
-        Review(1, "Y", 50, None, "Song"), Review(2, "Y", 60),
+        Review(1, "X", 70, "Song"), Review(2, "X", 40), Review(3, "X", 90),
+        Review(1, "Y", 70, None, "Song"), Review(2, "Y", 50), Review(3, "Y", 95),
     ]
     tracks = analytics.track_counts(ClubData(albums, reviews, ["X", "Y"]))
     song = tracks["favorite"][0]
