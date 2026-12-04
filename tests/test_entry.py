@@ -202,3 +202,28 @@ def test_album_art_reports_r2_cache_errors(entry, capsys):
     log = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
     assert log["key"] == "radiohead__ok-computer" and log["source"] == "deezer"
     assert any("put" in e for e in log["errors"])
+
+
+def test_r2_art_cache_reads_memoryview_and_js_buffers(entry):
+    class JsBuffer:
+        def __init__(self, data):
+            self.data = data
+
+        def to_py(self):
+            return memoryview(self.data)
+
+    def bucket_returning(buf):
+        class Obj:
+            httpMetadata = types.SimpleNamespace(contentType="image/png")
+
+            async def arrayBuffer(self):
+                return buf
+
+        class Bucket:
+            async def get(self, key):
+                return Obj()
+
+        return entry.R2ArtCache(Bucket())
+
+    for buf in (memoryview(b"PNGDATA"), JsBuffer(b"PNGDATA")):
+        assert asyncio.run(bucket_returning(buf).get("k")) == (b"PNGDATA", "image/png")
