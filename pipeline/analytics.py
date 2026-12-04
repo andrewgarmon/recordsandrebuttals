@@ -251,21 +251,39 @@ def overview(data: ClubData, rows: list[dict[str, Any]] | None = None) -> dict[s
 # --------------------------------------------------------------------------
 
 
+def _own_rank(score: float, scores: list[float]) -> float:
+    """Where ``score`` sits among ``scores`` (which include it), 0 to 1.
+
+    The lowest score is 0 and the highest 1; tied scores share the middle of
+    the places they cover. A listener with one review gets 0.5.
+    """
+    if len(scores) < 2:
+        return 0.5
+    below = sum(1 for s in scores if s < score)
+    equal = sum(1 for s in scores if s == score)
+    return (below + (equal - 1) / 2) / (len(scores) - 1)
+
+
 def track_counts(data: ClubData) -> dict[str, list[dict[str, Any]]]:
     """Favorite / least favorite tracks, ranked by a score that weighs each pick.
 
-    A pick is weighted by how much the picker liked the album: a favorite adds
-    their score / SCORE_MAX, a least favorite subtracts 1 - score / SCORE_MAX.
-    So the best song on an album you gave 95 counts for a lot, and the worst
-    song on it barely counts against it. Both lists carry the same net score;
-    ``favorite`` is ordered best first and ``least_favorite`` worst first.
+    A pick is weighted by where the album sits among the picker's own scores
+    (:func:`_own_rank`): 1 for their top-scored album, 0 for their lowest.
+    A favorite adds that rank, a least favorite subtracts 1 minus it. So the
+    best song on an album someone ranks near the top counts for a lot, the
+    best song on one they rank near the bottom barely counts, and the reverse
+    for least favorites. Ranking within each listener keeps harsh and generous
+    scorers on equal terms. Both lists carry the same net score; ``favorite``
+    is ordered best first and ``least_favorite`` worst first.
     """
     idx = _index(data)
-    span = SCORE_MAX - SCORE_MIN
+    own_scores: dict[str, list[float]] = defaultdict(list)
+    for r in idx.reviews:
+        own_scores[r.listener].append(r.score)
     picks: dict[tuple[int, str], dict[str, list[str]]] = defaultdict(lambda: {"fav": [], "least": []})
     score: dict[tuple[int, str], float] = defaultdict(float)
     for r in idx.reviews:
-        liked = (r.score - SCORE_MIN) / span
+        liked = _own_rank(r.score, own_scores[r.listener])
         if r.favorite_track:
             key = (r.album_id, r.favorite_track)
             picks[key]["fav"].append(r.listener)
