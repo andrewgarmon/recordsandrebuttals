@@ -95,27 +95,48 @@ def test_track_counts_aggregate_same_track():
     reviews = [Review(1, "X", 50, "Song"), Review(1, "Y", 60, "Song"), Review(1, "Z", 70, "Other")]
     fav = analytics.track_counts(ClubData(albums, reviews, ["X", "Y", "Z"]))["favorite"]
     assert fav[0] == {
-        "album_id": 1, "track": "Song", "score": 1.1, "count": 2, "listeners": ["X", "Y"],
+        "album_id": 1, "track": "Song", "score": 1.0, "count": 2, "listeners": ["X", "Y"],
         "favorite_count": 2, "least_favorite_count": 0,
     }
 
 
-def test_track_score_weights_picks_by_pickers_album_score():
-    albums = [Album(1, "A", "Loved"), Album(2, "B", "Panned")]
+def test_own_rank():
+    assert analytics._own_rank(90, [90, 30, 60]) == 1
+    assert analytics._own_rank(30, [90, 30, 60]) == 0
+    assert analytics._own_rank(60, [90, 30, 60]) == 0.5
+    assert analytics._own_rank(80, [80, 80, 50]) == 0.75  # ties share places 1 and 2
+    assert analytics._own_rank(70, [70]) == 0.5
+
+
+def test_track_score_weights_picks_by_pickers_own_ranking():
+    albums = [Album(1, "A", "Loved"), Album(2, "B", "Panned"), Album(3, "C", "Middling")]
     reviews = [
-        # Same number of picks, but the album the picker loved counts for more.
+        # X's top album gives a full-weight favorite and a harmless least favorite;
+        # X's bottom album the reverse.
         Review(1, "X", 90, "Hit", "Filler"),
         Review(2, "X", 30, "Single", "Dud"),
-        # A track picked both ways nets out.
-        Review(1, "Y", 80, "Filler", "Hit"),
+        Review(3, "X", 60),
+        # Z scores low across the board, but album 1 is still Z's top album.
+        Review(1, "Z", 70, "Hit"),
+        Review(2, "Z", 50),
     ]
-    tracks = analytics.track_counts(ClubData(albums, reviews, ["X", "Y"]))
+    tracks = analytics.track_counts(ClubData(albums, reviews, ["X", "Z"]))
     fav = [(t["track"], t["score"]) for t in tracks["favorite"]]
     least = [(t["track"], t["score"]) for t in tracks["least_favorite"]]
-    assert fav == [("Filler", 0.7), ("Hit", 0.7), ("Single", 0.3)]
-    assert least == [("Dud", -0.7), ("Filler", 0.7), ("Hit", 0.7)]
-    hit = next(t for t in tracks["favorite"] if t["track"] == "Hit")
-    assert (hit["favorite_count"], hit["least_favorite_count"]) == (1, 1)
+    assert fav == [("Hit", 2.0), ("Single", 0.0)]
+    assert least == [("Dud", -1.0), ("Filler", 0.0)]
+
+
+def test_track_picked_both_ways_nets_out():
+    albums = [Album(1, "A", "One"), Album(2, "B", "Two")]
+    reviews = [
+        Review(1, "X", 90, "Song"), Review(2, "X", 40),
+        Review(1, "Y", 50, None, "Song"), Review(2, "Y", 60),
+    ]
+    tracks = analytics.track_counts(ClubData(albums, reviews, ["X", "Y"]))
+    song = tracks["favorite"][0]
+    assert (song["score"], song["favorite_count"], song["least_favorite_count"]) == (0.0, 1, 1)
+    assert tracks["least_favorite"][0]["score"] == 0.0
 
 
 def test_tracks_join_on_album_id_not_title():

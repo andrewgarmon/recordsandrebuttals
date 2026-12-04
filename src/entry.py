@@ -74,7 +74,11 @@ class R2ArtCache:
         if meta is not None and getattr(meta, "contentType", None):
             content_type = meta.contentType
         buf = await obj.arrayBuffer()
-        return bytes(buf.to_py()), content_type
+        # The runtime may hand back a JS ArrayBuffer proxy or, as it does in
+        # production, a Python memoryview already.
+        if hasattr(buf, "to_py"):
+            buf = buf.to_py()
+        return bytes(buf), content_type
 
     async def put(self, key, body, content_type):
         from js import Object
