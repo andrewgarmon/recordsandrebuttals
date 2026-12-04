@@ -251,39 +251,38 @@ def overview(data: ClubData, rows: list[dict[str, Any]] | None = None) -> dict[s
 # --------------------------------------------------------------------------
 
 
-def _own_rank(score: float, scores: list[float]) -> float:
-    """Where ``score`` sits among ``scores`` (which include it), 0 to 1.
+def _rank(value: float, values: list[float]) -> float:
+    """Where ``value`` sits among ``values`` (which include it), 0 to 1.
 
-    The lowest score is 0 and the highest 1; tied scores share the middle of
-    the places they cover. A listener with one review gets 0.5.
+    The lowest value is 0 and the highest 1; tied values share the middle of
+    the places they cover. With only one value it gets 0.5.
     """
-    if len(scores) < 2:
+    if len(values) < 2:
         return 0.5
-    below = sum(1 for s in scores if s < score)
-    equal = sum(1 for s in scores if s == score)
-    return (below + (equal - 1) / 2) / (len(scores) - 1)
+    below = sum(1 for v in values if v < value)
+    equal = sum(1 for v in values if v == value)
+    return (below + (equal - 1) / 2) / (len(values) - 1)
 
 
 def track_counts(data: ClubData) -> dict[str, list[dict[str, Any]]]:
     """Favorite / least favorite tracks, ranked by a score that weighs each pick.
 
-    A pick is weighted by where the album sits among the picker's own scores
-    (:func:`_own_rank`): 1 for their top-scored album, 0 for their lowest.
+    A pick is weighted by where its album's club average ranks among every
+    album's (:func:`_rank`): 1 for the club's top album, 0 for its bottom one.
     A favorite adds that rank, a least favorite subtracts 1 minus it. So the
-    best song on an album someone ranks near the top counts for a lot, the
-    best song on one they rank near the bottom barely counts, and the reverse
-    for least favorites. Ranking within each listener keeps harsh and generous
-    scorers on equal terms. Both lists carry the same net score; ``favorite``
-    is ordered best first and ``least_favorite`` worst first.
+    best song on an album the club loved counts for a lot, the best song on
+    one it panned barely counts, and the reverse for least favorites. Both
+    lists carry the same net score; ``favorite`` is ordered best first and
+    ``least_favorite`` worst first.
     """
     idx = _index(data)
-    own_scores: dict[str, list[float]] = defaultdict(list)
-    for r in idx.reviews:
-        own_scores[r.listener].append(r.score)
+    album_mean = {aid: mean([r.score for r in rs]) for aid, rs in idx.by_album.items() if rs}
+    all_means = list(album_mean.values())
+    club_rank = {aid: _rank(m, all_means) for aid, m in album_mean.items()}
     picks: dict[tuple[int, str], dict[str, list[str]]] = defaultdict(lambda: {"fav": [], "least": []})
     score: dict[tuple[int, str], float] = defaultdict(float)
     for r in idx.reviews:
-        liked = _own_rank(r.score, own_scores[r.listener])
+        liked = club_rank[r.album_id]
         if r.favorite_track:
             key = (r.album_id, r.favorite_track)
             picks[key]["fav"].append(r.listener)
