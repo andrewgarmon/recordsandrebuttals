@@ -33,7 +33,8 @@ stored JSON.
 | `pipeline/spelling.py` | How Deezer spells each album's artist, title and tracks (two requests per album, kept between builds), so the sheet check can spot typos. |
 | `pipeline/validate.py` | Sheet checks: misspelled artists, titles and track picks (against Deezer), scores that aren't numbers or are off the scale, missing or out-of-order dates, near-miss requester names, duplicate albums, a broken Average, and odd changes in the anniversary copies. Listed at `/validate` (`public/validate.html`), which nothing links to. |
 | `pipeline/build_data.py` | Fetches the sheet (and any anniversary copies, by tab name), adds the lookups, and writes `club-data.json`. |
-| `.github/workflows/refresh-data.yml` | Runs the build and writes the result to KV: every 30 min, after pipeline changes on `main`, or on demand. |
+| `.github/workflows/refresh-data.yml` | Runs the build and writes the result to KV: every 30 min, whenever the sheet changes (`sheet/`), after pipeline changes on `main`, or on demand. |
+| `sheet/` | The Apps Script bound to the sheet: starts the refresh on every change. Pushed by hand with clasp; setup in `sheet/README.md`. |
 | `src/art.py` | Album covers from a chain of providers (fuzzy name matching), cached in the R2 bucket `record-club-art`. |
 | `src/albumfacts.py` | Rules shared by the pipeline and the Worker: matching search results, MusicBrainz genre → site genre, length bands. Also the live lookup behind the Predict page's "Look it up" box (cached a week per album). |
 | `src/entry.py` | The Worker: routing, edge cache, KV read. |
