@@ -381,10 +381,6 @@ function renderListeners() {
   select.onchange = () => renderListenerProfile(select.value);
   if (L.length) renderListenerProfile(select.value);
 
-  heatmap("chart-matrix", L, people(DATA.requesters), (l, r) => DATA.listener_requester[l]?.[r] ?? null, { zmin: CMIN, zmax: CMAX });
-  const dev = DATA.deviation;
-  const rows = [...L, "average"];
-  heatmap("chart-deviation", rows, L, (a, b) => (a === "average" ? dev.average[b] : dev.matrix[a]?.[b]) ?? null, { colorscale: GYR });
 }
 
 function renderGenres() {
@@ -698,6 +694,11 @@ function renderStats() {
     lines.push(`${whoS(sup.most_consistent)} is the most predictable scorer; ${whoS(sup.most_volatile)} is all over the place.`);
   if (sup.most_active.listeners.length) lines.push(`${whoS(sup.most_active)} has scored the most albums (${fmtInt(sup.most_active.value)}).`);
   $("#stats-lede").innerHTML = lines.join(" ");
+
+  const L = people(DATA.listeners);
+  heatmap("chart-matrix", L, people(DATA.requesters), (l, r) => DATA.listener_requester[l]?.[r] ?? null, { zmin: CMIN, zmax: CMAX });
+  const dev = DATA.deviation;
+  heatmap("chart-deviation", [...L, "average"], L, (a, b) => (a === "average" ? dev.average[b] : dev.matrix[a]?.[b]) ?? null, { colorscale: GYR });
 
   const titles = (ids) => ids.map((id) => esc(ALBUMS.get(id)?.album)).join(", ") || "—";
   renderTable($("#requester-table"), [
