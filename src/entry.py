@@ -32,6 +32,9 @@ LOOKUP_TTL = 7 * 24 * 3600  # an album's facts barely change
 LOOKUP_MISS_TTL = 24 * 3600  # "nobody knows that album"
 LOOKUP_RETRY_TTL = 300  # a source didn't answer: try again soon
 LOOKUP_MAX_CHARS = 200
+# Part of each lookup's edge-cache key: bump it when the answer's shape or
+# meaning changes, so week-old cached answers aren't served.
+LOOKUP_CACHE_VERSION = 2
 
 
 def _env(env, name, default=None):
@@ -185,7 +188,7 @@ class Default(WorkerEntrypoint):
             return _json_response({"error": "artist and album are required"}, status=400)
         if len(artist) > LOOKUP_MAX_CHARS or len(album) > LOOKUP_MAX_CHARS:
             return _json_response({"error": "artist or album is too long"}, status=400)
-        key = f"{url.scheme}://{url.netloc}/api/album-lookup/{art.cache_key(artist, album)}"
+        key = f"{url.scheme}://{url.netloc}/api/album-lookup/v{LOOKUP_CACHE_VERSION}/{art.cache_key(artist, album)}"
 
         async def build():
             scale = await self._popularity_scale()
