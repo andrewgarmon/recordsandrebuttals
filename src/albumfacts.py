@@ -17,7 +17,9 @@ from collections import defaultdict
 from typing import Any, Awaitable, Callable
 from urllib.parse import urlencode
 
+import popularity
 from art import FUZZY_RATIO, USER_AGENT, names_match, normalize
+from popularity import POPULARITY_BANDS  # noqa: F401  (re-exported for the pipeline)
 
 # (shortest running time in minutes, label)
 LENGTH_BANDS = (
@@ -26,15 +28,6 @@ LENGTH_BANDS = (
     (45, "45–55 min"),
     (55, "55–65 min"),
     (65, "Over 65 min"),
-)
-# (lowest ListenBrainz listener count, label). ListenBrainz is far smaller
-# than Last.fm or Spotify: a classic like Songs in the Key of Life has about
-# 11,000 listeners. These cutoffs split the club's albums roughly in quarters.
-POPULARITY_BANDS = (
-    (0, "Deep cuts"),
-    (2_500, "Under the radar"),
-    (7_500, "Well known"),
-    (15_000, "Massive"),
 )
 GENRES_PER_ALBUM = 2  # genres the Predict model looks at
 
@@ -47,12 +40,13 @@ def year_to_decade(year: int | None) -> str | None:
     return None if year is None else f"{(year // 10) * 10}s"
 
 
-def album_details(genres, decade: str | None, listeners: int | None, seconds: int | None) -> dict[str, list[str]]:
-    """An album's level for each Predict factor but requester, bands worked out."""
+def album_details(genres, decade: str | None, pop: float | None, seconds: int | None) -> dict[str, list[str]]:
+    """An album's level for each Predict factor but requester, bands worked
+    out. ``pop`` is the 0-100 popularity score (src/popularity.py)."""
     return {
         "genre": list(genres[:GENRES_PER_ALBUM]),
         "decade": [decade] if decade else [],
-        "popularity": [band(listeners, POPULARITY_BANDS)] if listeners is not None else [],
+        "popularity": [popularity.band(pop)] if pop is not None else [],
         "length": [band(seconds / 60, LENGTH_BANDS)] if seconds else [],
     }
 
@@ -264,13 +258,39 @@ def deezer_search_url(artist: str, album: str) -> str:
     return "https://api.deezer.com/search/album?" + urlencode({"q": f"{artist} {album}", "limit": 10})
 
 
+DEEZER_EDITIONS = 4  # matching editions whose tracks count toward Deezer popularity
+DEEZER_TOP_TRACKS = 3
+
+
+def matching_deezer_albums(found: dict | None, artist: str, album: str) -> list[dict]:
+    """Every matching album in a Deezer search result (editions, reissues), best first."""
+    items = sorted((found or {}).get("data") or [], key=lambda it: candidate_rank(album, it.get("title"), it.get("record_type")))
+    return [
+        item for item in items
+        if names_match(artist, (item.get("artist") or {}).get("name")) and names_match(album, item.get("title"))
+    ]
+
+
 def matching_deezer_album(found: dict | None, artist: str, album: str) -> dict | None:
     """The best matching album in a Deezer search result, or None."""
-    items = sorted((found or {}).get("data") or [], key=lambda it: candidate_rank(album, it.get("title"), it.get("record_type")))
-    for item in items:
-        if names_match(artist, (item.get("artist") or {}).get("name")) and names_match(album, item.get("title")):
-            return item
-    return None
+    found_all = matching_deezer_albums(found, artist, album)
+    return found_all[0] if found_all else None
+
+
+def deezer_track_score(details: list[dict]) -> float | None:
+    """Deezer popularity: the mean "rank" (Deezer's stream-based track
+    popularity) of the album's DEEZER_TOP_TRACKS most popular songs. Each
+    song counts at its best edition, since a label's re-upload or a
+    remaster can hold most of the plays."""
+    best: dict[str, int] = {}
+    for detail in details:
+        for track in ((detail or {}).get("tracks") or {}).get("data") or []:
+            rank = track.get("rank")
+            if isinstance(rank, (int, float)) and rank > 0:
+                key = normalize(_BRACKETS.sub("", track.get("title") or ""))
+                best[key] = max(best.get(key, 0), int(rank))
+    top = sorted(best.values(), reverse=True)[:DEEZER_TOP_TRACKS]
+    return sum(top) / len(top) if top else None
 
 
 def deezer_length(detail: dict, album: str) -> tuple[int | None, int | None]:
@@ -353,10 +373,12 @@ async def _deezer(artist: str, album: str, http) -> dict[str, Any] | None:
     found = await http.get_json(deezer_search_url(artist, album))
     if found is None:
         return None
-    item = matching_deezer_album(found, artist, album)
-    if item is None:
+    editions = matching_deezer_albums(found, artist, album)[:DEEZER_EDITIONS]
+    if not editions:
         return {}
-    detail = await http.get_json(f"https://api.deezer.com/album/{item['id']}")
+    item = editions[0]
+    details = await asyncio.gather(*(http.get_json(f"https://api.deezer.com/album/{e['id']}") for e in editions))
+    detail = details[0]
     if detail is None:
         return None
     seconds, tracks = deezer_length(detail, album)
@@ -367,16 +389,22 @@ async def _deezer(artist: str, album: str, http) -> dict[str, Any] | None:
         "seconds": seconds,
         "tracks": tracks,
         "genres": list(dict.fromkeys(canonical(n) for n in names if n)),
+        "deezer_score": deezer_track_score([d for d in details if d]),
     }
 
 
-async def lookup(artist: str, album: str, http, pause: Callable[[float], Awaitable[Any]] = asyncio.sleep) -> dict[str, Any]:
+async def lookup(
+    artist: str, album: str, http, pause: Callable[[float], Awaitable[Any]] = asyncio.sleep,
+    scale: popularity.Scale | None = None,
+) -> dict[str, Any]:
     """Everything the Predict form needs about any album.
 
     ``http`` has async ``get_json(url, headers=None)`` and ``post_json(url,
-    body)``, each returning None on any failure. ``found`` is False when no
-    source knows the album; ``complete`` is False when a source didn't
-    answer, so the answer shouldn't be cached for long."""
+    body)``, each returning None on any failure. ``scale`` is the club's
+    popularity scale (from the pipeline, via KV); without it there's no
+    popularity score. ``found`` is False when no source knows the album;
+    ``complete`` is False when a source didn't answer, so the answer
+    shouldn't be cached for long."""
     mb, dz = await asyncio.gather(_musicbrainz(artist, album, http, pause), _deezer(artist, album, http))
     if mb == {} and dz and dz.get("artist") and dz.get("album"):
         # Deezer's search forgives typos ("Supertamp") and MusicBrainz's
@@ -394,6 +422,9 @@ async def lookup(artist: str, album: str, http, pause: Callable[[float], Awaitab
     genres = mb.get("genres") or dz.get("genres") or []
     year = mb.get("year")
     decade = year_to_decade(year)
+    # Raw values by source name; the scale says which count and how much.
+    sources = {"listenbrainz": mb.get("listeners"), "deezer": dz.get("deezer_score")}
+    pop = popularity.score(sources, scale)
     return {
         "found": True,
         "complete": complete,
@@ -401,8 +432,9 @@ async def lookup(artist: str, album: str, http, pause: Callable[[float], Awaitab
         "album": mb.get("album") or dz.get("album") or album,
         "year": year,
         "genres": genres,
-        "listeners": mb.get("listeners"),
+        "popularity": pop,
+        "popularity_sources": {k: v for k, v in sources.items() if v is not None},
         "seconds": dz.get("seconds"),
         "tracks": dz.get("tracks"),
-        "details": album_details(genres, decade, mb.get("listeners"), dz.get("seconds")),
+        "details": album_details(genres, decade, pop, dz.get("seconds")),
     }

@@ -24,6 +24,7 @@ import art
 
 CLUB_DATA_TTL = 300  # 5 minutes
 CLUB_DATA_KEY = "club-data"
+POPULARITY_SCALE_KEY = "popularity-scale"  # written next to club-data by the refresh Action
 ART_TTL = 7 * 24 * 3600  # 7 days (edge cache, when R2 isn't bound)
 ART_MISS_TTL = 24 * 3600  # remember "no cover found" for a day
 R2_ART_CACHE_CONTROL = "public, max-age=31536000, immutable"
@@ -187,7 +188,8 @@ class Default(WorkerEntrypoint):
         key = f"{url.scheme}://{url.netloc}/api/album-lookup/{art.cache_key(artist, album)}"
 
         async def build():
-            info = await albumfacts.lookup(artist, album, WorkersHttp(), asyncio.sleep)
+            scale = await self._popularity_scale()
+            info = await albumfacts.lookup(artist, album, WorkersHttp(), asyncio.sleep, scale=scale)
             if not info["complete"]:
                 ttl = LOOKUP_RETRY_TTL
             else:
@@ -195,6 +197,20 @@ class Default(WorkerEntrypoint):
             return _json_response(info, status=200 if info["found"] else 404, max_age=ttl)
 
         return await _cached(key, build)
+
+    async def _popularity_scale(self):
+        """The club's popularity scale from KV (small), or None: then
+        looked-up albums get no popularity score."""
+        kv = _env(self.env, "CLUB_DATA")
+        if kv is None:
+            return None
+        try:
+            body = await kv.get(POPULARITY_SCALE_KEY)
+            if body is None or str(body) in ("", "undefined"):
+                return None
+            return json.loads(str(body))
+        except Exception:  # noqa: BLE001
+            return None
 
     # -- /api/album-art ----------------------------------------------------
 

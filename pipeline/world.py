@@ -2,10 +2,7 @@
 
 Outside facts, looked up in the GitHub Action (never the Worker):
 
-* Popularity: ListenBrainz's listener count for the album's MusicBrainz
-  release group. (Deezer's fan counts start over when a label re-uploads
-  its catalog, which made classics look obscure; Last.fm needs a paid
-  account.) Free, no key; all albums in one request per run.
+* Popularity lives in its own sources (pipeline/pop_sources.py).
 * Album length: total running time and track count, from Deezer.
 * Community rating: MusicBrainz's user star rating, converted to the club's
   0-100 scale, with its vote count. Many albums have only a handful of
@@ -18,10 +15,8 @@ about 3 requests per album; MusicBrainz allows one request per second.
 
 from __future__ import annotations
 
-import json
 import sys
 import time
-import urllib.request
 from dataclasses import replace
 from datetime import date, timedelta
 from typing import Any
@@ -36,9 +31,6 @@ MB_PAUSE = genres.MB_PAUSE
 RETRY_WAITS = genres.RETRY_WAITS
 MB_GIVE_UP_AFTER = genres.MB_GIVE_UP_AFTER
 RATING_SCALE = 20  # MusicBrainz stars are 0-5; the club scores 0-100
-LISTENBRAINZ_URL = albumfacts.LISTENBRAINZ_URL
-LISTENBRAINZ_BATCH = 200  # release-group ids per request
-MAX_MATCHES = 40  # albums matched on MusicBrainz per run; the rest wait for the next run
 
 
 def deezer_facts(artist: str, album: str, get_json) -> dict[str, int | None]:
@@ -94,90 +86,6 @@ def lookup(
     return out
 
 
-def http_post_json(url: str, body: Any) -> Any:
-    req = urllib.request.Request(
-        url, data=json.dumps(body).encode(), method="POST",
-        headers={"User-Agent": genres.USER_AGENT, "Content-Type": "application/json"},
-    )
-    with urllib.request.urlopen(req, timeout=60) as resp:
-        return json.load(resp)
-
-
-def listenbrainz_listeners(mbids: list[str], post_json) -> dict[str, int]:
-    """Listener counts (total_user_count) by release-group id, in batches.
-    Ids ListenBrainz has no listens for are left out."""
-    out: dict[str, int] = {}
-    for i in range(0, len(mbids), LISTENBRAINZ_BATCH):
-        out.update(albumfacts.listener_counts(post_json(LISTENBRAINZ_URL, {"release_group_mbids": mbids[i:i + LISTENBRAINZ_BATCH]})))
-    return out
-
-
-def attach_listeners(
-    data: ClubData,
-    *,
-    cache: dict[str, dict[str, Any]] | None = None,
-    get_json=genres.http_get_json,
-    post_json=http_post_json,
-    today: date | None = None,
-    pause=time.sleep,
-) -> ClubData:
-    """A copy of ``data`` with ListenBrainz listener counts filled in.
-
-    Each album is matched to its MusicBrainz release groups once, at most
-    MAX_MATCHES per run (albums with no match are retried after
-    REFRESH_DAYS). Then every album's count
-    is fetched fresh in one ListenBrainz request, keeping the matching
-    release group with the most listeners, so a same-named single or live
-    album can't stand in for the real thing. If ListenBrainz fails, the
-    previous counts are kept.
-    """
-    cache = cache or {}
-    today = today or date.today()
-    stale_before = (today - timedelta(days=REFRESH_DAYS)).isoformat()
-    mb_get = genres.with_retries(get_json, pause) if get_json is not None else None
-    found: dict[int, dict[str, Any]] = {}
-    matched, failed, mb_down = 0, 0, False
-    for a in data.albums:
-        info = dict(cache.get(genres.album_key(a.artist, a.album)) or {})
-        checked = info.get("listeners_checked")
-        retry = checked is None or (not info.get("release_groups") and checked < stale_before)
-        if mb_get is not None and retry and not mb_down and matched + failed < MAX_MATCHES:
-            if matched or failed:
-                pause(MB_PAUSE)
-            try:
-                rgs = genres.musicbrainz_release_groups(a.artist, a.album, mb_get)
-                info = {"release_groups": [rg["id"] for rg in rgs if rg.get("id")], "listeners": None,
-                        "listeners_checked": today.isoformat()}
-                matched += 1
-            except Exception as exc:
-                failed += 1
-                print(f"warning: MusicBrainz ({a.artist!r}, {a.album!r}): {exc}", file=sys.stderr)
-                mb_down = failed >= MB_GIVE_UP_AFTER and not matched
-        found[a.album_id] = info
-
-    all_ids = sorted({rg for info in found.values() for rg in info.get("release_groups") or []})
-    counts = None
-    if post_json is not None and all_ids:
-        try:
-            counts = listenbrainz_listeners(all_ids, post_json)
-        except Exception as exc:
-            print(f"warning: ListenBrainz: {exc}; keeping the previous listener counts", file=sys.stderr)
-    albums = []
-    for a in data.albums:
-        info = found[a.album_id]
-        rgs = tuple(info.get("release_groups") or ())
-        listeners = info.get("listeners")
-        if counts is not None:
-            known = [counts[rg] for rg in rgs if rg in counts]
-            listeners = max(known) if known else None
-        albums.append(replace(a, listeners=listeners, listeners_checked=info.get("listeners_checked"), release_groups=rgs))
-    if matched or failed:
-        print(f"matched {matched} album(s) on MusicBrainz for ListenBrainz, {failed} failed")
-    if counts is not None:
-        print(f"ListenBrainz listener counts for {sum(1 for a in albums if a.listeners is not None)} of {len(albums)} albums")
-    return replace(data, albums=albums)
-
-
 def cache_from_payload(payload: dict | None) -> dict[str, dict[str, Any]]:
     cache = {}
     for row in (payload or {}).get("albums") or []:
@@ -191,21 +99,6 @@ def cache_from_payload(payload: dict | None) -> dict[str, dict[str, Any]]:
                 "world_checked": row["world_checked"],
             }
     return cache
-
-
-def listeners_cache_from_payload(payload: dict | None) -> dict[str, dict[str, Any]]:
-    """MusicBrainz matches and counts from the previous build, for
-    :func:`attach_listeners`. Rows from before ListenBrainz (no
-    ``release_groups`` key) are left out, so those albums get matched."""
-    return {
-        genres.album_key(row["artist"], row["album"]): {
-            "listeners": row.get("listeners"), "listeners_checked": row["listeners_checked"],
-            "release_groups": list(row["release_groups"]),
-        }
-        for row in (payload or {}).get("albums") or []
-        if isinstance(row, dict) and row.get("artist") and row.get("album") and row.get("listeners_checked")
-        and isinstance(row.get("release_groups"), list)
-    }
 
 
 def attach_world(

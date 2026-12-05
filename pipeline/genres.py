@@ -54,6 +54,15 @@ def http_get_json(url: str) -> Any:
         return json.load(resp)
 
 
+def http_post_json(url: str, body: Any) -> Any:
+    req = urllib.request.Request(
+        url, data=json.dumps(body).encode(), method="POST",
+        headers={"User-Agent": USER_AGENT, "Content-Type": "application/json"},
+    )
+    with urllib.request.urlopen(req, timeout=60) as resp:
+        return json.load(resp)
+
+
 def deezer_album(artist: str, album: str, get_json: GetJson) -> dict | None:
     """Deezer's full album record for the best search match, or None."""
     item = matching_deezer_album(get_json(deezer_search_url(artist, album)), artist, album)

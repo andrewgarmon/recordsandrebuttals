@@ -261,10 +261,14 @@ def test_album_lookup_returns_details_and_caches(entry, monkeypatch):
     monkeypatch.setattr(entry.asyncio, "sleep", no_sleep)
     lookup_routes(entry)
     url = "https://x.test/api/album-lookup?artist=Radiohead&album=OK%20Computer"
-    resp = call(entry, url)
+    scale = {"weights": {"listenbrainz": 1.0}, "sources": {"listenbrainz": [100, 1000, 5000]}, "combined": [16.0, 50.0, 83.0]}
+    kv = FakeKV({"popularity-scale": json.dumps(scale)})
+    resp = call(entry, url, CLUB_DATA=kv)
     assert resp.status == 200
     body = json.loads(resp.body)
+    # 20,000 listeners tops the club's scale.
     assert body["details"] == {"genre": ["Alternative"], "decade": ["1990s"], "popularity": ["Massive"], "length": ["45–55 min"]}
+    assert body["popularity"] == 100
     assert resp.headers["cache-control"] == f"public, max-age={entry.LOOKUP_TTL}"
     assert "https://x.test/api/album-lookup/radiohead__ok-computer" in entry._test.cache.store
     n = len(entry._test.calls)
@@ -294,3 +298,4 @@ def test_album_lookup_retries_soon_when_a_source_is_down(entry, monkeypatch):
     resp = call(entry, "https://x.test/api/album-lookup?artist=Radiohead&album=OK%20Computer")
     assert resp.status == 200
     assert resp.headers["cache-control"] == f"public, max-age={entry.LOOKUP_RETRY_TTL}"
+    assert json.loads(resp.body)["popularity"] is None  # no scale in KV

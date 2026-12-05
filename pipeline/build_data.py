@@ -29,6 +29,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))  # album
 
 import analytics  # noqa: E402
 import genres  # noqa: E402
+import pop_sources  # noqa: E402
 import sheet_parser  # noqa: E402
 import world  # noqa: E402
 
@@ -63,13 +64,12 @@ def build(csv_text: str, *, previous: dict | None = None, lookup: bool = True) -
         cache=world.cache_from_payload(previous),
         get_json=genres.http_get_json if lookup else None,
     )
-    data = world.attach_listeners(
-        data,
-        cache=world.listeners_cache_from_payload(previous),
-        get_json=genres.http_get_json if lookup else None,
-        post_json=world.http_post_json if lookup else None,
-    )
+    data, scale = pop_sources.attach(data, previous, http=pop_sources.default_http() if lookup else None)
     payload = analytics.build_payload(data)
+    # Which sources make up popularity, and the scale the Worker scores
+    # looked-up albums against (also written to its own KV key; see main).
+    payload["popularity_sources"] = pop_sources.describe()
+    payload["popularity_scale"] = scale
     payload["generated_at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
     return payload
 
@@ -81,6 +81,7 @@ def main(argv: list[str] | None = None) -> int:
     src.add_argument("--doc-id", default=os.environ.get("SHEETS_DOC_ID"))
     parser.add_argument("--gid", default=os.environ.get("SHEETS_GID") or None)
     parser.add_argument("--out", type=Path, default=Path("club-data.json"))
+    parser.add_argument("--scale-out", type=Path, help="also write the popularity scale here (for the Worker's KV)")
     parser.add_argument("--previous", type=Path, help="last build, to reuse its lookups")
     parser.add_argument("--no-genre-lookup", action="store_true", help="don't call MusicBrainz/Deezer/iTunes")
     args = parser.parse_args(argv)
@@ -97,6 +98,8 @@ def main(argv: list[str] | None = None) -> int:
         print("error: the sheet produced no albums; not writing output", file=sys.stderr)
         return 1
     args.out.write_text(json.dumps(payload, allow_nan=False, separators=(",", ":")), encoding="utf-8")
+    if args.scale_out:
+        args.scale_out.write_text(json.dumps(payload["popularity_scale"], allow_nan=False, separators=(",", ":")), encoding="utf-8")
     ov = payload["overview"]
     print(f"wrote {args.out}: {ov['album_count']} albums, {ov['review_count']} reviews, "
           f"{ov['listener_count']} listeners")

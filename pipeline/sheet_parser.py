@@ -22,6 +22,7 @@ import io
 import re
 from dataclasses import dataclass, field
 from datetime import date, datetime
+from typing import Any, Mapping
 from urllib.parse import quote
 
 METADATA_COLUMNS = ("Date", "Requester", "Artist", "Album", "Release Year", "Decade")
@@ -51,11 +52,10 @@ class Album:
     community: float | None = None
     community_votes: int = 0
     world_checked: str | None = None  # ISO date of the last lookup
-    # Filled by pipeline/world.py: ListenBrainz listeners of the album's
-    # MusicBrainz release group (the matching one with the most listeners).
-    listeners: int | None = None
-    listeners_checked: str | None = None  # ISO date of the last MusicBrainz match
-    release_groups: tuple[str, ...] = ()  # MusicBrainz release-group ids that match the album
+    # Filled by pipeline/pop_sources.py: the 0-100 popularity score, and each
+    # source's state for the album ({"listenbrainz": {"value": ..., ...}}).
+    popularity: float | None = None
+    popularity_sources: Mapping[str, Mapping[str, Any]] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
