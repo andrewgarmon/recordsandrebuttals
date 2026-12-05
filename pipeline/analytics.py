@@ -219,6 +219,7 @@ def _album_row(idx: _Index, a: Album) -> dict[str, Any]:
         "genre": a.genres[0] if a.genres else None,
         "genres": list(a.genres),
         "genres_source": a.genres_source,
+        "subgenres": list(a.subgenres),
         "fans": a.fans,
         "popularity": a.popularity,
         "popularity_sources": {name: dict(state) for name, state in a.popularity_sources.items()},

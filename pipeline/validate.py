@@ -20,6 +20,7 @@ from datetime import date, timedelta
 from typing import Any
 
 import genres
+import genre_tab
 import revisits
 import sheet_parser
 import spelling
@@ -95,11 +96,14 @@ def _edit_distance(a: str, b: str) -> int:
 
 
 def validate(master_csv: str, copies: dict[str, str] | None = None, today: date | None = None,
-             spellings: dict[str, dict[str, Any]] | None = None) -> dict[str, Any]:
-    """Every issue found, master tab first, then each copy in year order.
+             spellings: dict[str, dict[str, Any]] | None = None,
+             genres_tab: genre_tab.GenreTab | None = None) -> dict[str, Any]:
+    """Every issue found, master tab first, then each copy in year order,
+    then the Genres tab.
 
     ``spellings`` is Deezer's spelling of each album (``spelling.spellings``),
-    for catching misspelled artists, titles and track picks.
+    for catching misspelled artists, titles and track picks. ``genres_tab``
+    is the parsed Genres tab, if the sheet has one.
     """
     today = today or date.today()
     issues: list[dict[str, Any]] = []
@@ -123,6 +127,12 @@ def validate(master_csv: str, copies: dict[str, str] | None = None, today: date 
             continue
         issues += found["issues"]
         tabs.append({"tab": year.tab, "rows": found["rows"], "status": found["status"]})
+
+    if genres_tab is None:
+        tabs.append({"tab": genre_tab.TAB, "rows": 0, "status": "not set up"})
+    else:
+        issues += [{"tab": genre_tab.TAB, "kind": "check", **p} for p in genre_tab.problems(genres_tab, master)]
+        tabs.append({"tab": genre_tab.TAB, "rows": len(genres_tab.rows), "status": "checked"})
     return {"issues": issues, "tabs": tabs}
 
 
