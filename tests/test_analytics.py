@@ -283,8 +283,10 @@ def test_timeline_sorts_by_date_and_skips_undated():
         Album(1, "A", "Late", date="2024-05-01"),
         Album(2, "A", "Early", date="2023-01-01"),
         Album(3, "A", "Undated"),
+        Album(4, "A", "Up next", date="2024-06-01"),  # no scores yet
     ]
-    tl = analytics.timeline(analytics.album_stats(ClubData(albums, [], [])))
+    reviews = [Review(1, "X", 80), Review(2, "X", 70), Review(3, "X", 60)]
+    tl = analytics.timeline(analytics.album_stats(ClubData(albums, reviews, [])))
     assert [t["album_id"] for t in tl] == [2, 1]
 
 
