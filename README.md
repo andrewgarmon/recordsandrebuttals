@@ -28,7 +28,8 @@ stored JSON.
 | `pipeline/world.py` | Album length (Deezer) and community ratings (MusicBrainz stars × 20) for the World page. Reused between runs, re-checked monthly (25 albums per run at most). Albums whose lookup failed are retried on the next run. |
 | `pipeline/pop_sources.py` | Which popularity sources count and how much. Each source is its own module (`pop_listenbrainz.py`, `pop_deezer.py`) with its own lookups and cache; add, drop or reweight one here. |
 | `src/popularity.py` | Turns the sources into one 0–100 score: each album's rank among our picks in each source, averaged, then ranked again, so the four bands are quarters. The pipeline writes the scale to KV (`popularity-scale`) so the Worker scores looked-up albums the same way. |
-| `pipeline/build_data.py` | Fetches the sheet, adds the lookups, and writes `club-data.json`. |
+| `pipeline/revisits.py` | The "Revisits" page. Each anniversary the master tab is copied to a tab named for the club year that ended ("Albums 24-25", starting from the first album's date) and members overwrite scores they've changed their minds on; this compares each copy with the first scores, which stay on the master tab for good. |
+| `pipeline/build_data.py` | Fetches the sheet (and any anniversary copies, by tab name), adds the lookups, and writes `club-data.json`. |
 | `.github/workflows/refresh-data.yml` | Runs the build and writes the result to KV: every 30 min, after pipeline changes on `main`, or on demand. |
 | `src/art.py` | Album covers from a chain of providers (fuzzy name matching), cached in the R2 bucket `record-club-art`. |
 | `src/albumfacts.py` | Rules shared by the pipeline and the Worker: matching search results, MusicBrainz genre → site genre, length bands. Also the live lookup behind the Predict page's "Look it up" box (cached a week per album). |
