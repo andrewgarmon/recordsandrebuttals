@@ -88,6 +88,11 @@ def parse_snapshots(master: sheet_parser.ClubData, csvs: dict[str, str], today: 
         if late:
             print(f"note: {year.tab!r} has {len(late)} rows dated after its anniversary: "
                   + ", ".join(f"row {a.album_id} ({a.date})" for a in late), file=sys.stderr)
+        matched = revisits.match(master, data)
+        lost = [a for a in data.albums if a.album_id not in matched]
+        if lost:
+            print(f"note: {year.tab!r} rows with no matching album on the master tab (their scores aren't counted): "
+                  + ", ".join(f"row {a.album_id} ({a.artist} - {a.album})" for a in lost), file=sys.stderr)
         snaps.append(revisits.Snapshot(year, data))
     return snaps
 
