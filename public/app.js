@@ -70,7 +70,7 @@ function renderTable(el, cols, rows, { sortKey = null, desc = true } = {}) {
       });
     }
     el.innerHTML =
-      `<thead><tr>${cols.map((c) => `<th data-sort="${c.key}" class="${c.num ? "num" : ""}">${esc(c.label)}</th>`).join("")}</tr></thead>` +
+      `<thead><tr>${cols.map((c) => `<th data-sort="${c.key}"${c.key === state.key ? ` data-dir="${state.desc ? "desc" : "asc"}"` : ""} class="${c.num ? "num" : ""}">${esc(c.label)}</th>`).join("")}</tr></thead>` +
       `<tbody>${sorted
         .map((r) => `<tr>${cols.map((c) => `<td class="${c.num ? "num" : ""}">${c.html ? c.html(r) : c.num ? fmt(r[c.key]) : esc(r[c.key])}</td>`).join("")}</tr>`)
         .join("")}</tbody>`;
@@ -166,24 +166,83 @@ function genreTag(g) {
 // Pages
 // ---------------------------------------------------------------------------
 
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+function fmtDate(iso, { year = true } = {}) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || "");
+  if (!m) return iso || "";
+  return `${MONTHS[+m[2] - 1]} ${+m[3]}${year ? `, ${m[1]}` : ""}`;
+}
+const names = (list) => (list.length < 2 ? list.join("") : `${list.slice(0, -1).join(", ")} and ${list[list.length - 1]}`);
+const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+function renderUpNext() {
+  const next = DATA.predictions?.upcoming?.at(-1);
+  const a = next && ALBUMS.get(next.album_id);
+  if (!a) {
+    $("#up-next").innerHTML = "";
+    return;
+  }
+  const bits = [esc(a.artist), a.release_year, a.requester ? `${esc(a.requester)}'s pick` : null, a.date ? `due ${fmtDate(a.date, { year: false })}` : null].filter(Boolean);
+  const preds = next.predictions;
+  let guess = "";
+  if (preds.length > 1) {
+    const top = preds[0], bottom = preds[preds.length - 1];
+    guess = `The model has <strong>${esc(top.listener)}</strong> liking it most (<span class="${scoreClass(top.predicted)}">${fmt(top.predicted)}</span>) and <strong>${esc(bottom.listener)}</strong> least (<span class="${scoreClass(bottom.predicted)}">${fmt(bottom.predicted)}</span>). <a href="#predict">Who'll like it?</a>`;
+  }
+  $("#up-next").innerHTML = `
+    <div class="hero">
+      ${cover(a)}
+      <div>
+        <p class="muted eyebrow">Next up</p>
+        <h2>${esc(a.album)}</h2>
+        <p class="muted">${bits.join(" · ")}</p>
+        ${guess ? `<p>${guess}</p>` : ""}
+      </div>
+    </div>`;
+}
+
 function renderOverview() {
   const o = DATA.overview;
-  $("#overview-cards").innerHTML = [
-    card("Albums", fmtInt(o.album_count)),
-    card("Reviews", fmtInt(o.review_count)),
-    card("Listeners", fmtInt(o.listener_count)),
-    card("Club average", fmt(o.mean), `median ${fmt(o.median)} · σ ${fmt(o.stdev)}`),
-    card(`Perfect ${SCALE.max}s`, fmtInt(o.max_score_count)),
-    card("Zeros", fmtInt(o.zero_score_count)),
-  ].join("");
+  renderUpNext();
+  const dates = DATA.albums.map((a) => a.date).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d || "")).sort();
+  const since = dates.length ? ` since ${MONTHS[+dates[0].slice(5, 7) - 1]} ${dates[0].slice(0, 4)}` : "";
+  const reviewed = DATA.albums.filter((a) => a.count > 0).length;
+  const perfect = o.max_score_count ? `<strong>${o.max_score_count}</strong> perfect ${SCALE.max}${o.max_score_count === 1 ? "" : "s"}` : `no perfect ${SCALE.max}s`;
+  const zeros = o.zero_score_count ? `<strong>${o.zero_score_count}</strong> zero${o.zero_score_count === 1 ? "" : "s"}` : "no zeros";
+  $("#overview-lede").innerHTML =
+    `<strong>${o.listener_count}</strong> of us have reviewed <strong>${reviewed}</strong> albums${since}, ${plural(o.review_count, "score")} in all. ` +
+    `The club averages <strong class="${scoreClass(o.mean)}">${fmt(o.mean)}</strong>, with ${perfect} and ${zeros}.`;
+
+  const recent = DATA.albums.filter((a) => a.count > 0).sort((x, y) => y.album_id - x.album_id).slice(0, 6);
+  $("#recent").innerHTML = recent.map((a) => `
+    <figure>
+      <div class="cover-wrap">${cover(a)}<span class="score-badge ${scoreClass(a.mean)}">${fmt(a.mean)}</span></div>
+      <figcaption><strong>${esc(a.album)}</strong><br><small>${esc(a.artist)}</small></figcaption>
+    </figure>`).join("");
+
   const showcase = (ids) =>
     ids.map((id) => albumBlock(id, { size: "big", extra: `<span class="score ${scoreClass(ALBUMS.get(id).mean)}"><strong>${fmt(ALBUMS.get(id).mean)}</strong></span>` })).join("<hr>") || "—";
   $("#top-album").innerHTML = showcase(o.top_album_ids);
   $("#bottom-album").innerHTML = showcase(o.bottom_album_ids);
+
+  // Title the chart with what it shows: the 10-point band most scores fall in.
+  const bands = {};
+  o.scores.forEach((v) => { const b = Math.min(Math.floor(v / 10) * 10, SCALE.max - 10); bands[b] = (bands[b] || 0) + 1; });
+  const busiest = Object.entries(bands).sort((x, y) => y[1] - x[1])[0];
+  if (busiest) {
+    const share = Math.round((busiest[1] / o.scores.length) * 100);
+    $("#histogram-title").textContent = `${share}% of our scores land between ${busiest[0]} and ${+busiest[0] + 10}`;
+  }
   const lo = o.scores.length ? Math.floor(Math.min(...o.scores) / 10) * 10 : SCALE.min;
-  plot("chart-histogram", [{ type: "histogram", x: o.scores, xbins: { start: lo, end: SCALE.max + 1, size: (SCALE.max - SCALE.min) / 50 }, marker: { color: "#4c78a8" } }], {
-    xaxis: { title: "Score", range: [lo, SCALE.max + 1] }, yaxis: { title: "Reviews" }, bargap: 0.05,
-  });
+  const binSize = (SCALE.max - SCALE.min) / 50;
+  // Bars take the score color of their bin, like every other score on the site.
+  const binColors = [];
+  for (let x = lo; x <= SCALE.max; x += binSize) binColors.push(x + binSize / 2);
+  plot("chart-histogram", [{
+    type: "histogram", x: o.scores, xbins: { start: lo, end: SCALE.max + 1, size: binSize },
+    marker: { color: binColors, colorscale: RYG, cmin: CMIN, cmax: CMAX },
+    hovertemplate: "%{x}: %{y} scores<extra></extra>",
+  }], { xaxis: { range: [lo, SCALE.max + 1] }, yaxis: { title: "Scores" }, bargap: 0.05, margin: { t: 10, r: 10, b: 30, l: 60 } });
 }
 
 function renderAlbums() {
@@ -646,24 +705,19 @@ function predictScore(listener, levels) {
   return { predicted: Math.max(SCALE.min, Math.min(SCALE.max, total)), parts };
 }
 
+// A score with a bar in its score color, scaled over the club's usual range.
+function scoreBar(v) {
+  const pct = Math.max(0, Math.min(100, ((v - AXIS_MIN) / (SCALE.max - AXIS_MIN)) * 100));
+  return `<span class="bar-cell ${scoreClass(v)}"><span class="bar-track"><span class="bar-fill" style="width:${pct.toFixed(1)}%"></span></span><strong>${fmt(v)}</strong></span>`;
+}
+
 function predictionCols() {
   return [
     { key: "listener", label: "Listener" },
-    { key: "predicted", label: "Predicted", num: true, html: (r) => `<strong class="${scoreClass(r.predicted)}">${fmt(r.predicted)}</strong>` },
+    { key: "predicted", label: "Predicted", num: true, html: (r) => scoreBar(r.predicted) },
     { key: "average", label: "Their usual", num: true },
     { key: "why", label: "Why", html: (r) => whyText(r.reasons) },
   ];
-}
-
-function predictionChart(id, preds) {
-  const rows = [...preds].reverse();
-  plot(id, [{
-    type: "bar", orientation: "h",
-    y: rows.map((p) => p.listener), x: rows.map((p) => p.predicted),
-    text: rows.map((p) => fmt(p.predicted)), textposition: "auto",
-    hovertemplate: "%{y}: %{x:.1f} predicted<extra></extra>",
-    marker: { color: rows.map((p) => p.predicted), colorscale: RYG, cmin: CMIN, cmax: CMAX },
-  }], { xaxis: { range: [AXIS_MIN, SCALE.max] }, margin: { t: 10, r: 10, b: 30, l: 70 } });
 }
 
 // Redraws the "Try an album" table from the form; set by renderPredictForm.
@@ -738,47 +792,43 @@ function renderPredict() {
       <article>
         <header>Who'll like it?</header>
         ${albumBlock(u.album_id, { size: "big" })}
-        <div id="predict-chart-${i}" class="chart"></div>
         <div class="table-wrap"><table id="predict-table-${i}" class="striped"></table></div>
       </article>`).join("")
-    : "<article><header>Who'll like it?</header><p>No upcoming album in the sheet yet. Add the next pick (no scores) and it shows up here, or try one below.</p></article>";
-  P.upcoming.forEach((u, i) => {
-    predictionChart(`predict-chart-${i}`, u.predictions);
-    renderTable($(`#predict-table-${i}`), predictionCols(), u.predictions, { sortKey: "predicted" });
-  });
+    : `<article><header>Who'll like it?</header><p>Add the next pick to the sheet, with no scores yet, and the predictions show up here. Meanwhile, try one below.</p></article>`;
+  P.upcoming.forEach((u, i) => renderTable($(`#predict-table-${i}`), predictionCols(), u.predictions, { sortKey: "predicted" }));
   renderPredictForm(P);
   const next = P.upcoming[P.upcoming.length - 1];
   if (next) fillPredictForm(next.details, next.requester);
+  else $("#predict-try-box").open = true;
 
   const a = P.accuracy;
-  $("#predict-cards").innerHTML = [
-    card("Typical miss", `${fmt(a.model_mae)} pts`, `average gap from the real score, over ${a.count} scores`),
-    card("Just guessing their average", `${fmt(a.baseline_mae)} pts`, "the same, with no model"),
-    card("Within 10 points", a.within_10 === null ? "—" : `${Math.round(a.within_10 * 100)}%`),
-    card("Correlation", fmt(a.pearson_r, 2), "predicted vs. real"),
-  ].join("");
+  const pct = (v) => (v === null ? "—" : `${Math.round(v * 100)}%`);
+  $("#predict-accuracy").innerHTML = a.count
+    ? `Predicting each past album with its scores hidden, the guesses were off by <strong>${fmt(a.model_mae)}</strong> points on average. ` +
+      `Just guessing each person's usual score would be off by <strong>${fmt(a.baseline_mae)}</strong>. ` +
+      `<strong>${pct(a.within_10)}</strong> of guesses landed within 10 points.`
+    : "Not enough scores yet to check the guesses.";
   renderTable($("#predict-listeners"), [
     { key: "listener", label: "Listener" },
     { key: "model_mae", label: "Typical miss", num: true },
-    { key: "baseline_mae", label: "Guessing their average", num: true },
-    { key: "within_10", label: "Within 10", num: true, html: (r) => (r.within_10 === null ? "—" : `${Math.round(r.within_10 * 100)}%`) },
+    { key: "baseline_mae", label: "Guessing their usual", num: true },
+    { key: "within_10", label: "Within 10", num: true, html: (r) => pct(r.within_10) },
     { key: "count", label: "Scores", num: true, html: (r) => fmtInt(r.count) },
   ], P.listeners.map((l) => ({ listener: l, ...a.listeners[l] })), { sortKey: "model_mae", desc: false });
 
   renderTable($("#predict-surprises"), [
     { key: "listener", label: "Listener" },
     { key: "album", label: "Album", html: (r) => albumBlock(r.album_id, { size: "sm" }) },
-    { key: "predicted", label: "Predicted", num: true },
-    { key: "score", label: "Real", num: true },
-    { key: "miss", label: "Real − predicted", num: true, html: (r) => `<span class="${r.miss < 0 ? "score-bad" : "score-good"}" title="${r.miss < 0 ? "Liked it less than predicted" : "Liked it more than predicted"}">${signed(r.miss)}</span>` },
+    { key: "predicted", label: "Guessed", num: true, html: (r) => `<span class="${scoreClass(r.predicted)}">${fmt(r.predicted)}</span>` },
+    { key: "score", label: "Gave", num: true, html: (r) => `<span class="${scoreClass(r.score)}">${fmt(r.score)}</span>` },
   ], P.surprises);
 
-  const names = P.factors_used.map((f) => P.factors.find((x) => x.key === f).label.toLowerCase());
+  const used = P.factors_used.map((f) => P.factors.find((x) => x.key === f).label.toLowerCase());
   $("#predict-note").textContent =
-    `Each guess starts from the listener's own average, then adds how they usually score albums like this one` +
-    (names.length ? ` (by ${names.join(", ")})` : "") +
-    `, leaning on how the whole club scores them when someone has heard few of that kind. ` +
-    `Details that didn't improve the guesses on past albums are left out. Listeners with fewer than 5 scores aren't predicted.`;
+    `Each guess starts from the listener's usual score, then adjusts for how they score albums like this one` +
+    (used.length ? ` (${names(used)})` : "") +
+    `, leaning on the whole club's taste where they've heard few of that kind. ` +
+    `Details that didn't improve guesses on past albums are left out. Listeners with fewer than 5 scores aren't predicted.`;
 }
 
 // ---------------------------------------------------------------------------
@@ -821,8 +871,10 @@ async function boot() {
       AXIS_MIN = Math.max(SCALE.min, Math.floor((CMIN - 10) / 10) * 10);
     }
     status.remove();
-    const updated = DATA.generated_at ? ` · updated ${new Date(DATA.generated_at).toLocaleString()}` : "";
-    $("#footer").textContent = `${DATA.overview.album_count} albums · ${DATA.overview.review_count} reviews${updated}`;
+    const when = DATA.generated_at ? new Date(DATA.generated_at) : null;
+    $("#footer").textContent = when
+      ? `Updated ${when.toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })} from the club sheet.`
+      : "";
     show();
   } catch (err) {
     status.removeAttribute("aria-busy");
@@ -830,10 +882,13 @@ async function boot() {
   }
 }
 
+const ICON_SUN = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>`;
+const ICON_MOON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>`;
+
 function updateThemeButton() {
   const btn = $("#theme-toggle");
   const dark = isDark();
-  btn.textContent = dark ? "☀️" : "🌙";
+  btn.innerHTML = dark ? ICON_SUN : ICON_MOON;
   btn.title = btn.ariaLabel = dark ? "Switch to light mode" : "Switch to dark mode";
 }
 

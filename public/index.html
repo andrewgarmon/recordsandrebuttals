@@ -16,7 +16,7 @@
   <header class="container">
     <nav>
       <ul>
-        <li><a href="#overview" class="brand">💿 Records &amp; Rebuttals</a></li>
+        <li><a href="#overview" class="brand">Records &amp; Rebuttals</a></li>
         <li><button id="theme-toggle" class="theme-toggle" type="button"></button></li>
       </ul>
       <ul id="tabs">
@@ -36,12 +36,14 @@
     <p id="status" aria-busy="true">Loading the latest scores…</p>
 
     <section id="overview" class="page" hidden>
-      <div id="overview-cards" class="cards"></div>
+      <div id="up-next"></div>
+      <p id="overview-lede" class="lede"></p>
+      <article><header>Lately</header><div id="recent" class="recent"></div></article>
       <div class="grid">
-        <article><header>Top album</header><div id="top-album"></div></article>
-        <article><header>Bottom album</header><div id="bottom-album"></div></article>
+        <article><header>Best ever</header><div id="top-album"></div></article>
+        <article><header>Worst ever</header><div id="bottom-album"></div></article>
       </div>
-      <article><header>Score distribution</header><div id="chart-histogram" class="chart"></div></article>
+      <article><header id="histogram-title">How we score</header><div id="chart-histogram" class="chart"></div></article>
     </section>
 
     <section id="albums" class="page" hidden>
@@ -70,17 +72,20 @@
 
     <section id="predict" class="page" hidden>
       <div id="predict-upcoming"></div>
-      <article>
-        <header>Try an album</header>
+      <details id="predict-try-box">
+        <summary>Try a different album</summary>
         <div id="predict-form" class="predict-form"></div>
         <div class="table-wrap"><table id="predict-try" class="striped"></table></div>
-      </article>
+      </details>
       <article>
-        <header>How good are the guesses? <small>(every past album predicted with its scores hidden)</small></header>
-        <div id="predict-cards" class="cards"></div>
-        <div class="table-wrap"><table id="predict-listeners" class="striped"></table></div>
+        <header>How good are the guesses?</header>
+        <p id="predict-accuracy"></p>
+        <details>
+          <summary>By listener</summary>
+          <div class="table-wrap"><table id="predict-listeners" class="striped"></table></div>
+        </details>
       </article>
-      <article><header>Biggest surprises</header><div class="table-wrap"><table id="predict-surprises" class="striped"></table></div></article>
+      <article><header>Biggest surprises<small>Past scores furthest from what the model would have guessed</small></header><div class="table-wrap"><table id="predict-surprises" class="striped"></table></div></article>
       <p><small id="predict-note"></small></p>
     </section>
 
