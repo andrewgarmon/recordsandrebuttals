@@ -107,11 +107,6 @@
       <label for="listener-select">Listener</label>
       <select id="listener-select"></select>
       <div id="listener-profile"></div>
-      <article><header>Whose picks each of us likes<small>Each row is a listener, each column whose pick it was.</small></header><div id="chart-matrix" class="chart"></div></article>
-      <article>
-        <header>Who agrees with whom<small>The typical gap between two people's scores on albums they both heard. Smaller means more alike.</small></header>
-        <div id="chart-deviation" class="chart"></div>
-      </article>
     </section>
 
     <section id="genres" class="page" hidden>
@@ -157,6 +152,11 @@
     <section id="stats" class="page" hidden>
       <p id="stats-lede" class="lede"></p>
       <article><header>Who picks the best records?<small>What each person's picks average from everyone else. Their own scores don't count.</small></header><div class="table-wrap"><table id="requester-table" class="striped"></table></div></article>
+      <article><header>Whose picks each of us likes<small>Each row is a listener, each column whose pick it was.</small></header><div id="chart-matrix" class="chart"></div></article>
+      <article>
+        <header>Who agrees with whom<small>The typical gap between two people's scores on albums they both heard. Smaller means more alike.</small></header>
+        <div id="chart-deviation" class="chart"></div>
+      </article>
       <div class="grid">
         <article><header>How each decade does</header><div id="chart-decades" class="chart"></div></article>
         <article><header>Old vs. new<small id="pearson"></small></header><div id="chart-years" class="chart"></div></article>
