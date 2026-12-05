@@ -41,10 +41,6 @@ function albumBlock(id, { size = "", extra = "" } = {}) {
   return `<div class="album">${cover(a, size)}<div class="meta"><strong>${esc(a.album)}</strong><br><small>${esc(a.artist)}${year}${req}</small></div>${extra}</div>`;
 }
 
-function card(label, value, sub = "") {
-  return `<div class="card"><div class="label">${esc(label)}</div><div class="value">${value}</div>${sub ? `<div class="sub">${sub}</div>` : ""}</div>`;
-}
-
 function albumList(el, ids, valueFn) {
   el.innerHTML = ids
     .map((id) => {
@@ -247,22 +243,30 @@ function renderOverview() {
 
 function renderAlbums() {
   const lb = DATA.leaderboards;
-  albumList($("#lb-top"), lb.top, (a) => fmt(a.mean));
-  albumList($("#lb-bottom"), lb.bottom, (a) => fmt(a.mean));
-  albumList($("#lb-divisive"), lb.most_divisive, (a) => `σ ${fmt(a.stdev)}`);
-  albumList($("#lb-unanimous"), lb.most_unanimous, (a) => `σ ${fmt(a.stdev)}`);
+  const range = (a) => `<small class="muted">${fmt(a.min, 0)}–${fmt(a.max, 0)}</small>`;
+  const views = {
+    top: { ids: lb.top, value: (a) => fmt(a.mean), caption: "Highest club averages." },
+    bottom: { ids: lb.bottom, value: (a) => fmt(a.mean), caption: "Lowest club averages." },
+    divisive: { ids: lb.most_divisive, value: range, caption: "Where our scores were furthest apart: lowest to highest score." },
+    unanimous: { ids: lb.most_unanimous, value: range, caption: "Where we all roughly agreed: lowest to highest score." },
+  };
+  const buttons = [...document.querySelectorAll("#lb-switch button")];
+  const showView = (key) => {
+    buttons.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.lb === key)));
+    $("#lb-caption").textContent = views[key].caption;
+    albumList($("#lb-list"), views[key].ids, views[key].value);
+  };
+  buttons.forEach((b) => (b.onclick = () => showView(b.dataset.lb)));
+  showView("top");
 
   const cols = [
     { key: "album", label: "Album", html: (r) => albumBlock(r.album_id, { size: "sm" }) },
     { key: "genre", label: "Genre", html: (r) => (r.genre ? genreTag(r.genre) : "—") },
     { key: "date", label: "Date" },
     { key: "duration", label: "Length", num: true, html: (r) => fmtMin(r.duration) },
-    { key: "mean", label: "Mean", num: true, html: (r) => `<span class="${scoreClass(r.mean)}">${fmt(r.mean)}</span>` },
-    { key: "median", label: "Median", num: true },
-    { key: "stdev", label: "σ", num: true },
-    { key: "min", label: "Min", num: true },
-    { key: "max", label: "Max", num: true },
-    { key: "count", label: "Reviews", num: true, html: (r) => fmtInt(r.count) },
+    { key: "mean", label: "Average", num: true, html: (r) => `<span class="${scoreClass(r.mean)}">${fmt(r.mean)}</span>` },
+    { key: "stdev", label: "Spread", num: true, html: (r) => (r.count > 1 ? `<span title="Lowest to highest score">${fmt(r.min, 0)}–${fmt(r.max, 0)}</span>` : "—") },
+    { key: "count", label: "Scores", num: true, html: (r) => fmtInt(r.count) },
   ];
   const search = $("#album-search");
   const draw = () => {
@@ -288,17 +292,23 @@ function renderTracks() {
   renderTable($("#least-tracks"), trackCols("least_favorite_count"), DATA.tracks.least_favorite.slice(0, 50), { sortKey: "score", desc: false });
 }
 
+function profileLede(name, p) {
+  const sds = Object.values(DATA.profiles).map((x) => x.stdev_given).filter((v) => v !== null).sort((a, b) => a - b);
+  const mid = sds[Math.floor(sds.length / 2)];
+  const steady = p.stdev_given === null || mid === undefined ? "" : p.stdev_given < mid - 1 ? ", and sticks closer to it than most" : p.stdev_given > mid + 1 ? ", but swings further from it than most" : "";
+  let text = `<strong>${esc(name)}</strong> has scored <strong>${p.review_count}</strong> albums and gives <strong class="${scoreClass(p.avg_given)}">${fmt(p.avg_given)}</strong> on average${steady}.`;
+  const picks = p.requested_album_ids.length;
+  if (picks && p.avg_received !== null) text += ` Their ${plural(picks, "pick")} average <strong class="${scoreClass(p.avg_received)}">${fmt(p.avg_received)}</strong> from everyone else.`;
+  return text;
+}
+
 function renderListenerProfile(name) {
   const p = DATA.profiles[name];
   if (!p) return;
   const albums = (ids) => ids.map((id) => albumBlock(id, { size: "sm", extra: "" })).join("") || "—";
   const others = DATA.listeners.filter((l) => l !== name);
   $("#listener-profile").innerHTML = `
-    <div class="cards">
-      ${card("Reviews", fmtInt(p.review_count))}
-      ${card("Avg given", fmt(p.avg_given), `σ ${fmt(p.stdev_given)}`)}
-      ${card("Avg received", fmt(p.avg_received), `${p.received_count} scores on ${p.requested_album_ids.length} picks, own excluded`)}
-    </div>
+    <p class="lede">${profileLede(name, p)}</p>
     <div class="grid">
       <article><header>Favorite album${p.favorite_album_ids.length > 1 ? "s (tied)" : ""}</header>${albums(p.favorite_album_ids)}</article>
       <article><header>Least favorite album${p.least_favorite_album_ids.length > 1 ? "s (tied)" : ""}</header>${albums(p.least_favorite_album_ids)}</article>
@@ -307,7 +317,7 @@ function renderListenerProfile(name) {
       <article><header>Scores ${esc(name)} gave, by requester</header><div id="chart-given" class="chart"></div></article>
       <article><header>Scores ${esc(name)}'s picks got, by listener</header><div id="chart-received" class="chart"></div></article>
     </div>
-    <article><header>How differently ${esc(name)} scores from each listener (RMSE)</header><div id="chart-listener-dev" class="chart"></div></article>`;
+    <article><header>Who ${esc(name)} agrees with<small>The typical gap between their scores on albums both heard. Shorter means more alike.</small></header><div id="chart-listener-dev" class="chart"></div></article>`;
   const bar = (id, labels, values) =>
     plot(id, [{ type: "bar", x: labels, y: values, marker: { color: values.map((v) => (v === null ? "#999" : v)), colorscale: RYG, cmin: CMIN, cmax: CMAX } }], {
       yaxis: { range: [AXIS_MIN, SCALE.max] },
@@ -315,7 +325,8 @@ function renderListenerProfile(name) {
   const reqs = DATA.requesters;
   bar("chart-given", reqs, reqs.map((r) => p.given_by_requester[r] ?? null));
   bar("chart-received", others, others.map((l) => p.received_by_listener[l] ?? null));
-  plot("chart-listener-dev", [{ type: "bar", x: others, y: others.map((l) => p.deviation[l] ?? null), marker: { color: "#4c78a8" } }], { yaxis: { title: "RMSE", rangemode: "tozero" } });
+  const alike = others.filter((l) => p.deviation[l] !== null && p.deviation[l] !== undefined).sort((x, y) => p.deviation[x] - p.deviation[y]);
+  plot("chart-listener-dev", [{ type: "bar", x: alike, y: alike.map((l) => p.deviation[l]), marker: { color: "#4c78a8" } }], { yaxis: { title: "Typical gap (points)", rangemode: "tozero" } });
 }
 
 function renderListeners() {
@@ -340,14 +351,16 @@ function renderGenres() {
     return;
   }
   const sup = G.superlatives;
-  const names = (x) => (x.genres.length ? x.genres.map(esc).join(", ") : "—");
-  $("#genre-cards").innerHTML = [
-    card("Most picked", names(sup.most_picked), `${fmtInt(sup.most_picked.value)} albums`),
-    card("Most loved", names(sup.most_loved), `avg ${fmt(sup.most_loved.value)}`),
-    card("Least loved", names(sup.least_loved), `avg ${fmt(sup.least_loved.value)}`),
-    card("Most divisive", names(sup.most_divisive), `avg σ ${fmt(sup.most_divisive.value)} per album`),
-    card("Widest-ranging picker", sup.most_varied_picker.requesters.map(esc).join(", ") || "—", `${fmtInt(sup.most_varied_picker.value)} genres`),
-  ].join("");
+  const sc = (v) => `<strong class="${scoreClass(v)}">${fmt(v)}</strong>`;
+  const parts = [];
+  if (sup.most_picked.genres.length) parts.push(`We pick ${bold(sup.most_picked.genres)} most (${plural(sup.most_picked.value, "album")})`);
+  if (sup.most_loved.genres.length) parts.push(`but love ${bold(sup.most_loved.genres)} best, at ${sc(sup.most_loved.value)} on average.`);
+  let lede = parts.join(", ");
+  if (sup.least_loved.genres.length) lede += ` ${bold(sup.least_loved.genres)} fares worst (${sc(sup.least_loved.value)})`;
+  if (sup.most_divisive.genres.length) lede += `, and ${bold(sup.most_divisive.genres)} splits us most.`;
+  const varied = sup.most_varied_picker;
+  if (varied.requesters.length) lede += ` ${bold(varied.requesters)} pick${varied.requesters.length > 1 ? "" : "s"} across the most genres (${varied.value}${varied.requesters.length > 1 ? " each" : ""}).`;
+  $("#genre-lede").innerHTML = lede;
 
   const css = getComputedStyle(document.documentElement);
   const surface = css.getPropertyValue("--pico-card-background-color").trim() || "#fff";
@@ -425,15 +438,15 @@ function renderGenres() {
   renderTable($("#genre-table"), [
     { key: "genre", label: "Genre", html: (r) => genreTag(r.genre) },
     { key: "album_count", label: "Albums", num: true, html: (r) => fmtInt(r.album_count) },
-    { key: "album_mean", label: "Avg album", num: true, html: (r) => `<span class="${scoreClass(r.album_mean)}">${fmt(r.album_mean)}</span>` },
-    { key: "avg_album_stdev", label: "Avg σ", num: true },
+    { key: "album_mean", label: "Average", num: true, html: (r) => `<span class="${scoreClass(r.album_mean)}">${fmt(r.album_mean)}</span>` },
+    { key: "avg_album_stdev", label: "How split", num: true, html: (r) => `<span title="How far apart our scores usually are on albums in this genre">${fmt(r.avg_album_stdev)}</span>` },
     { key: "best", label: "Best", html: (r) => titles(r.best_album_ids) },
     { key: "worst", label: "Worst", html: (r) => titles(r.worst_album_ids) },
   ], G.genres, { sortKey: "album_count" });
 
   const other = G.genres.filter((g) => !cg.includes(g.genre)).map((g) => g.genre);
   $("#genre-note").textContent =
-    "Genres come from Deezer (iTunes when Deezer doesn't know an album), using each album's first-listed genre." +
+    "Genres come from MusicBrainz's user-voted genres, with Deezer and iTunes filling in for albums MusicBrainz doesn't know. Charts use each album's main genre." +
     (other.length ? ` Other = ${other.join(", ")}.` : "");
 }
 
@@ -453,6 +466,16 @@ function logAxis(title, values) {
 }
 
 // Plain-English reading of a correlation coefficient.
+// A correlation as words: lean(0.52, "likes popular albums more", "likes obscure albums more")
+// gives "likes popular albums more (a strong pattern)". DESIGN.md: no r on the page.
+function lean(r, pos, neg) {
+  if (r === null || r === undefined) return "not enough data yet";
+  const a = Math.abs(r);
+  if (a < 0.1) return "no real pattern";
+  return `${r > 0 ? pos : neg} (${a < 0.3 ? "a weak" : a < 0.5 ? "a clear" : "a strong"} pattern)`;
+}
+const bold = (list) => names(list.map((x) => `<strong>${esc(x)}</strong>`));
+
 function describeR(r) {
   if (r === null || r === undefined) return "not enough data";
   const a = Math.abs(r);
@@ -468,33 +491,35 @@ function renderWorld() {
     return;
   }
   const P = W.popularity, C = W.community, sup = W.superlatives;
-  const r2 = (r) => (r === null ? "" : `(r = ${fmt(r, 2)})`);
   const albumName = (ids) => ids.map((id) => esc(ALBUMS.get(id)?.album)).join(", ") || "—";
   const who = (x, k = "listeners") => (x[k].length ? x[k].map(esc).join(", ") : "—");
 
   const popWord = P.pearson_r === null ? "" : Math.abs(P.pearson_r) < 0.1
     ? "How popular an album is says almost nothing about how we'll score it."
     : P.pearson_r > 0 ? "We tend to score popular albums a little higher." : "We tend to score obscure albums higher. Hipsters.";
-  const commWord = C.pearson_r === null ? "" : ` Against MusicBrainz's community ratings we show ${describeR(C.pearson_r)} (r = ${fmt(C.pearson_r, 2)}), and we score ${fmt(Math.abs(C.avg_gap))} points ${C.avg_gap < 0 ? "lower" : "higher"} than them on average.`;
+  const follow = (r) => (r < 0.1 ? "have little to do with" : r < 0.3 ? "loosely follow" : r < 0.5 ? "follow" : "closely follow");
+  const commWord = C.pearson_r === null ? "" : ` Our scores ${follow(C.pearson_r)} MusicBrainz raters', and we score ${fmt(Math.abs(C.avg_gap))} points ${C.avg_gap < 0 ? "lower" : "higher"} than them on average.`;
   $("#world-summary").textContent = popWord + commWord;
 
   const gem = P.hidden_gem_ids[0], flop = P.overhyped_ids[0];
-  $("#world-cards").innerHTML = [
-    card("Biggest hipster", who(sup.biggest_hipster), `r ${fmt(sup.biggest_hipster.value, 2)} with popularity`),
-    card("Most mainstream ears", who(sup.most_mainstream), `r ${fmt(sup.most_mainstream.value, 2)} with popularity`),
-    card("Most in tune with the world", who(sup.most_in_tune), `r ${fmt(sup.most_in_tune.value, 2)} with MusicBrainz`),
-    card("Most contrarian", who(sup.most_contrarian), `r ${fmt(sup.most_contrarian.value, 2)} with MusicBrainz`),
-    card("Deepest digger", who(sup.deepest_digger, "requesters"), `median pick: ${fmtFans(sup.deepest_digger.value)} fans`),
-    card("Hidden gem", albumName(P.hidden_gem_ids), gem ? `${fmt(ALBUMS.get(gem).mean)} from us · ${fmtFans(ALBUMS.get(gem).fans)} fans` : ""),
-    card("Overhyped", albumName(P.overhyped_ids), flop ? `${fmt(ALBUMS.get(flop).mean)} from us · ${fmtFans(ALBUMS.get(flop).fans)} fans` : ""),
-  ].join("");
+  const whoB = (x, k = "listeners") => bold(x[k] || []);
+  const facts = [];
+  if (sup.biggest_hipster.listeners.length && sup.most_mainstream.listeners.length)
+    facts.push(`${whoB(sup.most_mainstream)} likes popular albums most, and ${whoB(sup.biggest_hipster)} goes for the obscure ones.`);
+  if (sup.most_in_tune.listeners.length && sup.most_contrarian.listeners.length)
+    facts.push(`${whoB(sup.most_in_tune)} agrees with MusicBrainz raters most; ${whoB(sup.most_contrarian)} least.`);
+  if (sup.deepest_digger.requesters.length)
+    facts.push(`${whoB(sup.deepest_digger, "requesters")} digs deepest: their typical pick has ${fmtFans(sup.deepest_digger.value)} Deezer fans.`);
+  if (gem) facts.push(`Hidden gem: <strong>${albumName(P.hidden_gem_ids)}</strong>, <span class="${scoreClass(ALBUMS.get(gem).mean)}">${fmt(ALBUMS.get(gem).mean)}</span> from us with just ${fmtFans(ALBUMS.get(gem).fans)} fans.`);
+  if (flop) facts.push(`Overhyped: <strong>${albumName(P.overhyped_ids)}</strong>, <span class="${scoreClass(ALBUMS.get(flop).mean)}">${fmt(ALBUMS.get(flop).mean)}</span> from us despite ${fmtFans(ALBUMS.get(flop).fans)} fans.`);
+  $("#world-facts").innerHTML = facts.join(" ");
 
   // Scatter: popularity (log) vs club score, colored by genre.
   const withFans = DATA.albums.filter((a) => a.fans !== null && a.mean !== null);
   const genreOf = (a) => DATA.genres?.album_genre[a.album_id] || "Other";
   const genresShown = DATA.genres ? DATA.genres.chart_genres : ["Other"];
   const ring = { color: getComputedStyle(document.documentElement).getPropertyValue("--pico-card-background-color").trim() || "#fff", width: 2 };
-  $("#world-pop-r").textContent = r2(P.pearson_r);
+  $("#world-pop-r").textContent = P.pearson_r === null ? "" : `Across the club, ${lean(P.pearson_r, "popular albums score higher", "obscure albums score higher")}.`;
   plot("chart-world-pop", genresShown.map((g) => {
     const pts = withFans.filter((a) => genreOf(a) === g);
     return {
@@ -514,7 +539,7 @@ function renderWorld() {
   };
   plot("chart-world-bands", [{
     type: "bar", x: bands.map((b) => b.label), y: bands.map((b) => b.album_mean),
-    text: bands.map((b) => `${b.album_count} albums`), textposition: "auto",
+    text: bands.map((b) => plural(b.album_count, "album")), textposition: "auto",
     customdata: bands.map(range),
     hovertemplate: "%{x} (%{customdata})<br>%{y:.1f} average · %{text}<extra></extra>",
     marker: { color: "#257de0", line: ring },
@@ -531,7 +556,7 @@ function renderWorld() {
 
   // Scatter: community rating vs club score, with a dashed "agree" line.
   const rated = DATA.albums.filter((a) => a.community !== null && a.community_votes >= C.min_votes && a.mean !== null);
-  $("#world-comm-r").textContent = `${r2(C.pearson_r)} · ${C.album_count} albums with ${C.min_votes}+ votes`;
+  $("#world-comm-r").textContent = `Albums above the dotted line, we liked more than they did. ${C.album_count} albums with ${C.min_votes}+ votes.`;
   const lo = Math.min(...rated.map((a) => Math.min(a.mean, a.community)), 100), hi = Math.max(...rated.map((a) => Math.max(a.mean, a.community)), 0);
   plot("chart-world-comm", [
     { type: "scatter", mode: "lines", x: [lo, hi], y: [lo, hi], line: { dash: "dot", color: "#9c9c9c", width: 2 }, hoverinfo: "skip", name: "Same score" },
@@ -556,20 +581,20 @@ function renderWorld() {
 
   renderTable($("#world-listeners"), [
     { key: "listener", label: "Listener" },
-    { key: "popularity_r", label: "vs. popularity", num: true, html: (r) => `${fmt(r.popularity_r, 2)} <small>${esc(describeR(r.popularity_r))}</small>` },
-    { key: "community_r", label: "vs. MusicBrainz", num: true, html: (r) => `${fmt(r.community_r, 2)} <small>${esc(describeR(r.community_r))}</small>` },
+    { key: "popularity_r", label: "Popularity", html: (r) => esc(lean(r.popularity_r, "likes popular albums more", "likes obscure albums more")) },
+    { key: "community_r", label: "MusicBrainz raters", html: (r) => esc(lean(r.community_r, "agrees with them", "disagrees with them")) },
   ], DATA.listeners.map((l) => ({ listener: l, ...W.listeners[l] })), { sortKey: "popularity_r" });
 
   $("#world-note").textContent =
     `Popularity is the number of Deezer users who saved the album (${P.album_count} albums found). ` +
     `Community ratings are MusicBrainz user star ratings × 20, counted only with ${C.min_votes}+ votes. ` +
     `"Gap" is how far our score sits from theirs beyond the usual ${fmt(Math.abs(C.avg_gap))}-point difference. ` +
-    "r runs from −1 to 1: 0 means no link. Critic sites like Metacritic don't offer data we can use.";
+    "Critic sites like Metacritic don't offer data we can use.";
 }
 
 function renderLength() {
   const L = DATA.length;
-  const box = $("#length-cards").closest("article");
+  const box = $("#length-lede").closest("article");
   if (!L || !L.album_count) {
     box.hidden = true;
     return;
@@ -578,14 +603,14 @@ function renderLength() {
   const who = (x) => (x.listeners.length ? x.listeners.map(esc).join(", ") : "—");
   const named = (ids) => ids.map((id) => esc(ALBUMS.get(id)?.album)).join(", ") || "—";
   const len = (ids) => (ids.length ? fmtMin(ALBUMS.get(ids[0]).duration) : "");
-  $("#length-r").textContent = L.pearson_r === null ? "" : `(score vs. length: r = ${fmt(L.pearson_r, 2)}, ${describeR(L.pearson_r)})`;
-  $("#length-cards").innerHTML = [
-    card("Total listening", `${fmt(L.total_hours, 0)} hours`, `${L.album_count} albums · median ${fmt(L.median_minutes, 0)} min`),
-    card("Longest", named(L.longest_ids), len(L.longest_ids)),
-    card("Shortest", named(L.shortest_ids), len(L.shortest_ids)),
-    card("Loves an epic", who(sup.likes_them_long), `r ${fmt(sup.likes_them_long.value, 2)} with length`),
-    card("Short attention span", who(sup.likes_them_short), `r ${fmt(sup.likes_them_short.value, 2)} with length`),
-  ].join("");
+  $("#length-r").textContent = L.pearson_r === null ? "" : `Across the club, ${lean(L.pearson_r, "longer albums score higher", "shorter albums score higher")}.`;
+  const longest = L.longest_ids[0], shortest = L.shortest_ids[0];
+  let text = `We've listened to <strong>${fmt(L.total_hours, 0)} hours</strong> of music across ${L.album_count} albums, ${fmt(L.median_minutes, 0)} minutes for a typical one.`;
+  if (longest && shortest) text += ` The longest was <strong>${named(L.longest_ids)}</strong> (${len(L.longest_ids)}); the shortest, <strong>${named(L.shortest_ids)}</strong> (${len(L.shortest_ids)}).`;
+  if (sup.likes_them_long.listeners.length) text += ` ${bold(sup.likes_them_long.listeners)} likes them long`;
+  if (sup.likes_them_short.listeners.length) text += `${sup.likes_them_long.listeners.length ? "; " : " "}${bold(sup.likes_them_short.listeners)} prefers them short`;
+  if (sup.likes_them_long.listeners.length || sup.likes_them_short.listeners.length) text += ".";
+  $("#length-lede").innerHTML = text;
 
   const pts = DATA.albums.filter((a) => a.duration && a.mean !== null);
   const ring = { color: getComputedStyle(document.documentElement).getPropertyValue("--pico-card-background-color").trim() || "#fff", width: 2 };
@@ -601,14 +626,14 @@ function renderLength() {
   const bands = L.bands.filter((b) => b.album_count);
   plot("chart-length-bands", [{
     type: "bar", x: bands.map((b) => b.label), y: bands.map((b) => b.album_mean),
-    text: bands.map((b) => `${b.album_count} albums`), textposition: "auto",
+    text: bands.map((b) => plural(b.album_count, "album")), textposition: "auto",
     hovertemplate: "%{x}: %{y:.1f} average · %{text}<extra></extra>",
     marker: { color: "#257de0", line: ring },
   }], { yaxis: { title: "Average album score", range: [AXIS_MIN, SCALE.max] } });
 
   renderTable($("#length-listeners"), [
     { key: "listener", label: "Listener" },
-    { key: "r", label: "Score vs. length", num: true, html: (r) => `${fmt(r.r, 2)} <small>${r.r === null ? "" : r.r > 0 ? "likes them longer" : "likes them shorter"}</small>` },
+    { key: "r", label: "Score vs. length", html: (r) => esc(lean(r.r, "likes them longer", "likes them shorter")) },
     { key: "n", label: "Albums", num: true, html: (r) => fmtInt(r.n) },
   ], DATA.listeners.map((l) => ({ listener: l, ...L.listeners[l] })), { sortKey: "r" });
 }
@@ -616,32 +641,33 @@ function renderLength() {
 function renderStats() {
   const s = DATA.stats;
   const sup = s.superlatives;
-  const who = (x) => (x.listeners.length ? x.listeners.map(esc).join(", ") : "—");
-  $("#superlatives").innerHTML = [
-    card("Harshest critic", who(sup.harshest), `avg ${fmt(sup.harshest.value)}`),
-    card("Most generous", who(sup.most_generous), `avg ${fmt(sup.most_generous.value)}`),
-    card("Most consistent", who(sup.most_consistent), `σ ${fmt(sup.most_consistent.value)}`),
-    card("Most all over the place", who(sup.most_volatile), `σ ${fmt(sup.most_volatile.value)}`),
-    card("Most active", who(sup.most_active), `${fmtInt(sup.most_active.value)} reviews`),
-  ].join("");
+  const whoS = (x) => bold(x.listeners);
+  const sc = (v) => `<strong class="${scoreClass(v)}">${fmt(v)}</strong>`;
+  const lines = [];
+  if (sup.harshest.listeners.length && sup.most_generous.listeners.length)
+    lines.push(`${whoS(sup.harshest)} is the harshest critic (${sc(sup.harshest.value)} on average) and ${whoS(sup.most_generous)} the most generous (${sc(sup.most_generous.value)}).`);
+  if (sup.most_consistent.listeners.length && sup.most_volatile.listeners.length)
+    lines.push(`${whoS(sup.most_consistent)} is the most predictable scorer; ${whoS(sup.most_volatile)} is all over the place.`);
+  if (sup.most_active.listeners.length) lines.push(`${whoS(sup.most_active)} has scored the most albums (${fmtInt(sup.most_active.value)}).`);
+  $("#stats-lede").innerHTML = lines.join(" ");
 
   const titles = (ids) => ids.map((id) => esc(ALBUMS.get(id)?.album)).join(", ") || "—";
   renderTable($("#requester-table"), [
     { key: "requester", label: "Requester" },
     { key: "picks", label: "Picks", num: true, html: (r) => fmtInt(r.picks) },
-    { key: "avg_reception", label: "Avg reception", num: true, html: (r) => `<span class="${scoreClass(r.avg_reception)}">${fmt(r.avg_reception)}</span>` },
+    { key: "avg_reception", label: "From others", num: true, html: (r) => `<span class="${scoreClass(r.avg_reception)}">${fmt(r.avg_reception)}</span>` },
     { key: "best", label: "Best received", html: (r) => titles(r.best_album_ids) },
     { key: "worst", label: "Worst received", html: (r) => titles(r.worst_album_ids) },
   ], s.requesters, { sortKey: "avg_reception" });
 
   plot("chart-decades", [{
     type: "bar", x: s.decades.map((d) => d.decade), y: s.decades.map((d) => d.mean),
-    text: s.decades.map((d) => `${d.album_count} albums`), textposition: "auto",
+    text: s.decades.map((d) => plural(d.album_count, "album")), textposition: "auto",
     marker: { color: s.decades.map((d) => d.mean), colorscale: RYG, cmin: CMIN, cmax: CMAX },
   }], { yaxis: { title: "Avg score", range: [AXIS_MIN, SCALE.max] } });
 
   const yc = s.year_correlation;
-  $("#pearson").textContent = yc.pearson_r === null ? "" : `(r = ${fmt(yc.pearson_r, 2)})`;
+  $("#pearson").textContent = yc.pearson_r === null ? "" : `Across the club, ${lean(yc.pearson_r, "newer albums score higher", "older albums score higher")}.`;
   plot("chart-years", [{
     type: "scatter", mode: "markers",
     x: yc.points.map((p) => p.release_year), y: yc.points.map((p) => p.mean),
@@ -665,7 +691,7 @@ function renderStats() {
     { key: "album", label: "Album", html: (r) => albumBlock(r.album_id, { size: "sm" }) },
     { key: "score", label: "Score", num: true },
     { key: "club_avg", label: "Everyone else", num: true },
-    { key: "delta", label: "Δ", num: true, html: (r) => `<span class="${r.delta < 0 ? "score-bad" : "score-good"}">${r.delta > 0 ? "+" : ""}${fmt(r.delta)}</span>` },
+    { key: "delta", label: "Difference", num: true, html: (r) => `<span class="${r.delta < 0 ? "score-bad" : "score-good"}">${r.delta > 0 ? "+" : ""}${fmt(r.delta)}</span>` },
   ], s.hot_takes);
   renderLength();
 }
