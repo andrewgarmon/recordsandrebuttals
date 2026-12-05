@@ -798,8 +798,9 @@ function renderPredictForm(P) {
 
 // Sets the form from an album's details ({genre: [...], decade: [...],
 // popularity: [...], length: [...]}, as the pipeline publishes them for
-// upcoming albums) and a requester. A value the form has no option for
-// (say, a genre the club has never scored) is left blank.
+// upcoming albums and /api/album-lookup returns them) and a requester. A
+// value the form has no option for (say, a genre the club has never scored)
+// is left blank; for genres, the first two the form knows are used.
 function fillPredictForm(details, requester) {
   const set = (id, value) => {
     const el = $(`#${id}`);
@@ -808,13 +809,63 @@ function fillPredictForm(details, requester) {
     if (el.value !== (value ?? "")) el.value = "";
   };
   const d = details || {};
+  const known = new Set(DATA.predictions?.levels.genre || []);
+  const genres = (d.genre || []).filter((g) => known.has(g));
   set("pf-requester", requester);
-  set("pf-genre1", d.genre?.[0]);
-  set("pf-genre2", d.genre?.[1]);
+  set("pf-genre1", genres[0]);
+  set("pf-genre2", genres[1]);
   set("pf-decade", d.decade?.[0]);
   set("pf-popularity", d.popularity?.[0]);
   set("pf-length", d.length?.[0]);
   predictDraw();
+}
+
+// The last album found with the lookup box, so a redraw (say, flipping
+// "Active only") keeps it in the form instead of going back to the next pick.
+let lastLookup = null;
+
+// The "Look it up" box: asks the Worker about any album and fills the form.
+function setupPredictLookup() {
+  const form = $("#predict-lookup");
+  const note = $("#predict-lookup-note");
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const artist = form.artist.value.trim();
+    const album = form.album.value.trim();
+    if (!artist || !album) return;
+    const button = form.querySelector("button");
+    button.setAttribute("aria-busy", "true");
+    button.disabled = true;
+    note.textContent = "Looking it up…";
+    try {
+      const resp = await fetch(`/api/album-lookup?${new URLSearchParams({ artist, album })}`);
+      const res = await resp.json();
+      if (resp.status === 404 && res.found === false) {
+        note.textContent = "Couldn't find that one. Check the spelling, or set the details below.";
+        return;
+      }
+      if (!resp.ok) throw new Error(res.error || resp.statusText);
+      lastLookup = res;
+      fillPredictForm({ ...res.details, genre: res.genres }, $("#pf-requester")?.value);
+      note.innerHTML = lookupSentence(res);
+    } catch (err) {
+      note.textContent = "The lookup didn't work just now. Try again in a minute, or set the details below.";
+    } finally {
+      button.removeAttribute("aria-busy");
+      button.disabled = false;
+    }
+  };
+}
+
+function lookupSentence(res) {
+  const facts = [];
+  if (res.genres.length) facts.push(esc(res.genres.slice(0, 2).join(" and ")));
+  if (res.listeners !== null) facts.push(`${fmtFans(res.listeners)} ListenBrainz listeners`);
+  if (res.seconds) facts.push(`${Math.round(res.seconds / 60)} minutes`);
+  const year = res.year ? ` (${res.year})` : "";
+  let s = `Found <strong>${esc(res.album)}</strong> by ${esc(res.artist)}${year}${facts.length ? `: ${facts.join(", ")}` : ""}.`;
+  if (!res.complete) s += " Some details didn't come through; looking it up again in a few minutes may fill them in.";
+  return s;
 }
 
 function renderPredict() {
@@ -833,8 +884,10 @@ function renderPredict() {
     : `<article><header>Who'll like it?</header><p>Add the next pick to the sheet, with no scores yet, and the predictions show up here. Meanwhile, try one below.</p></article>`;
   P.upcoming.forEach((u, i) => renderTable($(`#predict-table-${i}`), predictionCols(), byListener(u.predictions), { sortKey: "predicted" }));
   renderPredictForm(P);
+  setupPredictLookup();
   const next = P.upcoming[P.upcoming.length - 1];
-  if (next) fillPredictForm(next.details, next.requester);
+  if (lastLookup) fillPredictForm({ ...lastLookup.details, genre: lastLookup.genres }, next?.requester);
+  else if (next) fillPredictForm(next.details, next.requester);
   else $("#predict-try-box").open = true;
 
   const a = P.accuracy;
