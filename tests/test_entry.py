@@ -267,7 +267,7 @@ def test_album_lookup_returns_details_and_caches(entry, monkeypatch):
     assert resp.status == 200
     body = json.loads(resp.body)
     # 20,000 listeners tops the club's scale.
-    assert body["details"] == {"genre": ["Alternative"], "decade": ["1990s"], "popularity": ["Massive"], "length": ["45–55 min"]}
+    assert body["genres"] == ["Alternative"] and body["year"] == 1997
     assert body["popularity"] == 100
     assert resp.headers["cache-control"] == f"public, max-age={entry.LOOKUP_TTL}"
     assert f"https://x.test/api/album-lookup/v{entry.LOOKUP_CACHE_VERSION}/radiohead__ok-computer" in entry._test.cache.store

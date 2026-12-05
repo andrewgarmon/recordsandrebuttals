@@ -78,21 +78,9 @@ def test_lookup_combines_musicbrainz_listenbrainz_and_deezer():
     assert out["popularity_sources"] == {"listenbrainz": 11_000, "deezer": 500_000}
     assert out["popularity"] == pytest.approx(200 / 3)  # above two of the club's three albums on both
     assert out["seconds"] == 6301 and out["tracks"] == 21
-    assert out["details"] == {
-        "genre": ["Soul & Funk"], "decade": ["1970s"], "popularity": ["Well known"], "length": ["Over 65 min"],
-    }
     assert http.posts == [{"release_group_mbids": ["rg-1", "rg-2", "rg-live"]}]  # best match first, as the pipeline sends them
     mb = [h for u, h in http.gets if u.startswith("https://musicbrainz.org")]
     assert mb and all(h["User-Agent"] == albumfacts.USER_AGENT for h in mb)
-
-
-def test_details_match_the_pipelines_bands():
-    from sheet_parser import Album
-    import predict
-
-    album = Album(album_id=1, date=None, requester="A", artist="X", album="Y", release_year=1976,
-                  decade="1970s", genres=("Soul & Funk", "R&B", "Pop"), popularity=66.7, duration=6301)
-    assert predict.album_levels(album) == albumfacts.album_details(("Soul & Funk", "R&B"), "1970s", 66.7, 6301)
 
 
 def test_deezer_fills_in_when_musicbrainz_does_not_know_it():
@@ -100,15 +88,15 @@ def test_deezer_fills_in_when_musicbrainz_does_not_know_it():
     out = run("Stevie Wonder", "Songs in the Key of Life", http)
     assert out["found"] and out["complete"]
     assert out["genres"] == ["R&B"]
-    assert out["year"] is None and out["details"]["decade"] == []  # Deezer's year is often a remaster's
+    assert out["year"] is None  # Deezer's year is often a remaster's
     assert out["popularity_sources"] == {"deezer": 500_000}  # scored on Deezer alone
-    assert out["details"]["popularity"] == ["Well known"]
-    assert out["details"]["length"] == ["Over 65 min"]
+    assert out["popularity"] is not None
+    assert out["seconds"] == 6301
 
 
 def test_no_scale_means_no_popularity():
     out = run("Stevie Wonder", "Songs in the Key of Life", FakeHttp(songs_routes(), listeners={"rg-1": 11_000}), scale=None)
-    assert out["popularity"] is None and out["details"]["popularity"] == []
+    assert out["popularity"] is None
     assert out["popularity_sources"]["listenbrainz"] == 11_000
 
 
@@ -147,4 +135,4 @@ def test_special_edition_length_left_out():
     routes = songs_routes()
     routes["https://api.deezer.com/album/7"] = {**routes["https://api.deezer.com/album/7"], "title": "Songs In The Key Of Life (Deluxe Edition)"}
     out = run("Stevie Wonder", "Songs in the Key of Life", FakeHttp(routes, listeners={}))
-    assert out["seconds"] is None and out["details"]["length"] == []
+    assert out["seconds"] is None
