@@ -278,3 +278,12 @@ def test_no_lookup_keeps_cached_counts():
     data = world.attach_listeners(ClubData(albums=[Album(1, "Nas", "Illmatic")]), cache=world.listeners_cache_from_payload(payload),
                                   get_json=None, post_json=None)
     assert data.albums[0].listeners == 100 and data.albums[0].release_groups == ("rg1",)
+
+
+def test_matches_are_capped_per_run(monkeypatch):
+    monkeypatch.setattr(world, "MAX_MATCHES", 2)
+    albums = [Album(i, "Nas", f"Album {i}") for i in range(1, 5)]
+    mb = fake_api({"Album": rgs(("rg", "Album"))})
+    data = world.attach_listeners(ClubData(albums=albums), get_json=mb, post_json=lb({}), today=date(2026, 12, 5), pause=no_pause)
+    assert len(mb.calls) == 2
+    assert [a.listeners_checked for a in data.albums] == ["2026-12-05", "2026-12-05", None, None]

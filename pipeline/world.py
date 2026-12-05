@@ -37,6 +37,7 @@ MB_GIVE_UP_AFTER = genres.MB_GIVE_UP_AFTER
 RATING_SCALE = 20  # MusicBrainz stars are 0-5; the club scores 0-100
 LISTENBRAINZ_URL = "https://api.listenbrainz.org/1/popularity/release-group"
 LISTENBRAINZ_BATCH = 200  # release-group ids per request
+MAX_MATCHES = 40  # albums matched on MusicBrainz per run; the rest wait for the next run
 
 
 def deezer_facts(artist: str, album: str, get_json) -> dict[str, int | None]:
@@ -125,8 +126,9 @@ def attach_listeners(
 ) -> ClubData:
     """A copy of ``data`` with ListenBrainz listener counts filled in.
 
-    Each album is matched to its MusicBrainz release groups once (albums
-    with no match are retried after REFRESH_DAYS). Then every album's count
+    Each album is matched to its MusicBrainz release groups once, at most
+    MAX_MATCHES per run (albums with no match are retried after
+    REFRESH_DAYS). Then every album's count
     is fetched fresh in one ListenBrainz request, keeping the matching
     release group with the most listeners, so a same-named single or live
     album can't stand in for the real thing. If ListenBrainz fails, the
@@ -142,7 +144,7 @@ def attach_listeners(
         info = dict(cache.get(genres.album_key(a.artist, a.album)) or {})
         checked = info.get("listeners_checked")
         retry = checked is None or (not info.get("release_groups") and checked < stale_before)
-        if mb_get is not None and retry and not mb_down:
+        if mb_get is not None and retry and not mb_down and matched + failed < MAX_MATCHES:
             if matched or failed:
                 pause(MB_PAUSE)
             try:
