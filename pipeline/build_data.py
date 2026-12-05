@@ -28,10 +28,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))  # albumfacts, art
 
 import analytics  # noqa: E402
-import genre_tab  # noqa: E402
 import genres  # noqa: E402
 import pop_sources  # noqa: E402
 import revisits  # noqa: E402
+import sheet_genres  # noqa: E402
 import spelling  # noqa: E402
 import validate  # noqa: E402
 import sheet_parser  # noqa: E402
@@ -71,19 +71,6 @@ def fetch_snapshots(doc_id: str, csv_text: str, today: date) -> dict[str, str]:
     return out
 
 
-def fetch_genre_tab(doc_id: str) -> str | None:
-    """The Genres tab's CSV, or None if it can't be fetched (never the URL in the note).
-
-    A sheet without the tab comes back as its first tab; genre_tab.parse
-    tells the two apart.
-    """
-    try:
-        return fetch_csv(doc_id, sheet=genre_tab.TAB)
-    except Exception as exc:  # noqa: BLE001 - the tab is optional
-        print(f"note: no {genre_tab.TAB!r} tab: {type(exc).__name__} {getattr(exc, 'code', '')}".rstrip(), file=sys.stderr)
-        return None
-
-
 def parse_snapshots(master: sheet_parser.ClubData, csvs: dict[str, str], today: date) -> list[revisits.Snapshot]:
     """Parse and sanity-check each copy; one that doesn't look like its year's copy is skipped."""
     snaps = []
@@ -114,18 +101,18 @@ def parse_snapshots(master: sheet_parser.ClubData, csvs: dict[str, str], today: 
 
 
 def build(csv_text: str, *, previous: dict | None = None, lookup: bool = True,
-          snapshots: dict[str, str] | None = None, genres_csv: str | None = None,
-          today: date | None = None) -> dict:
+          snapshots: dict[str, str] | None = None, today: date | None = None) -> dict:
     master = sheet_parser.parse_csv(csv_text)
     today = today or datetime.now(timezone.utc).date()
-    tab = genre_tab.parse(genres_csv)  # None when the sheet has no Genres tab
+    tree = sheet_genres.load_tree()
     data = genres.attach_genres(
         master,
         cache=genres.cache_from_payload(previous),
-        overrides={**genres.load_overrides(), **genre_tab.overrides(tab)},  # the tab beats the file
+        # The sheet's Genre column beats genre_overrides.json, which beats the lookups.
+        overrides={**genres.load_overrides(), **sheet_genres.overrides(master, tree)},
         get_json=genres.http_get_json if lookup else None,
     )
-    data = genre_tab.attach_subgenres(data, tab)
+    data = sheet_genres.attach_subgenres(data)
     data = world.attach_world(
         data,
         cache=world.cache_from_payload(previous),
@@ -139,9 +126,8 @@ def build(csv_text: str, *, previous: dict | None = None, lookup: bool = True,
         master, cache=spelling.cache_from_payload(previous),
         get_json=genres.http_get_json if lookup else None, today=today,
     )
-    payload["validation"] = validate.validate(  # shown at /validate
-        csv_text, snapshots or {}, today, payload["spelling"], genres_tab=tab,
-    )
+    payload["subgenre_paths"] = sheet_genres.paths(data, tree)  # where each subgenre sits, for album pages
+    payload["validation"] = validate.validate(csv_text, snapshots or {}, today, payload["spelling"], tree)  # shown at /validate
     # Which sources make up popularity, and the scale the Worker scores
     # looked-up albums against (also written to its own KV key; see main).
     payload["popularity_sources"] = pop_sources.describe()
@@ -161,7 +147,6 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--previous", type=Path, help="last build, to reuse its lookups")
     parser.add_argument("--snapshot", action="append", default=[], metavar="TAB=CSV",
                         help="a local CSV of an anniversary copy, e.g. 'Albums 24-25=old.csv' (with --csv)")
-    parser.add_argument("--genres-csv", type=Path, help="a local CSV of the Genres tab (with --csv)")
     parser.add_argument("--no-genre-lookup", action="store_true", help="don't call MusicBrainz/Deezer/iTunes")
     args = parser.parse_args(argv)
 
@@ -174,16 +159,14 @@ def main(argv: list[str] | None = None) -> int:
             if not sep:
                 parser.error(f"--snapshot wants TAB=CSV, got {item!r}")
             snapshots[tab] = Path(path).read_text(encoding="utf-8")
-        genres_csv = args.genres_csv.read_text(encoding="utf-8") if args.genres_csv else None
     elif args.doc_id:
         text = fetch_csv(args.doc_id, args.gid)
         snapshots = fetch_snapshots(args.doc_id, text, today)
-        genres_csv = fetch_genre_tab(args.doc_id)
     else:
         parser.error("pass --csv or --doc-id (or set SHEETS_DOC_ID)")
 
     payload = build(text, previous=load_previous(args.previous), lookup=not args.no_genre_lookup,
-                    snapshots=snapshots, genres_csv=genres_csv, today=today)
+                    snapshots=snapshots, today=today)
     if not payload["albums"]:
         print("error: the sheet produced no albums; not writing output", file=sys.stderr)
         return 1
@@ -196,7 +179,8 @@ def main(argv: list[str] | None = None) -> int:
     issues = payload["validation"]["issues"]
     print(f"sheet check: {sum(i['kind'] == 'fix' for i in issues)} to fix, {sum(i['kind'] == 'check' for i in issues)} to check (see /validate)")
     overridden = sum(a["genres_source"] == "override" for a in payload["albums"])
-    print(f"genre overrides: {overridden} album(s)" + ("" if genres_csv and genre_tab.parse(genres_csv) else f" (no {genre_tab.TAB!r} tab)"))
+    from_sheet = sum(bool(a["genre_names"]) for a in payload["albums"])
+    print(f"genres set by hand: {overridden} album(s), {from_sheet} with a Genre in the sheet")
     for snap in payload["revisits"]["snapshots"]:
         print(f"revisits from {snap['tab']!r}: {snap['album_count']} albums, "
               f"{snap['changed']} of {snap['compared']} scores changed, {snap['unmatched']} rows unmatched")

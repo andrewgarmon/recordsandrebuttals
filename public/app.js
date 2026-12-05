@@ -1105,7 +1105,12 @@ function albumLede(a, P) {
 
 function albumAbout(a, P) {
   const bits = [];
-  if (a.genres?.length) bits.push(`${a.genres.map(genreTag).join(" ")}${a.subgenres?.length ? ` <span class="muted">${esc(a.subgenres.join(", "))}.</span>` : ""}`);
+  // Subgenres from the sheet's Genre column; hovering one shows where it sits (genre_tree.txt).
+  const sub = (n) => {
+    const path = DATA.subgenre_paths?.[n];
+    return path?.length > 1 ? `<span title="${esc(path.join(" › "))}">${esc(n)}</span>` : esc(n);
+  };
+  if (a.genres?.length) bits.push(`${a.genres.map(genreTag).join(" ")}${a.subgenres?.length ? ` <span class="muted">${a.subgenres.map(sub).join(", ")}.</span>` : ""}`);
   if (a.duration) bits.push(`<strong>${Math.round(a.duration / 60)}</strong> minutes${a.track_count ? ` over ${plural(a.track_count, "track")}` : ""}.`);
   if (a.popularity !== null && a.popularity !== undefined) {
     const raw = albumPopRaw(a);

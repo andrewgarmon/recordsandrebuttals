@@ -76,7 +76,7 @@ def test_copy_checks():
         (6, "Date", "Dated after the anniversary this copy was made at"),
         (8, "Carol", "Scored here but not on the master tab, where first scores go"),
     }
-    assert [t["status"] for t in out["tabs"]] == ["checked", "checked", "not found", "not set up"]
+    assert [t["status"] for t in out["tabs"]] == ["checked", "checked", "not found"]
 
 
 def test_wrong_tab_is_reported():
