@@ -612,12 +612,182 @@ function renderStats() {
 }
 
 // ---------------------------------------------------------------------------
+// Predict ("Who'll like it?")
+// ---------------------------------------------------------------------------
+
+const signed = (v, digits = 1) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toFixed(digits)}`;
+
+function levelText(factor, levels) {
+  const P = DATA.predictions;
+  if (factor === "requester") return levels[0] === P.own_pick ? "own pick" : `${levels[0]}'s picks`;
+  return levels.join(" / ");
+}
+
+function whyText(reasons) {
+  const shown = reasons.filter((r) => Math.abs(r.effect) >= 0.5).slice(0, 3);
+  if (!shown.length) return `<span class="why">about their usual</span>`;
+  return `<span class="why">${shown
+    .map((r) => `<span class="${r.effect > 0 ? "up" : "down"}">${signed(r.effect)}</span> ${esc(levelText(r.factor, r.levels))}`)
+    .join(" · ")}</span>`;
+}
+
+// Same arithmetic as predict.Model.predict in the pipeline.
+function predictScore(listener, levels) {
+  const m = DATA.predictions.model;
+  let total = m.listener_means[listener] ?? m.club_mean;
+  const parts = {};
+  for (const { key } of DATA.predictions.factors) {
+    const lv = levels[key] || [];
+    parts[key] = lv.length
+      ? lv.reduce((sum, l) => sum + (m.effects[listener]?.[key]?.[l] ?? m.club_effects[key]?.[l] ?? 0), 0) / lv.length
+      : 0;
+    total += parts[key];
+  }
+  return { predicted: Math.max(SCALE.min, Math.min(SCALE.max, total)), parts };
+}
+
+function predictionCols() {
+  return [
+    { key: "listener", label: "Listener" },
+    { key: "predicted", label: "Predicted", num: true, html: (r) => `<strong class="${scoreClass(r.predicted)}">${fmt(r.predicted)}</strong>` },
+    { key: "average", label: "Their usual", num: true },
+    { key: "why", label: "Why", html: (r) => whyText(r.reasons) },
+  ];
+}
+
+function predictionChart(id, preds) {
+  const rows = [...preds].reverse();
+  plot(id, [{
+    type: "bar", orientation: "h",
+    y: rows.map((p) => p.listener), x: rows.map((p) => p.predicted),
+    text: rows.map((p) => fmt(p.predicted)), textposition: "auto",
+    hovertemplate: "%{y}: %{x:.1f} predicted<extra></extra>",
+    marker: { color: rows.map((p) => p.predicted), colorscale: RYG, cmin: CMIN, cmax: CMAX },
+  }], { xaxis: { range: [AXIS_MIN, SCALE.max] }, margin: { t: 10, r: 10, b: 30, l: 70 } });
+}
+
+// Redraws the "Try an album" table from the form; set by renderPredictForm.
+let predictDraw = () => {};
+
+// Builds the "Try an album" form, with every field blank.
+function renderPredictForm(P) {
+  const used = new Set(P.factors_used);
+  const opts = (values, blank) =>
+    `<option value="">${blank}</option>` + values.map((v) => `<option>${esc(v)}</option>`).join("");
+  const field = (factor, id, label, html) =>
+    used.has(factor) ? `<label>${label}<select id="${id}">${html}</select></label>` : "";
+  $("#predict-form").innerHTML = [
+    field("requester", "pf-requester", "Requester", opts(DATA.requesters, "Nobody in particular")),
+    field("genre", "pf-genre1", "Genre", opts(P.levels.genre, "Unknown")),
+    field("genre", "pf-genre2", "Second genre", opts(P.levels.genre, "None")),
+    field("decade", "pf-decade", "Decade", opts(P.levels.decade, "Unknown")),
+    field("popularity", "pf-popularity", "Popularity", opts(P.levels.popularity, "Unknown")),
+    field("length", "pf-length", "Length", opts(P.levels.length, "Unknown")),
+  ].join("") || "<p>None of the album details helped predict scores, so every guess is just the listener's average.</p>";
+  const val = (id) => $(`#${id}`)?.value || "";
+  predictDraw = () => {
+    const req = val("pf-requester");
+    const genreLv = [...new Set([val("pf-genre1"), val("pf-genre2")].filter(Boolean))];
+    const one = (id) => (val(id) ? [val(id)] : []);
+    const preds = P.listeners.map((l) => {
+      const levels = {
+        requester: req ? [req === l ? P.own_pick : req] : [],
+        genre: genreLv, decade: one("pf-decade"), popularity: one("pf-popularity"), length: one("pf-length"),
+      };
+      const { predicted, parts } = predictScore(l, levels);
+      const reasons = P.factors_used.filter((f) => levels[f].length)
+        .map((f) => ({ factor: f, levels: levels[f], effect: parts[f] }))
+        .sort((a, b) => Math.abs(b.effect) - Math.abs(a.effect));
+      return { listener: l, predicted, average: P.model.listener_means[l], reasons };
+    });
+    renderTable($("#predict-try"), predictionCols(), preds, { sortKey: "predicted" });
+  };
+  $("#predict-form").querySelectorAll("select").forEach((s) => s.addEventListener("change", predictDraw));
+  predictDraw();
+}
+
+// Sets the form from an album's details ({genre: [...], decade: [...],
+// popularity: [...], length: [...]}, as the pipeline publishes them for
+// upcoming albums) and a requester. A value the form has no option for
+// (say, a genre the club has never scored) is left blank.
+function fillPredictForm(details, requester) {
+  const set = (id, value) => {
+    const el = $(`#${id}`);
+    if (!el) return;
+    el.value = value ?? "";
+    if (el.value !== (value ?? "")) el.value = "";
+  };
+  const d = details || {};
+  set("pf-requester", requester);
+  set("pf-genre1", d.genre?.[0]);
+  set("pf-genre2", d.genre?.[1]);
+  set("pf-decade", d.decade?.[0]);
+  set("pf-popularity", d.popularity?.[0]);
+  set("pf-length", d.length?.[0]);
+  predictDraw();
+}
+
+function renderPredict() {
+  const P = DATA.predictions;
+  if (!P) {
+    $("#predict-upcoming").innerHTML = "<p>Predictions arrive with the next data refresh.</p>";
+    return;
+  }
+  $("#predict-upcoming").innerHTML = P.upcoming.length
+    ? P.upcoming.map((u, i) => `
+      <article>
+        <header>Who'll like it?</header>
+        ${albumBlock(u.album_id, { size: "big" })}
+        <div id="predict-chart-${i}" class="chart"></div>
+        <div class="table-wrap"><table id="predict-table-${i}" class="striped"></table></div>
+      </article>`).join("")
+    : "<article><header>Who'll like it?</header><p>No upcoming album in the sheet yet. Add the next pick (no scores) and it shows up here, or try one below.</p></article>";
+  P.upcoming.forEach((u, i) => {
+    predictionChart(`predict-chart-${i}`, u.predictions);
+    renderTable($(`#predict-table-${i}`), predictionCols(), u.predictions, { sortKey: "predicted" });
+  });
+  renderPredictForm(P);
+  const next = P.upcoming[P.upcoming.length - 1];
+  if (next) fillPredictForm(next.details, next.requester);
+
+  const a = P.accuracy;
+  $("#predict-cards").innerHTML = [
+    card("Typical miss", `${fmt(a.model_mae)} pts`, `average gap from the real score, over ${a.count} scores`),
+    card("Just guessing their average", `${fmt(a.baseline_mae)} pts`, "the same, with no model"),
+    card("Within 10 points", a.within_10 === null ? "—" : `${Math.round(a.within_10 * 100)}%`),
+    card("Correlation", fmt(a.pearson_r, 2), "predicted vs. real"),
+  ].join("");
+  renderTable($("#predict-listeners"), [
+    { key: "listener", label: "Listener" },
+    { key: "model_mae", label: "Typical miss", num: true },
+    { key: "baseline_mae", label: "Guessing their average", num: true },
+    { key: "within_10", label: "Within 10", num: true, html: (r) => (r.within_10 === null ? "—" : `${Math.round(r.within_10 * 100)}%`) },
+    { key: "count", label: "Scores", num: true, html: (r) => fmtInt(r.count) },
+  ], P.listeners.map((l) => ({ listener: l, ...a.listeners[l] })), { sortKey: "model_mae", desc: false });
+
+  renderTable($("#predict-surprises"), [
+    { key: "listener", label: "Listener" },
+    { key: "album", label: "Album", html: (r) => albumBlock(r.album_id, { size: "sm" }) },
+    { key: "predicted", label: "Predicted", num: true },
+    { key: "score", label: "Real", num: true },
+    { key: "miss", label: "Real − predicted", num: true, html: (r) => `<span class="${r.miss < 0 ? "score-bad" : "score-good"}" title="${r.miss < 0 ? "Liked it less than predicted" : "Liked it more than predicted"}">${signed(r.miss)}</span>` },
+  ], P.surprises);
+
+  const names = P.factors_used.map((f) => P.factors.find((x) => x.key === f).label.toLowerCase());
+  $("#predict-note").textContent =
+    `Each guess starts from the listener's own average, then adds how they usually score albums like this one` +
+    (names.length ? ` (by ${names.join(", ")})` : "") +
+    `, leaning on how the whole club scores them when someone has heard few of that kind. ` +
+    `Details that didn't improve the guesses on past albums are left out. Listeners with fewer than 5 scores aren't predicted.`;
+}
+
+// ---------------------------------------------------------------------------
 // Routing and boot
 // ---------------------------------------------------------------------------
 
-const PAGES = ["overview", "albums", "tracks", "listeners", "genres", "world", "stats"];
+const PAGES = ["overview", "albums", "tracks", "predict", "listeners", "genres", "world", "stats"];
 const rendered = new Set();
-const RENDER = { overview: renderOverview, albums: renderAlbums, tracks: renderTracks, listeners: renderListeners, genres: renderGenres, world: renderWorld, stats: renderStats };
+const RENDER = { overview: renderOverview, albums: renderAlbums, tracks: renderTracks, predict: renderPredict, listeners: renderListeners, genres: renderGenres, world: renderWorld, stats: renderStats };
 
 function show() {
   const page = PAGES.includes(location.hash.slice(1)) ? location.hash.slice(1) : "overview";
