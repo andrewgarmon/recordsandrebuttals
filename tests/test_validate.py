@@ -1,0 +1,105 @@
+from datetime import date
+
+import build_data
+import validate
+
+TODAY = date(2026, 12, 5)
+HEADER = "Date,Requester,Artist,Album,Release Year,Alice,Bob,Carol,Average,Median,Favorite,Alice,Bob,Carol\n"
+
+
+def sheet(*rows):
+    return HEADER + "".join(r + "\n" for r in rows)
+
+
+GOOD = [f"{m}/1/2024,Alice,Artist {m},Album {m},1990,80,80,80,80,80,,,," for m in range(4, 10)]
+
+
+def problems(result, tab="master tab"):
+    return {(i["row"], i["column"], i["problem"].split(":")[0].split(" (")[0]) for i in result["issues"] if i["tab"] == tab}
+
+
+def test_clean_sheet_has_no_issues():
+    out = validate.validate(sheet(*GOOD), {}, TODAY)
+    assert out["issues"] == []
+    assert out["tabs"][0] == {"tab": "master tab", "rows": 6, "status": "checked"}
+
+
+def test_master_checks():
+    rows = GOOD + [
+        "10/1/2024,Alise,Artist X,Album X,1990,8O,80,80,80,80,,,,",  # 8: requester typo, score not a number
+        "7/3/2025,Bob,Artist Y,Album Y,2030,80,180,80,,,,,,",  # 9: out of order, released later, off the scale
+        "10/15/2024,,Artist Z,Album Z,,80,,8,,,,,Song,",  # 10: no requester or year, far from usual, track with no score
+        "10/22/2024,Carol,Artist 4,Album 4,1990,80,80,80,70,,,,,",  # 11: duplicate of row 2, average off
+        "10/29/2024,Carol,,No Artist,1990,80,80,80,,,,,,",  # 12: no artist
+        "bad date,Carol,Artist W,Album W,1990,80,80,80,,,,,,",  # 13: unreadable date
+        "1/1/2029,Carol,Artist V,Album V,1990,,,,,,,,,",  # 14: years away
+    ]
+    got = problems(validate.validate(sheet(*rows), {}, TODAY))
+    assert got == {
+        (8, "Requester", "Looks like Alice"),
+        (8, "Alice", "Score isn't a number"),
+        (9, "Date", "Out of order"),
+        (9, "Release Year", "After the date we heard it"),
+        (9, "Bob", "Off the 0–100 scale"),
+        (10, "Requester", "No requester"),
+        (10, "Release Year", "No release year"),
+        (10, "Carol", "Far from Carol's usual"),
+        (10, "Bob", "Track picked but no score"),
+        (11, "Album", "Same album as row 2"),
+        (11, "Average", "Says 70, but the scores average 80.0"),
+        (12, "Artist", "No artist, so this row is left out of the stats"),
+        (13, "Date", "Not a date the site can read"),
+        (14, "Date", "More than two months away"),
+    }
+
+
+def test_group_picks_are_fine():
+    out = validate.validate(sheet(*GOOD, "10/1/2024,GROUP,Artist G,Album G,1990,80,80,80,80,80,,,,"), {}, TODAY)
+    assert out["issues"] == []
+
+
+def test_copy_checks():
+    master = sheet(*GOOD, "4/30/2025,Bob,Artist L,Album L,1990,80,80,,80,80,,,,")
+    copy = sheet(
+        "4/1/2024,Alice,Artist 4,Album 4,1990,80,30,80,,,,,,",  # Bob 80 -> 30
+        "5/1/2024,Alice,Artist 5,Album 5,1990,80,x,,,,,,,",  # Bob not a number, Carol cleared
+        "6/1/2024,Alice,Artist 6,Album 6,1990,80,80,80,,,,,,",
+        "7/1/2024,Alice,Someone,Else,1990,80,80,80,,,,,,",  # matches nothing
+        "8/1/2025,Alice,Artist 8,Album 8,1990,80,80,80,,,,,,",  # dated after the anniversary
+        "9/1/2024,Alice,Artist 9,Album 9,1990,80,80,80,,,,,,",
+        "4/30/2025,Bob,Artist L,Album L,1990,80,80,75,,,,,,",  # Carol scored only in the copy
+    )
+    out = validate.validate(master, {"Albums 24-25": copy}, TODAY)
+    assert problems(out, "Albums 24-25") == {
+        (2, "Bob", "Changed from 80 to 30"),
+        (3, "Bob", "Score isn't a number"),
+        (3, "Carol", "Score cleared"),
+        (5, "Album", "Matches no album on the master tab, so its scores aren't counted"),
+        (6, "Date", "Dated after the anniversary this copy was made at"),
+        (8, "Carol", "Scored here but not on the master tab, where first scores go"),
+    }
+    assert [t["status"] for t in out["tabs"]] == ["checked", "checked", "not found"]
+
+
+def test_wrong_tab_is_reported():
+    master = sheet(*GOOD, "4/30/2025,Bob,Artist L,Album L,1990,80,80,80,80,80,,,,")
+    late = sheet(*[f"11/{d}/2026,Bob,A{d},B{d},1990,80,80,80,,,,,," for d in range(1, 6)])
+    out = validate.validate(master, {"Albums 24-25": late}, TODAY)
+    assert out["tabs"][1]["status"] == "skipped"
+    assert "Not used for revisits" in out["issues"][0]["problem"]
+
+
+def test_unreadable_copy():
+    out = validate.validate(sheet(*GOOD), {"Albums 24-25": "nothing,here\n1,2\n"}, date(2025, 6, 1))
+    assert out["tabs"][1]["status"] == "unreadable"
+
+
+def test_payload_carries_validation(raw_csv):
+    payload = build_data.build(raw_csv, lookup=False, today=TODAY)
+    assert payload["validation"]["tabs"][0]["tab"] == "master tab"
+
+
+def test_a_stray_date_flags_only_its_own_row():
+    rows = GOOD + ["7/3/2025,Bob,Artist Y,Album Y,1990,80,80,80,80,80,,,,", "10/15/2024,Bob,Artist Z,Album Z,1990,80,80,80,80,80,,,,"]
+    got = problems(validate.validate(sheet(*rows), {}, TODAY))
+    assert got == {(8, "Date", "Out of order")}

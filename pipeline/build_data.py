@@ -31,6 +31,7 @@ import analytics  # noqa: E402
 import genres  # noqa: E402
 import pop_sources  # noqa: E402
 import revisits  # noqa: E402
+import validate  # noqa: E402
 import sheet_parser  # noqa: E402
 import world  # noqa: E402
 
@@ -115,6 +116,7 @@ def build(csv_text: str, *, previous: dict | None = None, lookup: bool = True,
     data, scale = pop_sources.attach(data, previous, http=pop_sources.default_http() if lookup else None)
     payload = analytics.build_payload(data)
     payload["revisits"] = revisits.revisits(master, parse_snapshots(master, snapshots or {}, today))
+    payload["validation"] = validate.validate(csv_text, snapshots or {}, today)  # shown at /validate
     # Which sources make up popularity, and the scale the Worker scores
     # looked-up albums against (also written to its own KV key; see main).
     payload["popularity_sources"] = pop_sources.describe()
@@ -163,6 +165,8 @@ def main(argv: list[str] | None = None) -> int:
     ov = payload["overview"]
     print(f"wrote {args.out}: {ov['album_count']} albums, {ov['review_count']} reviews, "
           f"{ov['listener_count']} listeners")
+    issues = payload["validation"]["issues"]
+    print(f"sheet check: {sum(i['kind'] == 'fix' for i in issues)} to fix, {sum(i['kind'] == 'check' for i in issues)} to check (see /validate)")
     for snap in payload["revisits"]["snapshots"]:
         print(f"revisits from {snap['tab']!r}: {snap['album_count']} albums, "
               f"{snap['changed']} of {snap['compared']} scores changed, {snap['unmatched']} rows unmatched")
