@@ -66,9 +66,26 @@ th[data-sort]::after { content: " ↕"; color: var(--pico-muted-color); font-siz
 .score-bad { color: var(--rr-bad); }
 
 @media (max-width: 576px) {
+  /* Site name and theme button on one row, tabs as a 4-column grid below. */
   header nav { flex-wrap: wrap; }
-  #tabs { gap: 0; width: 100%; justify-content: space-between; margin-inline: 0; flex-wrap: wrap; }
-  #tabs li { padding-inline: 0; }
-  #tabs a { padding-inline: 0.3rem; font-size: 0.85rem; }
-  .brand { font-size: 0.95rem; }
+  header nav > ul:first-child { width: 100%; justify-content: space-between; margin-inline: 0; }
+  header nav > ul:first-child li { padding-inline: 0; }
+  .brand { font-size: 1rem; }
+  .theme-toggle { border: none; padding: 0.25rem; font-size: 1.1rem; }
+  #tabs {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.35rem;
+    width: 100%; margin: 0 0 0.5rem;
+  }
+  #tabs li { padding: 0; }
+  #tabs a {
+    display: block; margin: 0; padding: 0.35rem 0; text-align: center;
+    font-size: 0.85rem; border-radius: var(--pico-border-radius);
+    background: var(--pico-card-background-color);
+    border: 1px solid var(--pico-muted-border-color);
+  }
+  header nav #tabs a[aria-current="page"] {
+    text-decoration: none;
+    background: var(--pico-primary-background); color: var(--pico-primary-inverse);
+    border-color: var(--pico-primary-background);
+  }
 }
