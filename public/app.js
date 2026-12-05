@@ -133,7 +133,11 @@ const SERIES = {
   dark: ["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#0aac23", "#9887ef", "#eb6263"],
 };
 const GENRE_SLOT = { "Alternative": 0, "Rap/Hip Hop": 1, "Rock": 2, "Pop": 3, "R&B": 4, "Metal": 5, "Country": 6, "Jazz": 7 };
-const isDark = () => matchMedia("(prefers-color-scheme: dark)").matches;
+// An explicit choice (the toggle, saved in localStorage) wins over the system setting.
+const isDark = () => {
+  const t = document.documentElement.dataset.theme;
+  return t ? t === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+};
 let GENRE_COLORS = {};
 
 function assignGenreColors(genres) {
@@ -257,9 +261,11 @@ function renderListenerProfile(name) {
 
 function renderListeners() {
   const select = $("#listener-select");
+  const prev = select.value; // kept across a redraw (theme toggle)
   select.innerHTML = DATA.listeners.map((l) => `<option>${esc(l)}</option>`).join("");
+  if (DATA.listeners.includes(prev)) select.value = prev;
   select.onchange = () => renderListenerProfile(select.value);
-  if (DATA.listeners.length) renderListenerProfile(DATA.listeners[0]);
+  if (DATA.listeners.length) renderListenerProfile(select.value);
 
   const L = DATA.listeners;
   heatmap("chart-matrix", L, DATA.requesters, (l, r) => DATA.listener_requester[l]?.[r] ?? null, { zmin: CMIN, zmax: CMAX });
@@ -654,5 +660,28 @@ async function boot() {
   }
 }
 
+function updateThemeButton() {
+  const btn = $("#theme-toggle");
+  const dark = isDark();
+  btn.textContent = dark ? "☀️" : "🌙";
+  btn.title = btn.ariaLabel = dark ? "Switch to light mode" : "Switch to dark mode";
+}
+
+function toggleTheme() {
+  const next = isDark() ? "light" : "dark";
+  document.documentElement.dataset.theme = next;
+  try { localStorage.setItem("theme", next); } catch (e) { /* private mode: just this visit */ }
+  updateThemeButton();
+  // Charts and genre colors read the theme when drawn, so redraw.
+  if (DATA?.genres) assignGenreColors(DATA.genres.chart_genres);
+  rendered.clear();
+  show();
+}
+
+window.addEventListener("DOMContentLoaded", () => {
+  updateThemeButton();
+  $("#theme-toggle").addEventListener("click", toggleTheme);
+});
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", updateThemeButton);
 window.addEventListener("hashchange", show);
 window.addEventListener("DOMContentLoaded", boot);
