@@ -84,6 +84,10 @@ def parse_snapshots(master: sheet_parser.ClubData, csvs: dict[str, str], today: 
         if problem:
             print(f"note: no revisits from {year.tab!r}: {problem}", file=sys.stderr)
             continue
+        late = revisits.late_albums(data, year)
+        if late:
+            print(f"note: {year.tab!r} has {len(late)} rows dated after its anniversary: "
+                  + ", ".join(f"row {a.album_id} ({a.date})" for a in late), file=sys.stderr)
         snaps.append(revisits.Snapshot(year, data))
     return snaps
 

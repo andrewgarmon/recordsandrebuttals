@@ -27,6 +27,7 @@ from sheet_parser import Album, ClubData
 
 TAB_NAME = "Albums {start:02d}-{end:02d}"  # a snapshot's tab, by the club year's two-digit years
 GRACE_DAYS = 60  # a copy may be made a little after the anniversary, with an album or two of the new year in it
+LATE_MAX = 3  # a few rows dated later still pass (a typo, a row added to the copy); more means it isn't this year's copy
 TOP_CHANGES = 15  # biggest single rethinks listed
 
 
@@ -81,16 +82,21 @@ def club_years(master: ClubData, today: date) -> list[ClubYear]:
 def check(snapshot: ClubData, year: ClubYear) -> str | None:
     """Why a fetched tab can't be this year's snapshot, or None if it looks right.
 
-    A copy made at an anniversary can't hold albums from long after it. This
-    also catches a missing tab that came back as some other tab.
+    A copy made at an anniversary can't hold many albums from long after it.
+    This also catches a missing tab that came back as some other tab.
     """
     if not snapshot.albums:
         return "no albums"
-    cutoff = year.end + timedelta(days=GRACE_DAYS)
-    late = [a for a in snapshot.albums if (_iso(a.date) or date.min) > cutoff]
-    if late:
-        return f"{len(late)} albums dated after {cutoff.isoformat()}"
+    late = late_albums(snapshot, year)
+    if len(late) > LATE_MAX:
+        return f"{len(late)} albums dated after {(year.end + timedelta(days=GRACE_DAYS)).isoformat()}"
     return None
+
+
+def late_albums(snapshot: ClubData, year: ClubYear) -> list[Album]:
+    """Rows in a copy dated well after its anniversary."""
+    cutoff = year.end + timedelta(days=GRACE_DAYS)
+    return [a for a in snapshot.albums if (_iso(a.date) or date.min) > cutoff]
 
 
 def _norm(s: str) -> str:
