@@ -660,24 +660,26 @@ function predictionChart(id, preds) {
   }], { xaxis: { range: [AXIS_MIN, SCALE.max] }, margin: { t: 10, r: 10, b: 30, l: 70 } });
 }
 
-function renderPredictForm(P, start) {
+// Redraws the "Try an album" table from the form; set by renderPredictForm.
+let predictDraw = () => {};
+
+// Builds the "Try an album" form, with every field blank.
+function renderPredictForm(P) {
   const used = new Set(P.factors_used);
-  const opts = (values, selected, blank) =>
-    (blank ? `<option value="">${blank}</option>` : "") +
-    values.map((v) => `<option${v === selected ? " selected" : ""}>${esc(v)}</option>`).join("");
-  const genres = start?.genres || [];
+  const opts = (values, blank) =>
+    `<option value="">${blank}</option>` + values.map((v) => `<option>${esc(v)}</option>`).join("");
   const field = (factor, id, label, html) =>
     used.has(factor) ? `<label>${label}<select id="${id}">${html}</select></label>` : "";
   $("#predict-form").innerHTML = [
-    field("requester", "pf-requester", "Requester", opts(DATA.requesters, start?.requester, "Nobody in particular")),
-    field("genre", "pf-genre1", "Genre", opts(P.levels.genre, genres[0], "Unknown")),
-    field("genre", "pf-genre2", "Second genre", opts(P.levels.genre, genres[1], "None")),
-    field("decade", "pf-decade", "Decade", opts(P.levels.decade, start?.decade, "Unknown")),
-    field("popularity", "pf-popularity", "Popularity", opts(P.levels.popularity, null, "Unknown")),
-    field("length", "pf-length", "Length", opts(P.levels.length, null, "Unknown")),
+    field("requester", "pf-requester", "Requester", opts(DATA.requesters, "Nobody in particular")),
+    field("genre", "pf-genre1", "Genre", opts(P.levels.genre, "Unknown")),
+    field("genre", "pf-genre2", "Second genre", opts(P.levels.genre, "None")),
+    field("decade", "pf-decade", "Decade", opts(P.levels.decade, "Unknown")),
+    field("popularity", "pf-popularity", "Popularity", opts(P.levels.popularity, "Unknown")),
+    field("length", "pf-length", "Length", opts(P.levels.length, "Unknown")),
   ].join("") || "<p>None of the album details helped predict scores, so every guess is just the listener's average.</p>";
   const val = (id) => $(`#${id}`)?.value || "";
-  const draw = () => {
+  predictDraw = () => {
     const req = val("pf-requester");
     const genreLv = [...new Set([val("pf-genre1"), val("pf-genre2")].filter(Boolean))];
     const one = (id) => (val(id) ? [val(id)] : []);
@@ -694,8 +696,29 @@ function renderPredictForm(P, start) {
     });
     renderTable($("#predict-try"), predictionCols(), preds, { sortKey: "predicted" });
   };
-  $("#predict-form").querySelectorAll("select").forEach((s) => s.addEventListener("change", draw));
-  draw();
+  $("#predict-form").querySelectorAll("select").forEach((s) => s.addEventListener("change", predictDraw));
+  predictDraw();
+}
+
+// Sets the form from an album's details ({genre: [...], decade: [...],
+// popularity: [...], length: [...]}, as the pipeline publishes them for
+// upcoming albums) and a requester. A value the form has no option for
+// (say, a genre the club has never scored) is left blank.
+function fillPredictForm(details, requester) {
+  const set = (id, value) => {
+    const el = $(`#${id}`);
+    if (!el) return;
+    el.value = value ?? "";
+    if (el.value !== (value ?? "")) el.value = "";
+  };
+  const d = details || {};
+  set("pf-requester", requester);
+  set("pf-genre1", d.genre?.[0]);
+  set("pf-genre2", d.genre?.[1]);
+  set("pf-decade", d.decade?.[0]);
+  set("pf-popularity", d.popularity?.[0]);
+  set("pf-length", d.length?.[0]);
+  predictDraw();
 }
 
 function renderPredict() {
@@ -717,7 +740,9 @@ function renderPredict() {
     predictionChart(`predict-chart-${i}`, u.predictions);
     renderTable($(`#predict-table-${i}`), predictionCols(), u.predictions, { sortKey: "predicted" });
   });
-  renderPredictForm(P, P.upcoming.length ? ALBUMS.get(P.upcoming[P.upcoming.length - 1].album_id) : null);
+  renderPredictForm(P);
+  const next = P.upcoming[P.upcoming.length - 1];
+  if (next) fillPredictForm(next.details, next.requester);
 
   const a = P.accuracy;
   $("#predict-cards").innerHTML = [

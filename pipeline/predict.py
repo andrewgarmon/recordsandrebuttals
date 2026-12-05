@@ -305,7 +305,9 @@ def predictions(data: ClubData) -> dict[str, Any]:
                 "reasons": _reasons(parts, levels, used),
             })
         preds.sort(key=lambda p: (-p["predicted"], p["listener"]))
-        upcoming.append({"album_id": a.album_id, "predictions": preds})
+        # ``details`` is what the "Try an album" form fills itself from: the
+        # album's level for each factor, bands already worked out here.
+        upcoming.append({"album_id": a.album_id, "requester": a.requester, "details": base, "predictions": preds})
 
     surprises = sorted(results, key=lambda r: (-abs(r["score"] - r["predicted"]), r["album_id"], r["listener"]))
     level_options = {f: sorted({lv for _, _, levels in _rows(data) for lv in levels.get(f, []) if lv != OWN_PICK}) for f in FACTORS}

@@ -22,7 +22,7 @@ def club(seed=0, upcoming=True):
             reviews.append(Review(i, lst, 70 + taste + own + rng.gauss(0, 3)))
     if upcoming:
         albums.append(Album(41, "Next", "Pick", "Y", decade="1990s", genres=("Jazz",)))
-    return ClubData(albums, reviews, LISTENERS)
+    return ClubData(albums, reviews, list(LISTENERS))
 
 
 def test_levels_mark_own_picks():
@@ -65,6 +65,8 @@ def test_backtest_never_sees_the_hidden_album():
 def test_predictions_cover_the_upcoming_album_and_beat_the_average():
     p = predict.predictions(club())
     assert [u["album_id"] for u in p["upcoming"]] == [41]
+    assert p["upcoming"][0]["requester"] == "Y"
+    assert p["upcoming"][0]["details"] == {"genre": ["Jazz"], "decade": ["1990s"], "popularity": [], "length": []}
     preds = {x["listener"]: x for x in p["upcoming"][0]["predictions"]}
     # Y requested it but hates jazz; X loves jazz.
     assert preds["X"]["predicted"] > preds["Z"]["predicted"]
@@ -86,5 +88,12 @@ def test_listeners_with_few_scores_are_not_predicted():
 
 def test_no_reviews():
     p = predict.predictions(ClubData([Album(1, "A", "B")], [], []))
-    assert p["upcoming"] == [{"album_id": 1, "predictions": []}]
+    assert [(u["album_id"], u["predictions"]) for u in p["upcoming"]] == [(1, [])]
     assert p["accuracy"]["model_mae"] is None
+
+
+def test_upcoming_details_use_the_sites_bands():
+    data = club(upcoming=False)
+    data.albums.append(Album(41, "Next", "Pick", "Y", decade="2000s", genres=("Rock", "Pop"), fans=250_000, duration=40 * 60))
+    details = predict.predictions(data)["upcoming"][0]["details"]
+    assert details == {"genre": ["Rock", "Pop"], "decade": ["2000s"], "popularity": ["Massive"], "length": ["35–45 min"]}
