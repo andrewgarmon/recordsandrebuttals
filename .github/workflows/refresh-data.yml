@@ -3,7 +3,8 @@ name: Refresh club data
 # Rebuilds the stats from the Google Sheet (plus genres, popularity and
 # community ratings from Deezer/iTunes/MusicBrainz) and stores them in Workers KV,
 # where the Worker serves them from. Runs every 30 minutes, after changes to
-# the stats code or KV config land on main, and on demand (Actions tab > Run workflow).
+# the stats code or KV config land on main, and on demand (Actions tab > Run workflow,
+# or the sheet's Apps Script in sheet/, which starts a run whenever the sheet changes).
 
 on:
   schedule:
