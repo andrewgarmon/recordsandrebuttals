@@ -135,3 +135,9 @@ def test_build_names_unmatched_rows(capsys):
     extra = COPY_24_25 + "6/1/2024,Alice,Nobody,Ghost Row,1999,70,70,70,,\n"
     build_data.build(MASTER, lookup=False, snapshots={"Albums 24-25": extra}, today=date(2026, 12, 5))
     assert "row 4 (Nobody - Ghost Row)" in capsys.readouterr().err
+
+
+def test_match_ignores_punctuation_and_case():
+    master = sheet_parser.parse_csv(HEADER + "9/1/2024,Bob,Lynyrd Skynyrd,(pronounced 'lĕh-'nérd 'skin-'nérd),1973,80,80,80,,\n")
+    copy = sheet_parser.parse_csv(HEADER + "9/1/2024,Bob,Lynard Skynard,Pronounced 'Lĕh-'nérd 'Skin-'nérd,1973,80,80,80,,\n")
+    assert revisits.match(master, copy) == {1: 1}
