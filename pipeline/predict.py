@@ -6,7 +6,7 @@ A small additive model, fit separately for every listener::
               + requester effect   (or "own pick" when they requested it)
               + genre effect       (average over the album's first two genres)
               + decade effect
-              + popularity effect  (ListenBrainz listener band)
+              + popularity effect  (popularity band, src/popularity.py)
               + length effect      (running time band)
 
 Each effect is how far that listener's scores on such albums sit from what
@@ -54,7 +54,7 @@ Levels = dict[str, list[str]]
 
 def album_levels(album: Album) -> Levels:
     """The listener-independent levels of ``album`` for each factor but requester."""
-    return album_details(album.genres, album.decade, album.listeners, album.duration)
+    return album_details(album.genres, album.decade, album.popularity, album.duration)
 
 
 def levels_for(album_levels_: Levels, requester: str | None, listener: str) -> Levels:

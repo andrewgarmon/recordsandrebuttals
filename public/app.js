@@ -488,12 +488,16 @@ function fmtFans(n) {
 }
 
 // Log axis labelled only at powers of ten (10, 100, 1k, ...).
-function logAxis(title, values) {
-  const hi = Math.max(10, ...values);
-  const ticks = [];
-  for (let t = 1; t <= hi * 10; t *= 10) ticks.push(t);
-  return { title, type: "log", tickvals: ticks, ticktext: ticks.map(fmtFans) };
+// Popularity is a 0-100 rank among our picks, built from several sources
+// (DATA.popularity_sources). These name a score and its raw numbers.
+const popScore = (v) => (v === null || v === undefined ? "—" : String(Math.round(v)));
+function popRaw(sources) {
+  return (DATA.popularity_sources || [])
+    .filter((s) => sources?.[s.name] !== null && sources?.[s.name] !== undefined)
+    .map((s) => `${fmtFans(Math.round(sources[s.name]))} ${s.label}`)
+    .join(" · ");
 }
+const albumPopRaw = (a) => popRaw(Object.fromEntries(Object.entries(a.popularity_sources || {}).map(([k, s]) => [k, s?.value])));
 
 // Plain-English reading of a correlation coefficient.
 // A correlation as words: lean(0.52, "likes popular albums more", "likes obscure albums more")
@@ -539,33 +543,33 @@ function renderWorld() {
   if (sup.most_in_tune.listeners.length && sup.most_contrarian.listeners.length)
     facts.push(`${whoB(sup.most_in_tune)} agrees with MusicBrainz raters most; ${whoB(sup.most_contrarian)} least.`);
   if (sup.deepest_digger.requesters.length)
-    facts.push(`${whoB(sup.deepest_digger, "requesters")} digs deepest: their typical pick has ${fmtFans(sup.deepest_digger.value)} ListenBrainz listeners.`);
-  if (gem) facts.push(`Hidden gem: <strong>${albumName(P.hidden_gem_ids)}</strong>, <span class="${scoreClass(ALBUMS.get(gem).mean)}">${fmt(ALBUMS.get(gem).mean)}</span> from us with just ${fmtFans(ALBUMS.get(gem).listeners)} ListenBrainz listeners.`);
-  if (flop) facts.push(`Overhyped: <strong>${albumName(P.overhyped_ids)}</strong>, <span class="${scoreClass(ALBUMS.get(flop).mean)}">${fmt(ALBUMS.get(flop).mean)}</span> from us despite ${fmtFans(ALBUMS.get(flop).listeners)} listeners.`);
+    facts.push(`${whoB(sup.deepest_digger, "requesters")} digs deepest: their typical pick has a popularity of <strong>${popScore(sup.deepest_digger.value)}</strong>.`);
+  if (gem) facts.push(`Hidden gem: <strong>${albumName(P.hidden_gem_ids)}</strong>, <span class="${scoreClass(ALBUMS.get(gem).mean)}">${fmt(ALBUMS.get(gem).mean)}</span> from us with a popularity of just ${popScore(ALBUMS.get(gem).popularity)}.`);
+  if (flop) facts.push(`Overhyped: <strong>${albumName(P.overhyped_ids)}</strong>, <span class="${scoreClass(ALBUMS.get(flop).mean)}">${fmt(ALBUMS.get(flop).mean)}</span> from us despite a popularity of ${popScore(ALBUMS.get(flop).popularity)}.`);
   $("#world-facts").innerHTML = facts.join(" ");
 
-  // Scatter: popularity (log) vs club score, colored by genre.
-  const withListeners = DATA.albums.filter((a) => a.listeners !== null && a.mean !== null);
+  // Scatter: popularity vs club score, colored by genre.
+  const withPop = DATA.albums.filter((a) => a.popularity !== null && a.mean !== null);
   const genreOf = (a) => DATA.genres?.album_genre[a.album_id] || "Other";
   const genresShown = DATA.genres ? DATA.genres.chart_genres : ["Other"];
   const ring = { color: getComputedStyle(document.documentElement).getPropertyValue("--pico-card-background-color").trim() || "#fff", width: 2 };
   $("#world-pop-r").textContent = P.pearson_r === null ? "" : `Across the club, ${lean(P.pearson_r, "popular albums score higher", "obscure albums score higher")}.`;
   plot("chart-world-pop", trendTrace(P.trend).concat(genresShown.map((g) => {
-    const pts = withListeners.filter((a) => genreOf(a) === g);
+    const pts = withPop.filter((a) => genreOf(a) === g);
     return {
       type: "scatter", mode: "markers", name: g,
-      x: pts.map((a) => a.listeners), y: pts.map((a) => a.mean),
+      x: pts.map((a) => a.popularity), y: pts.map((a) => a.mean),
       text: pts.map((a) => `${esc(a.album)} — ${esc(a.artist)}`),
-      customdata: pts.map((a) => fmtFans(a.listeners)),
-      hovertemplate: "%{text}<br>%{customdata} ListenBrainz listeners · %{y:.1f} from us<extra></extra>",
+      customdata: pts.map(albumPopRaw),
+      hovertemplate: "%{text}<br>Popularity %{x:.0f} · %{y:.1f} from us<br>%{customdata}<extra></extra>",
       marker: { size: 10, color: GENRE_COLORS[g] || "#999", line: ring },
     };
-  })), { xaxis: logAxis("ListenBrainz listeners (log scale)", withListeners.map((a) => a.listeners)), yaxis: { title: "Club average" }, legend: { orientation: "h", y: -0.2 }, margin: { t: 10, r: 10, b: 90, l: 60 } });
+  })), { xaxis: { title: "Popularity among our picks", range: [0, 100] }, yaxis: { title: "Club average" }, legend: { orientation: "h", y: -0.2 }, margin: { t: 10, r: 10, b: 90, l: 60 } });
 
   const bands = P.bands.filter((b) => b.album_count);
   const range = (b, i) => {
     const next = P.bands[P.bands.indexOf(b) + 1];
-    return next ? `${fmtFans(b.min_listeners)}–${fmtFans(next.min_listeners)} listeners` : `${fmtFans(b.min_listeners)}+ listeners`;
+    return next ? `popularity ${b.min}–${next.min}` : `popularity ${b.min}+`;
   };
   plot("chart-world-bands", [{
     type: "bar", x: bands.map((b) => b.label), y: bands.map((b) => b.album_mean),
@@ -575,14 +579,14 @@ function renderWorld() {
     marker: { color: "#257de0", line: ring },
   }], { yaxis: { title: "Average album score", range: tightRange(bands.map((b) => b.album_mean)) } });
 
-  const reqs = W.requesters.filter((r) => r.median_listeners !== null && shown(r.requester));
+  const reqs = W.requesters.filter((r) => r.median_popularity !== null && shown(r.requester));
   plot("chart-world-pickers", [{
-    type: "bar", orientation: "h", y: reqs.map((r) => r.requester), x: reqs.map((r) => r.median_listeners),
-    text: reqs.map((r) => fmtFans(r.median_listeners)), textposition: "auto",
-    customdata: reqs.map((r) => `${r.deep_cuts} of ${r.picks} picks under ${fmtFans(P.deep_cut_below)} listeners`),
-    hovertemplate: "%{y}: typical pick %{text} listeners<br>%{customdata}<extra></extra>",
+    type: "bar", orientation: "h", y: reqs.map((r) => r.requester), x: reqs.map((r) => r.median_popularity),
+    text: reqs.map((r) => popScore(r.median_popularity)), textposition: "auto",
+    customdata: reqs.map((r) => `${r.deep_cuts} of ${r.picks} picks are deep cuts`),
+    hovertemplate: "%{y}: typical pick has popularity %{text}<br>%{customdata}<extra></extra>",
     marker: { color: "#257de0", line: ring },
-  }], { xaxis: { title: "ListenBrainz listeners of their typical pick" }, yaxis: { autorange: "reversed" }, margin: { t: 10, r: 10, b: 50, l: 80 } });
+  }], { xaxis: { title: "Popularity of their typical pick", range: [0, 100] }, yaxis: { autorange: "reversed" }, margin: { t: 10, r: 10, b: 50, l: 80 } });
 
   // Scatter: community rating vs club score, with a dashed "agree" line.
   const rated = DATA.albums.filter((a) => a.community !== null && a.community_votes >= C.min_votes && a.mean !== null);
@@ -617,7 +621,7 @@ function renderWorld() {
   ], people(DATA.listeners).map((l) => ({ listener: l, ...W.listeners[l] })), { sortKey: "popularity_r" });
 
   $("#world-note").textContent =
-    `Popularity is how many ListenBrainz users have played the album, using whichever MusicBrainz entry for it has the most (${P.album_count} albums found). ` +
+    `Popularity ranks each album among our picks from 0 to 100, averaging its rank in ${names((DATA.popularity_sources || []).map((s) => s.label))}: 50 is a typical pick for us, and each band holds about a quarter of our albums (${P.album_count} albums found). ` +
     `Community ratings are MusicBrainz user star ratings × 20, counted only with ${C.min_votes}+ votes. ` +
     `"Gap" is how far our score sits from theirs beyond the usual ${fmt(Math.abs(C.avg_gap))}-point difference. ` +
     "Critic sites like Metacritic don't offer data we can use.";
@@ -881,7 +885,7 @@ function setupPredictLookup() {
 function lookupSentence(res) {
   const facts = [];
   if (res.genres.length) facts.push(esc(res.genres.slice(0, 2).join(" and ")));
-  if (res.listeners !== null) facts.push(`${fmtFans(res.listeners)} ListenBrainz listeners`);
+  if (res.popularity !== null) facts.push(`popularity ${popScore(res.popularity)}`);
   if (res.seconds) facts.push(`${Math.round(res.seconds / 60)} minutes`);
   const year = res.year ? ` (${res.year})` : "";
   let s = `Found <strong>${esc(res.album)}</strong> by ${esc(res.artist)}${year}${facts.length ? `: ${facts.join(", ")}` : ""}.`;

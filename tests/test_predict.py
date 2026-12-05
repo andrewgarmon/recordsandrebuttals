@@ -103,6 +103,6 @@ def test_no_reviews():
 
 def test_upcoming_details_use_the_sites_bands():
     data = club(upcoming=False)
-    data.albums.append(Album(41, "Next", "Pick", "Y", decade="2000s", genres=("Rock", "Pop"), listeners=10_000, duration=40 * 60))
+    data.albums.append(Album(41, "Next", "Pick", "Y", decade="2000s", genres=("Rock", "Pop"), popularity=60.0, duration=40 * 60))
     details = predict.predictions(data)["upcoming"][0]["details"]
     assert details == {"genre": ["Rock", "Pop"], "decade": ["2000s"], "popularity": ["Well known"], "length": ["35–45 min"]}

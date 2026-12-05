@@ -218,9 +218,8 @@ def _album_row(idx: _Index, a: Album) -> dict[str, Any]:
         "genres": list(a.genres),
         "genres_source": a.genres_source,
         "fans": a.fans,
-        "listeners": a.listeners,
-        "listeners_checked": a.listeners_checked,
-        "release_groups": list(a.release_groups),
+        "popularity": a.popularity,
+        "popularity_sources": {name: dict(state) for name, state in a.popularity_sources.items()},
         "duration": a.duration,
         "track_count": a.track_count,
         "community": a.community,
@@ -720,41 +719,41 @@ def _count(items: Iterable[str]) -> dict[str, int]:
 
 
 def world_comparison(data: ClubData, rows: list[dict[str, Any]]) -> dict[str, Any]:
-    """The club against outside measures: ListenBrainz popularity and MusicBrainz ratings.
+    """The club against outside measures: popularity and MusicBrainz ratings.
 
-    Popularity uses log10(listeners), since counts span a few hundred to
-    millions. Community
-    ratings count only with WORLD_MIN_VOTES votes. Listener correlations
-    leave out their own picks, like the other taste stats.
+    Popularity is the 0-100 score from src/popularity.py (where the album
+    ranks among the club's picks, from several sources). Community ratings
+    count only with WORLD_MIN_VOTES votes. Listener correlations leave out
+    their own picks, like the other taste stats.
     """
     idx = _index(data)
     by_id = {r["album_id"]: r for r in rows}
     scored = [r for r in rows if r["mean"] is not None]
-    pop = [r for r in scored if r["listeners"] is not None]
+    pop = [r for r in scored if r["popularity"] is not None]
     comm = [r for r in scored if r["community"] is not None and r["community_votes"] >= WORLD_MIN_VOTES]
-    log_pop = {r["album_id"]: math.log10(r["listeners"] + 1) for r in pop}
+    pop_of = {r["album_id"]: r["popularity"] for r in pop}
 
     def r_or_none(xs: list[float], ys: list[float]) -> float | None:
         return pearson(xs, ys) if len(xs) >= WORLD_MIN_SHARED else None
 
-    def band_of(count: int) -> str:
-        return [label for low, label in POPULARITY_BANDS if count >= low][-1]
+    def band_of(value: float) -> str:
+        return [label for low, label in POPULARITY_BANDS if value >= low][-1]
 
     bands = []
     for low, label in POPULARITY_BANDS:
-        members = [r for r in pop if band_of(r["listeners"]) == label]
+        members = [r for r in pop if band_of(r["popularity"]) == label]
         means = {str(r["album_id"]): r["mean"] for r in members}
         bands.append(
             {
                 "label": label,
-                "min_listeners": low,
+                "min": low,
                 "album_count": len(members),
                 "album_mean": mean(list(means.values())),
                 "best_album_ids": [int(k) for k in _argbest(means, highest=True)],
             }
         )
 
-    by_pop = sorted(pop, key=lambda r: r["listeners"])
+    by_pop = sorted(pop, key=lambda r: (r["popularity"], r["album_id"]))
     quarter = max(1, len(by_pop) // 4)
     obscure = {str(r["album_id"]): r["mean"] for r in by_pop[:quarter]}
     famous = {str(r["album_id"]): r["mean"] for r in by_pop[-quarter:]}
@@ -778,7 +777,7 @@ def world_comparison(data: ClubData, rows: list[dict[str, Any]]) -> dict[str, An
     listeners: dict[str, dict[str, Any]] = {}
     for lst in idx.listeners:
         given = [rv for rv in idx.by_listener[lst] if not idx.is_self(rv)]
-        p = [(rv.score, log_pop[rv.album_id]) for rv in given if rv.album_id in log_pop]
+        p = [(rv.score, pop_of[rv.album_id]) for rv in given if rv.album_id in pop_of]
         c = [
             (rv.score, by_id[rv.album_id]["community"])
             for rv in given
@@ -794,31 +793,31 @@ def world_comparison(data: ClubData, rows: list[dict[str, Any]]) -> dict[str, An
 
     requesters = []
     for req in idx.requesters:
-        counts = [a.listeners for a in idx.by_requester.get(req, []) if a.listeners is not None]
+        values = [a.popularity for a in idx.by_requester.get(req, []) if a.popularity is not None]
         requesters.append(
             {
                 "requester": req,
                 "picks": len(idx.by_requester.get(req, [])),
-                "median_listeners": median([float(f) for f in counts]),
-                "deep_cuts": sum(1 for f in counts if f < DEEP_CUT_BELOW),
+                "median_popularity": median(values),
+                "deep_cuts": sum(1 for v in values if v < DEEP_CUT_BELOW),
             }
         )
-    requesters.sort(key=lambda r: (r["median_listeners"] is None, r["median_listeners"] or 0, r["requester"]))
+    requesters.sort(key=lambda r: (r["median_popularity"] is None, r["median_popularity"] or 0, r["requester"]))
 
     def pick(values: dict[str, float], highest: bool, key: str = "listeners") -> dict[str, Any]:
         return _pick(values, highest=highest, key=key, inactive=idx.inactive)
 
     pop_r = {l: v["popularity_r"] for l, v in listeners.items() if v["popularity_r"] is not None}
     comm_r = {l: v["community_r"] for l, v in listeners.items() if v["community_r"] is not None}
-    median_pop = {r["requester"]: r["median_listeners"] for r in requesters if r["median_listeners"] is not None}
+    median_pop = {r["requester"]: r["median_popularity"] for r in requesters if r["median_popularity"] is not None}
     ids = lambda d: [int(k) for k in d]  # noqa: E731
 
     return {
         "popularity": {
             "album_count": len(pop),
-            "pearson_r": r_or_none([r["mean"] for r in pop], [log_pop[r["album_id"]] for r in pop]),
-            "trend": trend_line([r["listeners"] for r in pop], [r["mean"] for r in pop], [log_pop[r["album_id"]] for r in pop]),
-            "median_listeners": median([float(r["listeners"]) for r in pop]),
+            "pearson_r": r_or_none([r["mean"] for r in pop], [r["popularity"] for r in pop]),
+            "trend": trend_line([r["popularity"] for r in pop], [r["mean"] for r in pop]),
+            "median": median([r["popularity"] for r in pop]),
             "deep_cut_below": DEEP_CUT_BELOW,
             "bands": bands,
             "hidden_gem_ids": ids(_argbest(obscure, highest=True)),
