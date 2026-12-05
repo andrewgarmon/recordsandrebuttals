@@ -300,7 +300,8 @@ function renderAlbums() {
     albumList($("#lb-list"), views[key].ids, views[key].value);
   };
   buttons.forEach((b) => (b.onclick = () => showView(b.dataset.lb)));
-  showView("top");
+  // A redraw (Active only, theme) keeps the ranking you were looking at.
+  showView(buttons.find((b) => b.getAttribute("aria-pressed") === "true")?.dataset.lb || "top");
 
   const cols = [
     { key: "album", label: "Album", html: (r) => albumBlock(r.album_id, { size: "sm" }) },
@@ -1199,6 +1200,7 @@ function renderRevisits() {
     return;
   }
   const sw = $("#rv-switch");
+  const prev = sw.querySelector('[aria-pressed="true"]')?.dataset.i; // kept across a redraw
   sw.hidden = snaps.length < 2;
   sw.innerHTML = snaps.map((S, i) => `<button type="button" data-i="${i}">${esc(S.label)}</button>`).join("");
   const buttons = [...sw.querySelectorAll("button")];
@@ -1245,7 +1247,7 @@ function renderRevisits() {
       (S.unmatched ? ` ${plural(S.unmatched, "row")} in the copy couldn't be matched to an album.` : "");
   };
   buttons.forEach((b) => (b.onclick = () => draw(+b.dataset.i)));
-  draw(snaps.length - 1);
+  draw(prev !== undefined && +prev < snaps.length ? +prev : snaps.length - 1);
 }
 
 // ---------------------------------------------------------------------------
