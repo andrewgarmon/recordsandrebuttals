@@ -28,7 +28,7 @@ def test_master_checks():
     rows = GOOD + [
         "10/1/2024,Alise,Artist X,Album X,1990,8O,80,80,80,80,,,,",  # 8: requester typo, score not a number
         "7/3/2025,Bob,Artist Y,Album Y,2030,80,180,80,,,,,,",  # 9: out of order, released later, off the scale
-        "10/15/2024,,Artist Z,Album Z,,80,,8,,,,,Song,",  # 10: no requester or year, far from usual, track with no score
+        "10/15/2024,,Artist Z,Album Z,,80,,8,,,,,Song,",  # 10: no requester or year, track with no score (a low 8 is fine)
         "10/22/2024,Carol,Artist 4,Album 4,1990,80,80,80,70,,,,,",  # 11: duplicate of row 2, average off
         "10/29/2024,Carol,,No Artist,1990,80,80,80,,,,,,",  # 12: no artist
         "bad date,Carol,Artist W,Album W,1990,80,80,80,,,,,,",  # 13: unreadable date
@@ -43,7 +43,6 @@ def test_master_checks():
         (9, "Bob", "Off the 0–100 scale"),
         (10, "Requester", "No requester"),
         (10, "Release Year", "No release year"),
-        (10, "Carol", "Far from Carol's usual"),
         (10, "Bob", "Track picked but no score"),
         (11, "Album", "Same album as row 2"),
         (11, "Average", "Says 70, but the scores average 80.0"),

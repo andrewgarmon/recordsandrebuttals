@@ -7,8 +7,8 @@ linked from anywhere). Standard library only.
 
 Each issue is either "fix" (certainly wrong: a score that isn't a number or
 is off the scale, a missing or unreadable date) or "check" (only unusual: a
-date out of order, a score so far from the person's usual it looks like a
-dropped digit, a big change in a copy).
+date out of order, a big change in a copy). A score is never questioned
+for being low or high: that's an opinion.
 """
 
 from __future__ import annotations
@@ -16,7 +16,6 @@ from __future__ import annotations
 import csv
 import io
 import statistics
-from collections import defaultdict
 from datetime import date, timedelta
 from typing import Any
 
@@ -26,7 +25,6 @@ from sheet_parser import AVERAGE_COLUMN, SheetFormatError, _Layout, _normalize_h
 
 MASTER = "master tab"
 SCORE_MIN, SCORE_MAX = 0, 100
-UNUSUAL_GAP = 55  # this far from the person's usual looks like a dropped digit (8 for 80), not an opinion
 AVERAGE_SLACK = 0.6  # the sheet's Average column may round
 BIG_CHANGE = 40  # a revisit that moves this far may be a typo
 FUTURE_DAYS = 60  # the upcoming pick is dated ahead; much further is a typo
@@ -191,24 +189,7 @@ def _check_master(layout: _Layout, rows: list[_Row], half: list[_Row], today: da
         else:
             seen[key] = r
 
-    # Scores: not a number, off the scale, a track pick with no score, far from usual.
-    usual: dict[str, list[float]] = defaultdict(list)
-    for r in rows:
-        for name, (si, _, _) in layout.listeners.items():
-            s = _parse_score(r.cells[si])
-            if s is not None and SCORE_MIN <= s <= SCORE_MAX:
-                usual[name].append(s)
-
-    def unusual(name: str, s: float) -> float | None:
-        """The person's usual, if ``s`` is far from it (measured without ``s`` itself)."""
-        others = list(usual.get(name, []))
-        if s in others:
-            others.remove(s)
-        if len(others) < 5:
-            return None
-        m = statistics.fmean(others)
-        return m if abs(s - m) >= UNUSUAL_GAP else None
-
+    # Scores: not a number, off the scale, a track pick with no score.
     for r in rows:
         given = []
         for name, (si, fi, li) in layout.listeners.items():
@@ -226,9 +207,6 @@ def _check_master(layout: _Layout, rows: list[_Row], half: list[_Row], today: da
                 out.append(_issue(MASTER, r, "fix", name, f"Off the {SCORE_MIN}–{SCORE_MAX} scale", raw))
                 continue
             given.append(s)
-            m = unusual(name, s)
-            if m is not None:
-                out.append(_issue(MASTER, r, "check", name, f"Far from {name}'s usual ({m:.0f})", raw))
         avg = _parse_score(r.average)
         if avg is not None and given and abs(avg - statistics.fmean(given)) > AVERAGE_SLACK:
             out.append(_issue(MASTER, r, "check", AVERAGE_COLUMN, f"Says {r.average}, but the scores average {statistics.fmean(given):.1f}", r.average))
