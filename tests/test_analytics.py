@@ -258,6 +258,9 @@ def test_decades(club):
     decades = analytics.decade_breakdown(club, analytics.album_stats(club))
     assert [d["decade"] for d in decades] == ["1960s", "1970s", "1990s"]
     assert decades[0]["album_count"] == 2 and decades[0]["mean"] == approx(80)
+    # Abbey Road and Let It Bleed both average 80: a tie lists both, best and worst.
+    assert decades[0]["best_album_ids"] == decades[0]["worst_album_ids"] == [1, 2]
+    assert decades[1]["best_album_ids"] == [3]
 
 
 def test_decade_sort_key():

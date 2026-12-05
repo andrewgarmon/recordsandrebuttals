@@ -40,7 +40,7 @@ a.album:hover strong, a.recent-album:hover strong, .hero h2 a:hover { text-decor
 
 .table-wrap { overflow-x: auto; }
 table td.num, table th.num { text-align: right; font-variant-numeric: tabular-nums; }
-th[data-sort] { cursor: pointer; user-select: none; }
+th[data-sort] { cursor: pointer; user-select: none; white-space: nowrap; }
 th[data-sort]::after { content: " ↕"; color: var(--pico-muted-color); font-size: 0.8em; visibility: hidden; }
 th[data-sort]:hover::after { visibility: visible; }
 th[data-dir="desc"]::after { content: " ↓"; visibility: visible; }
@@ -120,6 +120,21 @@ details > summary { color: var(--pico-primary); }
 .sheet-issues ul li { list-style: disc; margin-bottom: 0.15rem; }
 .brand { white-space: nowrap; }
 header nav { flex-wrap: wrap; }
+/* Stats: "On this page". A line of links under the lede; on wide screens a
+   column beside the page that stays in view while you scroll. */
+main nav.toc { display: block; margin: -1.5rem 0 2.75rem; }
+.toc ul { display: flex; flex-wrap: wrap; gap: 0.3rem 1.1rem; margin: 0; padding: 0; }
+.toc li { list-style: none; margin: 0; padding: 0; text-align: left; }
+.toc button { all: unset; cursor: pointer; color: var(--pico-primary); font-size: 0.9rem; }
+.toc button:hover { text-decoration: underline; }
+.toc button:focus-visible { outline: 2px solid var(--pico-primary); outline-offset: 2px; }
+main article[data-toc] { scroll-margin-top: 1.25rem; }
+@media (min-width: 1024px) {
+  #stats:not([hidden]) { display: grid; grid-template-columns: 9.5rem minmax(0, 1fr); column-gap: 2.5rem; }
+  #stats > * { grid-column: 2; }
+  #stats > nav.toc { grid-column: 1; grid-row: 1 / span 20; align-self: start; position: sticky; top: 1.5rem; margin: 0.35rem 0 0; }
+  .toc ul { flex-direction: column; align-items: flex-start; gap: 0.55rem; }
+}
 .score-good { color: var(--rr-good); }
 .score-mid { color: var(--rr-mid); }
 .score-bad { color: var(--rr-bad); }
