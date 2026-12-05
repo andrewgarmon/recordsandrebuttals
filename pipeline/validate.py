@@ -7,8 +7,8 @@ linked from anywhere). Standard library only.
 
 Each issue is either "fix" (certainly wrong: a score that isn't a number or
 is off the scale, a missing or unreadable date) or "check" (only unusual: a
-date out of order, a score far from the person's usual, a big change in a
-copy).
+date out of order, a score so far from the person's usual it looks like a
+dropped digit, a big change in a copy).
 """
 
 from __future__ import annotations
@@ -26,8 +26,7 @@ from sheet_parser import AVERAGE_COLUMN, SheetFormatError, _Layout, _normalize_h
 
 MASTER = "master tab"
 SCORE_MIN, SCORE_MAX = 0, 100
-UNUSUAL_Z = 3.5  # a score this many spreads from the person's usual...
-UNUSUAL_GAP = 25  # ...and at least this many points from it is worth a look (85 typed as 8.5 or 58)
+UNUSUAL_GAP = 55  # this far from the person's usual looks like a dropped digit (8 for 80), not an opinion
 AVERAGE_SLACK = 0.6  # the sheet's Average column may round
 BIG_CHANGE = 40  # a revisit that moves this far may be a typo
 FUTURE_DAYS = 60  # the upcoming pick is dated ahead; much further is a typo
@@ -207,9 +206,8 @@ def _check_master(layout: _Layout, rows: list[_Row], half: list[_Row], today: da
             others.remove(s)
         if len(others) < 5:
             return None
-        m, sd = statistics.fmean(others), statistics.stdev(others)
-        gap = abs(s - m)
-        return m if gap >= UNUSUAL_GAP and (sd == 0 or gap / sd >= UNUSUAL_Z) else None
+        m = statistics.fmean(others)
+        return m if abs(s - m) >= UNUSUAL_GAP else None
 
     for r in rows:
         given = []
@@ -266,8 +264,7 @@ def _check_copy(year: revisits.ClubYear, text: str, master: sheet_parser.ClubDat
                 out.append(_issue(tab, r, "fix", name, f"Off the {SCORE_MIN}–{SCORE_MAX} scale", raw))
             elif s is not None and was is None:
                 out.append(_issue(tab, r, "check", name, "Scored here but not on the master tab, where first scores go", raw))
-            elif s is None and was is not None:
-                out.append(_issue(tab, r, "check", name, f"Score cleared (it was {was:g} on the master tab)"))
+            # A blank where the master has a score is a first score given after the copy was made: fine.
             elif s is not None and abs(s - was) >= BIG_CHANGE:
                 out.append(_issue(tab, r, "check", name, f"Changed from {was:g} to {s:g}: a typo?", raw))
     return {"rows": len(rows), "status": "checked", "issues": out}

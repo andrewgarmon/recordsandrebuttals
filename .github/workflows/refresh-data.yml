@@ -55,3 +55,6 @@ jobs:
           npx --yes wrangler@4.169.0 kv key put club-data --path club-data.json --binding CLUB_DATA --remote
           # The Worker scores albums looked up live against this (src/popularity.py).
           npx --yes wrangler@4.169.0 kv key put popularity-scale --path popularity-scale.json --binding CLUB_DATA --remote
+          # Last: the Worker keys its edge cache on this, so the new build shows within a minute.
+          version=$(python -c "import json; print(json.load(open('club-data.json'))['generated_at'])")
+          npx --yes wrangler@4.169.0 kv key put club-data-version "$version" --binding CLUB_DATA --remote

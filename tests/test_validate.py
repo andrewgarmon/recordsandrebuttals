@@ -62,7 +62,7 @@ def test_copy_checks():
     master = sheet(*GOOD, "4/30/2025,Bob,Artist L,Album L,1990,80,80,,80,80,,,,")
     copy = sheet(
         "4/1/2024,Alice,Artist 4,Album 4,1990,80,30,80,,,,,,",  # Bob 80 -> 30
-        "5/1/2024,Alice,Artist 5,Album 5,1990,80,x,,,,,,,",  # Bob not a number, Carol cleared
+        "5/1/2024,Alice,Artist 5,Album 5,1990,80,x,,,,,,,",  # Bob not a number; Carol scored on the master after the copy (fine)
         "6/1/2024,Alice,Artist 6,Album 6,1990,80,80,80,,,,,,",
         "7/1/2024,Alice,Someone,Else,1990,80,80,80,,,,,,",  # matches nothing
         "8/1/2025,Alice,Artist 8,Album 8,1990,80,80,80,,,,,,",  # dated after the anniversary
@@ -73,7 +73,6 @@ def test_copy_checks():
     assert problems(out, "Albums 24-25") == {
         (2, "Bob", "Changed from 80 to 30"),
         (3, "Bob", "Score isn't a number"),
-        (3, "Carol", "Score cleared"),
         (5, "Album", "Matches no album on the master tab, so its scores aren't counted"),
         (6, "Date", "Dated after the anniversary this copy was made at"),
         (8, "Carol", "Scored here but not on the master tab, where first scores go"),
