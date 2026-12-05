@@ -47,17 +47,20 @@
     </section>
 
     <section id="albums" class="page" hidden>
-      <div class="grid leaderboards">
-        <article><header>Top 25</header><ol id="lb-top" class="album-list"></ol></article>
-        <article><header>Bottom 10</header><ol id="lb-bottom" class="album-list"></ol></article>
-      </div>
-      <div class="grid leaderboards">
-        <article><header>Most divisive</header><ol id="lb-divisive" class="album-list"></ol></article>
-        <article><header>Most unanimous</header><ol id="lb-unanimous" class="album-list"></ol></article>
-      </div>
       <article>
-        <header>All albums</header>
-        <input id="album-search" type="search" placeholder="Search artist, album or requester" aria-label="Search albums">
+        <header>Rankings</header>
+        <div role="group" id="lb-switch" class="switch">
+          <button type="button" data-lb="top">Top 25</button>
+          <button type="button" data-lb="bottom">Bottom 10</button>
+          <button type="button" data-lb="divisive">Most divisive</button>
+          <button type="button" data-lb="unanimous">Most unanimous</button>
+        </div>
+        <p id="lb-caption" class="muted"></p>
+        <ol id="lb-list" class="album-list"></ol>
+      </article>
+      <article>
+        <header>Every album</header>
+        <input id="album-search" type="search" placeholder="Search artist, album, requester or genre" aria-label="Search albums">
         <div class="table-wrap"><table id="album-table" class="striped"></table></div>
       </article>
     </section>
@@ -93,24 +96,24 @@
       <label for="listener-select">Listener</label>
       <select id="listener-select"></select>
       <div id="listener-profile"></div>
-      <article><header>Average score by listener (rows) and requester (columns)</header><div id="chart-matrix" class="chart"></div></article>
+      <article><header>Whose picks each of us likes<small>Each row is a listener, each column whose pick it was.</small></header><div id="chart-matrix" class="chart"></div></article>
       <article>
-        <header>How differently listeners score (RMSE on shared albums, lower = more alike)</header>
+        <header>Who agrees with whom<small>The typical gap between two people's scores on albums they both heard. Smaller means more alike.</small></header>
         <div id="chart-deviation" class="chart"></div>
       </article>
     </section>
 
     <section id="genres" class="page" hidden>
-      <div id="genre-cards" class="cards names"></div>
+      <p id="genre-lede" class="lede"></p>
       <div class="grid">
         <article><header>What we pick</header><div id="chart-genre-share" class="chart"></div></article>
         <article><header>What we rate highest</header><div id="chart-genre-scores" class="chart"></div></article>
       </div>
       <article>
-        <header>Who likes what <small>(each listener's average for a genre, minus their usual average; own picks left out)</small></header>
+        <header>Who likes what<small>How much higher or lower each person scores a genre than they usually score. Their own picks don't count.</small></header>
         <div id="chart-genre-taste" class="chart tall"></div>
       </article>
-      <article><header>Everyone's favorite and least favorite genre <small>(at least 3 scores in a genre)</small></header><div class="table-wrap"><table id="genre-favs" class="striped"></table></div></article>
+      <article><header>Everyone's favorite and least favorite genre<small>Only genres they've scored at least 3 times.</small></header><div class="table-wrap"><table id="genre-favs" class="striped"></table></div></article>
       <div class="grid">
         <article><header>Who picks what</header><div id="chart-genre-requesters" class="chart"></div></article>
         <article><header>Genres by decade</header><div id="chart-genre-decades" class="chart"></div></article>
@@ -120,44 +123,44 @@
     </section>
 
     <section id="world" class="page" hidden>
-      <p id="world-summary"></p>
-      <div id="world-cards" class="cards names"></div>
+      <p id="world-summary" class="lede"></p>
+      <p id="world-facts" class="lede"></p>
       <article>
-        <header>Popularity vs. our score <small id="world-pop-r"></small></header>
+        <header>Popularity vs. our score<small id="world-pop-r"></small></header>
         <div id="chart-world-pop" class="chart tall"></div>
       </article>
       <div class="grid">
         <article><header>How we score by popularity</header><div id="chart-world-bands" class="chart"></div></article>
-        <article><header>How obscure everyone's picks are <small>(median Deezer fans)</small></header><div id="chart-world-pickers" class="chart"></div></article>
+        <article><header>How obscure everyone's picks are<small>Deezer fans of each person's typical pick.</small></header><div id="chart-world-pickers" class="chart"></div></article>
       </div>
       <article>
-        <header>Us vs. MusicBrainz raters <small id="world-comm-r"></small></header>
+        <header>Us vs. MusicBrainz raters<small id="world-comm-r"></small></header>
         <div id="chart-world-comm" class="chart tall"></div>
       </article>
       <article><header>We liked it more than the world</header><div class="table-wrap"><table id="world-we-loved" class="striped"></table></div></article>
       <article><header>The world liked it more than us</header><div class="table-wrap"><table id="world-they-loved" class="striped"></table></div></article>
-      <article><header>Whose taste matches the world <small>(correlation with popularity and with MusicBrainz ratings; own picks left out)</small></header><div class="table-wrap"><table id="world-listeners" class="striped"></table></div></article>
+      <article><header>Whose taste matches the world<small>How each person's scores line up with popularity and with MusicBrainz ratings. Their own picks don't count.</small></header><div class="table-wrap"><table id="world-listeners" class="striped"></table></div></article>
       <p><small id="world-note"></small></p>
     </section>
 
     <section id="stats" class="page" hidden>
-      <div id="superlatives" class="cards"></div>
-      <article><header>Who picks the best records? <small>(requester's own scores excluded)</small></header><div class="table-wrap"><table id="requester-table" class="striped"></table></div></article>
+      <p id="stats-lede" class="lede"></p>
+      <article><header>Who picks the best records?<small>What each person's picks average from everyone else. Their own scores don't count.</small></header><div class="table-wrap"><table id="requester-table" class="striped"></table></div></article>
       <div class="grid">
-        <article><header>By decade</header><div id="chart-decades" class="chart"></div></article>
-        <article><header>Release year vs. score <small id="pearson"></small></header><div id="chart-years" class="chart"></div></article>
+        <article><header>How each decade does</header><div id="chart-decades" class="chart"></div></article>
+        <article><header>Old vs. new<small id="pearson"></small></header><div id="chart-years" class="chart"></div></article>
       </div>
       <article><header>Club timeline</header><div id="chart-timeline" class="chart"></div></article>
       <article>
-        <header>Album length <small id="length-r"></small></header>
-        <div id="length-cards" class="cards names"></div>
+        <header>Album length<small id="length-r"></small></header>
+        <p id="length-lede"></p>
         <div class="grid">
           <div id="chart-length-scatter" class="chart"></div>
           <div id="chart-length-bands" class="chart"></div>
         </div>
         <div class="table-wrap"><table id="length-listeners" class="striped"></table></div>
       </article>
-      <article><header>Hottest takes <small>(furthest from the rest of the club)</small></header><div class="table-wrap"><table id="hot-takes" class="striped"></table></div></article>
+      <article><header>Hottest takes<small>Scores furthest from what everyone else gave the same album.</small></header><div class="table-wrap"><table id="hot-takes" class="striped"></table></div></article>
     </section>
   </main>
 

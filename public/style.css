@@ -15,23 +15,6 @@
 .theme-toggle svg { width: 1.15rem; height: 1.15rem; }
 #tabs a[aria-current="page"] { font-weight: 700; text-decoration: underline; text-underline-offset: 0.35em; }
 
-.cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: var(--pico-spacing);
-  margin-bottom: var(--pico-block-spacing-vertical);
-}
-.card {
-  padding: var(--pico-spacing);
-  border-radius: var(--pico-border-radius);
-  background: var(--pico-card-background-color);
-  box-shadow: var(--pico-card-box-shadow);
-}
-.card .label { font-size: 0.8rem; color: var(--pico-muted-color); text-transform: uppercase; letter-spacing: 0.04em; }
-.card .value { font-size: 1.6rem; font-weight: 700; line-height: 1.2; }
-.cards.names .value { font-size: 1.25rem; hyphens: none; }
-.card .sub { font-size: 0.85rem; color: var(--pico-muted-color); }
-
 .album { display: flex; align-items: center; gap: 0.75rem; }
 .album .meta { line-height: 1.25; }
 .album .meta small { color: var(--pico-muted-color); }
@@ -85,6 +68,7 @@ details > summary { color: var(--pico-primary); }
 .hero .eyebrow { margin: 0 0 0.15rem; }
 .hero p { margin-bottom: 0.4rem; max-width: 40rem; }
 .hero .muted { color: var(--pico-muted-color); }
+#world-summary { margin-bottom: 1rem; }
 .recent { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 1.25rem; }
 .recent figure { margin: 0; }
 .recent .cover { width: 100%; height: auto; aspect-ratio: 1; border-radius: 6px; }
@@ -103,6 +87,12 @@ details > summary { color: var(--pico-primary); }
 .bar-track { flex: 1; max-width: 9rem; height: 0.5rem; border-radius: 999px; background: var(--pico-muted-border-color); overflow: hidden; }
 .bar-fill { display: block; height: 100%; border-radius: 999px; background: currentColor; }
 
+.muted { color: var(--pico-muted-color); }
+#world-summary { margin-bottom: 1rem; }
+.switch { width: auto; margin-bottom: 0.75rem; }
+.switch button { font-size: 0.9rem; padding: 0.4rem 0.9rem; }
+.switch button:not([aria-pressed="true"]) { background: transparent; color: var(--pico-primary); }
+
 .score-good { color: var(--rr-good); }
 .score-mid { color: var(--rr-mid); }
 .score-bad { color: var(--rr-bad); }
@@ -117,6 +107,8 @@ details > summary { color: var(--pico-primary); }
   .hero .cover { width: 128px; height: 128px; }
   .hero h2 { font-size: 1.5rem; }
   .recent { grid-template-columns: repeat(3, 1fr); gap: 0.75rem; }
+  .switch { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
+  .switch button { padding: 0.4rem 0.5rem; }
   #tabs {
     display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.35rem;
     width: 100%; margin: 0 0 0.5rem;
