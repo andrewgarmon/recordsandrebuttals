@@ -115,6 +115,26 @@ function plot(id, traces, layout = {}) {
   Plotly.react(id, traces, plotLayout(layout), { displayModeBar: false, responsive: true });
 }
 
+// The pipeline's least-squares line ({x: [lo, hi], y: [lo, hi]}) as a
+// dashed trace that sits behind the points; nothing if there isn't one.
+function trendTrace(trend) {
+  if (!trend) return [];
+  const color = getComputedStyle(document.documentElement).getPropertyValue("--pico-muted-color").trim() || "#888";
+  return [{ type: "scatter", mode: "lines", x: trend.x, y: trend.y, name: "Trend", showlegend: false, hoverinfo: "skip", line: { dash: "dash", color, width: 2 } }];
+}
+
+// An axis range that hugs the values (bar averages sit close together, so
+// starting at 0, or even at the low end of the color scale, flattens them).
+function tightRange(values, pad = 4) {
+  const v = values.filter((x) => x !== null && x !== undefined);
+  if (!v.length) return [AXIS_MIN, SCALE.max];
+  const step = 5;
+  return [
+    Math.max(SCALE.min, Math.floor((Math.min(...v) - pad) / step) * step),
+    Math.min(SCALE.max, Math.ceil((Math.max(...v) + pad) / step) * step),
+  ];
+}
+
 const RYG = [[0, "#c8453b"], [0.5, "#e8c547"], [1, "#2e9d5b"]];
 const GYR = [[0, "#2e9d5b"], [0.5, "#e8c547"], [1, "#c8453b"]];
 
@@ -214,10 +234,10 @@ function renderOverview() {
   const since = dates.length ? ` since ${MONTHS[+dates[0].slice(5, 7) - 1]} ${dates[0].slice(0, 4)}` : "";
   const reviewed = DATA.albums.filter((a) => a.count > 0).length;
   const perfect = o.max_score_count ? `<strong>${o.max_score_count}</strong> perfect ${SCALE.max}${o.max_score_count === 1 ? "" : "s"}` : `no perfect ${SCALE.max}s`;
-  const zeros = o.zero_score_count ? `<strong>${o.zero_score_count}</strong> zero${o.zero_score_count === 1 ? "" : "s"}` : "no zeros";
+  const zeros = o.zero_score_count ? ` and <strong>${o.zero_score_count}</strong> zero${o.zero_score_count === 1 ? "" : "s"}` : "";
   $("#overview-lede").innerHTML =
     `<strong>${o.listener_count}</strong> of us have reviewed <strong>${reviewed}</strong> albums${since}, ${plural(o.review_count, "score")} in all. ` +
-    `The club averages <strong class="${scoreClass(o.mean)}">${fmt(o.mean)}</strong>, with ${perfect} and ${zeros}.`;
+    `The club averages <strong class="${scoreClass(o.mean)}">${fmt(o.mean)}</strong>, with ${perfect}${zeros}.`;
 
   const recent = DATA.albums.filter((a) => a.count > 0).sort((x, y) => y.album_id - x.album_id).slice(0, 6);
   $("#recent").innerHTML = recent.map((a) => `
@@ -330,7 +350,7 @@ function renderListenerProfile(name) {
     <article><header>Who ${esc(name)} agrees with<small>The typical gap between their scores on albums both heard. Shorter means more alike.</small></header><div id="chart-listener-dev" class="chart"></div></article>`;
   const bar = (id, labels, values) =>
     plot(id, [{ type: "bar", x: labels, y: values, marker: { color: values.map((v) => (v === null ? "#999" : v)), colorscale: RYG, cmin: CMIN, cmax: CMAX } }], {
-      yaxis: { range: [AXIS_MIN, SCALE.max] },
+      yaxis: { range: tightRange(values) },
     });
   const reqs = people(DATA.requesters);
   bar("chart-given", reqs, reqs.map((r) => p.given_by_requester[r] ?? null));
@@ -405,7 +425,7 @@ function renderGenres() {
     text: byScore.map((r) => fmt(r.album_mean)), textposition: "auto",
     marker: { color: byScore.map((r) => GENRE_COLORS[r.genre]), line: gap },
     hovertemplate: "%{y}: %{x:.1f} average album score<extra></extra>",
-  }], { xaxis: { title: "Average album score", range: [AXIS_MIN, SCALE.max] }, margin: { t: 10, r: 10, b: 50, l: 100 } });
+  }], { xaxis: { title: "Average album score", range: tightRange(byScore.map((r) => r.album_mean)) }, margin: { t: 10, r: 10, b: 50, l: 100 } });
 
   // Taste heatmap: diverging red (below their usual) - gray - blue (above).
   const L = people(DATA.listeners);
@@ -530,7 +550,7 @@ function renderWorld() {
   const genresShown = DATA.genres ? DATA.genres.chart_genres : ["Other"];
   const ring = { color: getComputedStyle(document.documentElement).getPropertyValue("--pico-card-background-color").trim() || "#fff", width: 2 };
   $("#world-pop-r").textContent = P.pearson_r === null ? "" : `Across the club, ${lean(P.pearson_r, "popular albums score higher", "obscure albums score higher")}.`;
-  plot("chart-world-pop", genresShown.map((g) => {
+  plot("chart-world-pop", trendTrace(P.trend).concat(genresShown.map((g) => {
     const pts = withListeners.filter((a) => genreOf(a) === g);
     return {
       type: "scatter", mode: "markers", name: g,
@@ -540,7 +560,7 @@ function renderWorld() {
       hovertemplate: "%{text}<br>%{customdata} ListenBrainz listeners · %{y:.1f} from us<extra></extra>",
       marker: { size: 10, color: GENRE_COLORS[g] || "#999", line: ring },
     };
-  }), { xaxis: logAxis("ListenBrainz listeners (log scale)", withListeners.map((a) => a.listeners)), yaxis: { title: "Club average" }, legend: { orientation: "h", y: -0.2 }, margin: { t: 10, r: 10, b: 90, l: 60 } });
+  })), { xaxis: logAxis("ListenBrainz listeners (log scale)", withListeners.map((a) => a.listeners)), yaxis: { title: "Club average" }, legend: { orientation: "h", y: -0.2 }, margin: { t: 10, r: 10, b: 90, l: 60 } });
 
   const bands = P.bands.filter((b) => b.album_count);
   const range = (b, i) => {
@@ -553,7 +573,7 @@ function renderWorld() {
     customdata: bands.map(range),
     hovertemplate: "%{x} (%{customdata})<br>%{y:.1f} average · %{text}<extra></extra>",
     marker: { color: "#257de0", line: ring },
-  }], { yaxis: { title: "Average album score", range: [AXIS_MIN, SCALE.max] } });
+  }], { yaxis: { title: "Average album score", range: tightRange(bands.map((b) => b.album_mean)) } });
 
   const reqs = W.requesters.filter((r) => r.median_listeners !== null && shown(r.requester));
   plot("chart-world-pickers", [{
@@ -570,6 +590,7 @@ function renderWorld() {
   const lo = Math.min(...rated.map((a) => Math.min(a.mean, a.community)), 100), hi = Math.max(...rated.map((a) => Math.max(a.mean, a.community)), 0);
   plot("chart-world-comm", [
     { type: "scatter", mode: "lines", x: [lo, hi], y: [lo, hi], line: { dash: "dot", color: "#9c9c9c", width: 2 }, hoverinfo: "skip", name: "Same score" },
+    ...trendTrace(C.trend),
     {
       type: "scatter", mode: "markers", name: "Albums",
       x: rated.map((a) => a.community), y: rated.map((a) => a.mean),
@@ -624,14 +645,14 @@ function renderLength() {
 
   const pts = DATA.albums.filter((a) => a.duration && a.mean !== null);
   const ring = { color: getComputedStyle(document.documentElement).getPropertyValue("--pico-card-background-color").trim() || "#fff", width: 2 };
-  plot("chart-length-scatter", [{
+  plot("chart-length-scatter", [...trendTrace(L.trend), {
     type: "scatter", mode: "markers",
     x: pts.map((a) => a.duration / 60), y: pts.map((a) => a.mean),
     text: pts.map((a) => `${esc(a.album)} — ${esc(a.artist)}`),
     customdata: pts.map((a) => `${fmtMin(a.duration)} · ${a.track_count ?? "?"} tracks`),
     hovertemplate: "%{text}<br>%{customdata} · %{y:.1f} from us<extra></extra>",
     marker: { size: 9, color: "#257de0", line: ring },
-  }], { xaxis: { title: "Running time (minutes)" }, yaxis: { title: "Club average" } });
+  }], { showlegend: false, xaxis: { title: "Running time (minutes)" }, yaxis: { title: "Club average" } });
 
   const bands = L.bands.filter((b) => b.album_count);
   plot("chart-length-bands", [{
@@ -639,7 +660,7 @@ function renderLength() {
     text: bands.map((b) => plural(b.album_count, "album")), textposition: "auto",
     hovertemplate: "%{x}: %{y:.1f} average · %{text}<extra></extra>",
     marker: { color: "#257de0", line: ring },
-  }], { yaxis: { title: "Average album score", range: [AXIS_MIN, SCALE.max] } });
+  }], { yaxis: { title: "Average album score", range: tightRange(bands.map((b) => b.album_mean)) } });
 
   renderTable($("#length-listeners"), [
     { key: "listener", label: "Listener" },
@@ -674,17 +695,17 @@ function renderStats() {
     type: "bar", x: s.decades.map((d) => d.decade), y: s.decades.map((d) => d.mean),
     text: s.decades.map((d) => plural(d.album_count, "album")), textposition: "auto",
     marker: { color: s.decades.map((d) => d.mean), colorscale: RYG, cmin: CMIN, cmax: CMAX },
-  }], { yaxis: { title: "Avg score", range: [AXIS_MIN, SCALE.max] } });
+  }], { yaxis: { title: "Avg score", range: tightRange(s.decades.map((d) => d.mean)) } });
 
   const yc = s.year_correlation;
   $("#pearson").textContent = yc.pearson_r === null ? "" : `Across the club, ${lean(yc.pearson_r, "newer albums score higher", "older albums score higher")}.`;
-  plot("chart-years", [{
+  plot("chart-years", [...trendTrace(yc.trend), {
     type: "scatter", mode: "markers",
     x: yc.points.map((p) => p.release_year), y: yc.points.map((p) => p.mean),
     text: yc.points.map((p) => `${ALBUMS.get(p.album_id)?.album} — ${ALBUMS.get(p.album_id)?.artist}`),
     hovertemplate: "%{text}<br>%{x}: %{y:.1f}<extra></extra>",
     marker: { size: 10, color: yc.points.map((p) => p.mean), colorscale: RYG, cmin: CMIN, cmax: CMAX },
-  }], { xaxis: { title: "Release year" }, yaxis: { title: "Avg score" } });
+  }], { showlegend: false, xaxis: { title: "Release year" }, yaxis: { title: "Avg score" } });
 
   const tl = s.timeline;
   plot("chart-timeline", [
