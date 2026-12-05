@@ -26,6 +26,7 @@ from typing import Any
 from sheet_parser import Album, ClubData, Review
 
 import predict
+from albumfacts import LENGTH_BANDS, POPULARITY_BANDS
 
 SCORE_MAX = 100  # top of the scoring scale; "perfect" scores equal this
 SCORE_MIN = 0
@@ -42,22 +43,7 @@ OTHER = "Other"
 WORLD_MIN_VOTES = 5  # MusicBrainz ratings with fewer votes are too noisy to compare
 WORLD_MIN_SHARED = 8  # albums needed before a correlation means anything
 WORLD_GAPS_N = 8
-LENGTH_BANDS = (  # (shortest running time in minutes, label)
-    (0, "Under 35 min"),
-    (35, "35–45 min"),
-    (45, "45–55 min"),
-    (55, "55–65 min"),
-    (65, "Over 65 min"),
-)
-# (lowest ListenBrainz listener count, label). ListenBrainz is far smaller
-# than Last.fm or Spotify: a classic like Songs in the Key of Life has about
-# 11,000 listeners. These cutoffs split the club's albums roughly in quarters.
-POPULARITY_BANDS = (
-    (0, "Deep cuts"),
-    (2_500, "Under the radar"),
-    (7_500, "Well known"),
-    (15_000, "Massive"),
-)
+# Band definitions live in src/albumfacts.py, shared with the Worker's live lookup.
 DEEP_CUT_BELOW = POPULARITY_BANDS[1][0]  # "deep cuts" in the picker stats
 UNKNOWN = "Unknown"
 

@@ -9,6 +9,7 @@ Streamlit app in [`andrewgarmon/record_club`](https://github.com/andrewgarmon/re
 ```
 Google Sheet + MusicBrainz/Deezer/iTunes lookups ──► pipeline/ (GitHub Action, every 30 min) ──► Workers KV ──► GET /api/club-data
 Deezer → iTunes → Last.fm → MusicBrainz ──► src/art.py ──► GET /api/album-art?artist=…&album=…
+MusicBrainz + ListenBrainz + Deezer ──► src/albumfacts.py ──► GET /api/album-lookup?artist=…&album=…
 public/ (HTML + vanilla JS + Pico CSS + Plotly) ◄── everything else
 ```
 
@@ -22,12 +23,13 @@ stored JSON.
 | `pipeline/sheet_parser.py` | All the sheet's quirks: blank date header, score block plus Favorite/Worst blocks that repeat listener names, `Decade` after the track blocks, stray whitespace, blank rows, integer `album_id`s. |
 | `pipeline/analytics.py` | Every stat on the site, in one payload. Standard library only. |
 | `pipeline/predict.py` | The "Predict" page: guesses each listener's score for an album from their past scores, and backtests itself. |
-| `pipeline/genres.py` | Album genres from MusicBrainz's user-voted genres (the artist's genres too, when the album has few votes), folded into the site's genres by `GENRE_RULES`. Deezer and then iTunes fill in for albums MusicBrainz doesn't know. Each run reuses the previous build's genres, so only new albums are looked up; albums whose MusicBrainz lookup failed are retried on the next run. |
+| `pipeline/genres.py` | Album genres from MusicBrainz's user-voted genres (the artist's genres too, when the album has few votes), folded into the site's genres by `GENRE_RULES` (in `src/albumfacts.py`). Deezer and then iTunes fill in for albums MusicBrainz doesn't know. Each run reuses the previous build's genres, so only new albums are looked up; albums whose MusicBrainz lookup failed are retried on the next run. |
 | `pipeline/genre_overrides.json` | Fixes for albums the lookup misses or gets wrong. Edit it on GitHub: `"Artist - Album": "Genre"`, spelled as in the sheet. |
-| `pipeline/world.py` | Popularity (Deezer fans) and community ratings (MusicBrainz stars × 20) for the World page. Reused between runs, re-checked monthly (25 albums per run at most). Albums whose lookup failed are retried on the next run. |
+| `pipeline/world.py` | Popularity (ListenBrainz listeners), album length (Deezer) and community ratings (MusicBrainz stars × 20) for the World page. Reused between runs, re-checked monthly (25 albums per run at most). Albums whose lookup failed are retried on the next run. |
 | `pipeline/build_data.py` | Fetches the sheet, adds the lookups, and writes `club-data.json`. |
 | `.github/workflows/refresh-data.yml` | Runs the build and writes the result to KV: every 30 min, after pipeline changes on `main`, or on demand. |
 | `src/art.py` | Album covers from a chain of providers (fuzzy name matching), cached in the R2 bucket `record-club-art`. |
+| `src/albumfacts.py` | Rules shared by the pipeline and the Worker: matching search results, MusicBrainz genre → site genre, popularity and length bands. Also the live lookup behind the Predict page's "Look it up" box (cached a week per album). |
 | `src/entry.py` | The Worker: routing, edge cache, KV read. |
 | `public/` | The site. No build step. |
 

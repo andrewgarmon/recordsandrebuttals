@@ -49,6 +49,10 @@ th[data-dir="asc"]::after { content: " ↑"; visibility: visible; }
 
 .predict-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 0 var(--pico-spacing); }
 .predict-form label { font-size: 0.85rem; }
+.predict-lookup { display: grid; grid-template-columns: 1fr 1fr auto; gap: 0 var(--pico-spacing); margin-top: 1rem; }
+.predict-lookup button { width: auto; }
+@media (max-width: 576px) { .predict-lookup { grid-template-columns: 1fr; } .predict-lookup button { width: 100%; } }
+.lookup-note { font-size: 0.9rem; color: var(--pico-muted-color); }
 .why { font-size: 0.85rem; color: var(--pico-muted-color); }
 .why .up { color: var(--rr-good); }
 .why .down { color: var(--rr-bad); }

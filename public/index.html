@@ -80,6 +80,12 @@
       <div id="predict-upcoming"></div>
       <details id="predict-try-box">
         <summary>Try a different album</summary>
+        <form id="predict-lookup" class="predict-lookup">
+          <input name="artist" placeholder="Artist" aria-label="Artist" autocomplete="off" required maxlength="200">
+          <input name="album" placeholder="Album" aria-label="Album" autocomplete="off" required maxlength="200">
+          <button type="submit">Look it up</button>
+        </form>
+        <p id="predict-lookup-note" class="lookup-note">Type any album to fill in its details, or set them yourself.</p>
         <div id="predict-form" class="predict-form"></div>
         <div class="table-wrap"><table id="predict-try" class="striped"></table></div>
       </details>

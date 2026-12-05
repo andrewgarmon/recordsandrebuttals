@@ -26,6 +26,7 @@ from dataclasses import replace
 from datetime import date, timedelta
 from typing import Any
 
+import albumfacts
 import genres
 from sheet_parser import ClubData
 
@@ -35,7 +36,7 @@ MB_PAUSE = genres.MB_PAUSE
 RETRY_WAITS = genres.RETRY_WAITS
 MB_GIVE_UP_AFTER = genres.MB_GIVE_UP_AFTER
 RATING_SCALE = 20  # MusicBrainz stars are 0-5; the club scores 0-100
-LISTENBRAINZ_URL = "https://api.listenbrainz.org/1/popularity/release-group"
+LISTENBRAINZ_URL = albumfacts.LISTENBRAINZ_URL
 LISTENBRAINZ_BATCH = 200  # release-group ids per request
 MAX_MATCHES = 40  # albums matched on MusicBrainz per run; the rest wait for the next run
 
@@ -46,12 +47,12 @@ def deezer_facts(artist: str, album: str, get_json) -> dict[str, int | None]:
     Length is left out when the only match is a deluxe/anniversary/live
     edition, whose bonus tracks would overstate it."""
     detail = genres.deezer_album(artist, album, get_json) or {}
-    num = lambda k: int(detail[k]) if isinstance(detail.get(k), (int, float)) and detail[k] > 0 else None  # noqa: E731
-    special = genres.is_special_edition(detail.get("title")) and not genres.is_special_edition(album)
+    fans = detail.get("fans")
+    duration, track_count = albumfacts.deezer_length(detail, album)
     return {
-        "fans": num("fans"),
-        "duration": None if special else num("duration"),
-        "track_count": None if special else num("nb_tracks"),
+        "fans": int(fans) if isinstance(fans, (int, float)) and fans > 0 else None,
+        "duration": duration,
+        "track_count": track_count,
     }
 
 
@@ -107,11 +108,7 @@ def listenbrainz_listeners(mbids: list[str], post_json) -> dict[str, int]:
     Ids ListenBrainz has no listens for are left out."""
     out: dict[str, int] = {}
     for i in range(0, len(mbids), LISTENBRAINZ_BATCH):
-        rows = post_json(LISTENBRAINZ_URL, {"release_group_mbids": mbids[i:i + LISTENBRAINZ_BATCH]}) or []
-        for row in rows:
-            count = row.get("total_user_count") if isinstance(row, dict) else None
-            if isinstance(count, int) and row.get("release_group_mbid"):
-                out[row["release_group_mbid"]] = count
+        out.update(albumfacts.listener_counts(post_json(LISTENBRAINZ_URL, {"release_group_mbids": mbids[i:i + LISTENBRAINZ_BATCH]})))
     return out
 
 

@@ -227,3 +227,70 @@ def test_r2_art_cache_reads_memoryview_and_js_buffers(entry):
 
     for buf in (memoryview(b"PNGDATA"), JsBuffer(b"PNGDATA")):
         assert asyncio.run(bucket_returning(buf).get("k")) == (b"PNGDATA", "image/png")
+
+
+# -- /api/album-lookup ------------------------------------------------------
+
+def test_album_lookup_requires_params(entry):
+    assert call(entry, "https://x.test/api/album-lookup?artist=A").status == 400
+    long = "x" * 201
+    assert call(entry, f"https://x.test/api/album-lookup?artist={long}&album=B").status == 400
+
+
+def lookup_routes(entry):
+    entry._test.routes["https://musicbrainz.org/ws/2/release-group/?"] = FakeResponse(json.dumps({"release-groups": [
+        {"id": "rg-1", "title": "OK Computer", "primary-type": "Album", "first-release-date": "1997-05-21",
+         "artist-credit": [{"name": "Radiohead", "artist": {"id": "a-1"}}]},
+    ]}))
+    entry._test.routes["https://musicbrainz.org/ws/2/release-group/rg-1"] = FakeResponse(json.dumps(
+        {"genres": [{"name": "alternative rock", "count": 12}]}
+    ))
+    entry._test.routes["https://api.listenbrainz.org/"] = FakeResponse(json.dumps(
+        [{"release_group_mbid": "rg-1", "total_user_count": 20000}]
+    ))
+    entry._test.routes["https://api.deezer.com/search/"] = FakeResponse(json.dumps({"data": [
+        {"id": 5, "title": "OK Computer", "artist": {"name": "Radiohead"}}
+    ]}))
+    entry._test.routes["https://api.deezer.com/album/5"] = FakeResponse(json.dumps({"title": "OK Computer", "duration": 3219}))
+
+
+def test_album_lookup_returns_details_and_caches(entry, monkeypatch):
+    async def no_sleep(s):
+        pass
+
+    monkeypatch.setattr(entry.asyncio, "sleep", no_sleep)
+    lookup_routes(entry)
+    url = "https://x.test/api/album-lookup?artist=Radiohead&album=OK%20Computer"
+    resp = call(entry, url)
+    assert resp.status == 200
+    body = json.loads(resp.body)
+    assert body["details"] == {"genre": ["Alternative"], "decade": ["1990s"], "popularity": ["Massive"], "length": ["45–55 min"]}
+    assert resp.headers["cache-control"] == f"public, max-age={entry.LOOKUP_TTL}"
+    assert "https://x.test/api/album-lookup/radiohead__ok-computer" in entry._test.cache.store
+    n = len(entry._test.calls)
+    call(entry, url)
+    assert len(entry._test.calls) == n
+
+
+def test_album_lookup_miss_is_404(entry, monkeypatch):
+    async def no_sleep(s):
+        pass
+
+    monkeypatch.setattr(entry.asyncio, "sleep", no_sleep)
+    entry._test.routes["https://musicbrainz.org/"] = FakeResponse("{}")
+    entry._test.routes["https://api.deezer.com/"] = FakeResponse('{"data": []}')
+    resp = call(entry, "https://x.test/api/album-lookup?artist=Nobody&album=Nothing")
+    assert resp.status == 404 and json.loads(resp.body)["found"] is False
+    assert resp.headers["cache-control"] == f"public, max-age={entry.LOOKUP_MISS_TTL}"
+
+
+def test_album_lookup_retries_soon_when_a_source_is_down(entry, monkeypatch):
+    async def no_sleep(s):
+        pass
+
+    monkeypatch.setattr(entry.asyncio, "sleep", no_sleep)
+    lookup_routes(entry)
+    entry._test.routes["https://api.listenbrainz.org/"] = FakeResponse("down", status=503)
+    resp = call(entry, "https://x.test/api/album-lookup?artist=Radiohead&album=OK%20Computer")
+    assert resp.status == 200
+    assert resp.headers["cache-control"] == f"public, max-age={entry.LOOKUP_RETRY_TTL}"

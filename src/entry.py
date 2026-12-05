@@ -3,6 +3,8 @@
 Routes:
   GET /api/club-data                       stats JSON from KV (edge-cached 5 min)
   GET /api/album-art?artist=...&album=...  cover image (R2 if bound, else edge cache)
+  GET /api/album-lookup?artist=...&album=... genre, decade, popularity, length of any
+                                           album, for the Predict page (edge-cached)
   everything else                          static files from ./public
 
 The stats are built off-Worker by pipeline/build_data.py (a scheduled
@@ -10,12 +12,14 @@ GitHub Action) and stored in the CLUB_DATA KV namespace, so serving them
 costs almost no CPU. art.py is plain Python, tested without the runtime.
 """
 
+import asyncio
 import json
 from urllib.parse import parse_qs, urlparse
 
 from js import caches
 from workers import Response, WorkerEntrypoint, fetch
 
+import albumfacts
 import art
 
 CLUB_DATA_TTL = 300  # 5 minutes
@@ -23,6 +27,10 @@ CLUB_DATA_KEY = "club-data"
 ART_TTL = 7 * 24 * 3600  # 7 days (edge cache, when R2 isn't bound)
 ART_MISS_TTL = 24 * 3600  # remember "no cover found" for a day
 R2_ART_CACHE_CONTROL = "public, max-age=31536000, immutable"
+LOOKUP_TTL = 7 * 24 * 3600  # an album's facts barely change
+LOOKUP_MISS_TTL = 24 * 3600  # "nobody knows that album"
+LOOKUP_RETRY_TTL = 300  # a source didn't answer: try again soon
+LOOKUP_MAX_CHARS = 200
 
 
 def _env(env, name, default=None):
@@ -55,6 +63,18 @@ class WorkersHttp:
                 return None
             content_type = resp.headers.get("content-type") or "application/octet-stream"
             return await resp.bytes(), content_type.split(";")[0].strip()
+        except Exception:  # noqa: BLE001
+            return None
+
+    async def post_json(self, url, body):
+        try:
+            resp = await fetch(
+                url, method="POST", body=json.dumps(body),
+                headers={"content-type": "application/json", "user-agent": art.USER_AGENT},
+            )
+            if not resp.ok:
+                return None
+            return json.loads(await resp.text())
         except Exception:  # noqa: BLE001
             return None
 
@@ -123,6 +143,8 @@ class Default(WorkerEntrypoint):
             return await self.club_data(request)
         if url.path == "/api/album-art":
             return await self.album_art(request, url)
+        if url.path == "/api/album-lookup":
+            return await self.album_lookup(url)
         if url.path.startswith("/api/"):
             return _json_response({"error": "not found"}, status=404)
         return await self.env.ASSETS.fetch(request)
@@ -151,6 +173,28 @@ class Default(WorkerEntrypoint):
                 "cache-control": f"public, max-age={CLUB_DATA_TTL}",
             },
         )
+
+    # -- /api/album-lookup -------------------------------------------------
+
+    async def album_lookup(self, url):
+        params = parse_qs(url.query)
+        artist = (params.get("artist") or [""])[0].strip()
+        album = (params.get("album") or [""])[0].strip()
+        if not artist or not album:
+            return _json_response({"error": "artist and album are required"}, status=400)
+        if len(artist) > LOOKUP_MAX_CHARS or len(album) > LOOKUP_MAX_CHARS:
+            return _json_response({"error": "artist or album is too long"}, status=400)
+        key = f"{url.scheme}://{url.netloc}/api/album-lookup/{art.cache_key(artist, album)}"
+
+        async def build():
+            info = await albumfacts.lookup(artist, album, WorkersHttp(), asyncio.sleep)
+            if not info["complete"]:
+                ttl = LOOKUP_RETRY_TTL
+            else:
+                ttl = LOOKUP_TTL if info["found"] else LOOKUP_MISS_TTL
+            return _json_response(info, status=200 if info["found"] else 404, max_age=ttl)
+
+        return await _cached(key, build)
 
     # -- /api/album-art ----------------------------------------------------
 

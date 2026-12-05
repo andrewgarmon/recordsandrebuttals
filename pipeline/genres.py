@@ -5,8 +5,9 @@ from here. Lookups run in the GitHub Action (regular Python), never in the
 Worker. To keep the Action quick and polite to the APIs, genres already in
 the previous build are reused, so only new albums are looked up.
 
-MusicBrainz genres are voted on by its users, so they're the most accurate
-source, but they're fine-grained ("post-grunge", "chicago blues"). Each is
+The matching rules and the genre mapping live in src/albumfacts.py, shared
+with the Worker's live lookup. MusicBrainz genres are voted on by its
+users, so they're the most accurate source, but they're fine-grained ("post-grunge", "chicago blues"). Each is
 folded into one of the site's genres by GENRE_RULES, and the votes are
 added up per site genre. Albums with few votes lean on the artist's genres
 too. Deezer (broadest first, often just "Pop" or "Rock") and iTunes (one
@@ -17,14 +18,11 @@ this file) beats all of them, for albums the lookups miss or get wrong.
 
 from __future__ import annotations
 
-import difflib
 import json
-import re
 import sys
 import time
 import urllib.error
 import urllib.request
-from collections import defaultdict
 from dataclasses import replace
 from pathlib import Path
 from typing import Any, Callable
@@ -32,35 +30,18 @@ from urllib.parse import urlencode
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
-from art import FUZZY_RATIO, names_match, normalize  # noqa: E402
+from albumfacts import (  # noqa: E402,F401  (re-exported: tests and world.py use genres.*)
+    ALIASES, ENOUGH_VOTES, GENRE_EXACT, GENRE_RULES, MAX_GENRES, MIN_SHARE, UMBRELLA,
+    candidate_rank, canonical, deezer_search_url, is_special_edition, matching_deezer_album,
+    matching_release_groups, rank_genres, release_group_search_url, same_artist, site_genre, vote_shares,
+)
+from art import USER_AGENT, names_match, normalize  # noqa: E402
 from sheet_parser import ClubData  # noqa: E402
 
 OVERRIDES_PATH = Path(__file__).resolve().parent / "genre_overrides.json"
-USER_AGENT = "RecordsAndRebuttals/1.0 (https://recordsandrebuttals.com)"
 
-# iTunes (and stray Deezer) names -> the Deezer names used on the site.
-ALIASES = {
-    "hip-hop/rap": "Rap/Hip Hop",
-    "hip hop": "Rap/Hip Hop",
-    "rap": "Rap/Hip Hop",
-    "r&b/soul": "R&B",
-    "soul": "Soul & Funk",
-    "singer/songwriter": "Singer & Songwriter",
-    "electronic": "Electro",
-    "latin": "Latin Music",
-    "world": "World",
-    "worldwide": "World",
-    "cuban": "Latin Music",
-    "african": "African Music",
-    "indie rock/rock pop": "Indie Rock",
-}
 
 GetJson = Callable[[str], Any]
-
-
-def canonical(name: str) -> str:
-    name = " ".join(name.split())
-    return ALIASES.get(name.lower(), name)
 
 
 def album_key(artist: str, album: str) -> str:
@@ -73,40 +54,10 @@ def http_get_json(url: str) -> Any:
         return json.load(resp)
 
 
-_BRACKETS = re.compile(r"\s*[\(\[][^\)\]]*[\)\]]")
-_SPECIAL_EDITION = re.compile(r"deluxe|expanded|anniversary|live|super|bonus|edition|collector", re.I)
-
-
-def is_special_edition(title: str | None) -> bool:
-    """True for "(Deluxe Edition)", "(Live)", "(50th Anniversary ...)" and the like."""
-    return bool(_SPECIAL_EDITION.search(" ".join(_BRACKETS.findall(title or ""))))
-
-
-def candidate_rank(album: str, title: str | None, kind: str | None) -> tuple[bool, bool, bool, bool]:
-    """Sort key for search results (lower is better): albums before singles
-    and EPs, then the same title once "(Remaster)"-style notes are dropped,
-    then standard editions before deluxe/live ones, then an exact title."""
-    title = title or ""
-    base = _BRACKETS.sub("", title)
-    return (
-        (kind or "album").lower() != "album",
-        normalize(base) != normalize(_BRACKETS.sub("", album)),
-        is_special_edition(title),
-        normalize(title) != normalize(album),
-    )
-
-
 def deezer_album(artist: str, album: str, get_json: GetJson) -> dict | None:
     """Deezer's full album record for the best search match, or None."""
-    q = urlencode({"q": f"{artist} {album}", "limit": 10})
-    items = (get_json(f"https://api.deezer.com/search/album?{q}") or {}).get("data") or []
-    items = sorted(items, key=lambda it: candidate_rank(album, it.get("title"), it.get("record_type")))
-    for item in items:
-        if names_match(artist, (item.get("artist") or {}).get("name")) and names_match(
-            album, item.get("title")
-        ):
-            return get_json(f"https://api.deezer.com/album/{item['id']}") or {}
-    return None
+    item = matching_deezer_album(get_json(deezer_search_url(artist, album)), artist, album)
+    return None if item is None else (get_json(f"https://api.deezer.com/album/{item['id']}") or {})
 
 
 def deezer_genres(artist: str, album: str, get_json: GetJson) -> list[str]:
@@ -126,7 +77,6 @@ def itunes_genres(artist: str, album: str, get_json: GetJson) -> list[str]:
     return []
 
 
-
 # --------------------------------------------------------------------------
 # MusicBrainz
 # --------------------------------------------------------------------------
@@ -134,116 +84,6 @@ def itunes_genres(artist: str, album: str, get_json: GetJson) -> list[str]:
 MB_PAUSE = 1.1  # seconds between MusicBrainz requests (their limit is 1/s)
 RETRY_WAITS = (3, 6, 12)  # MusicBrainz answers 503 when busy or rate-limiting
 MB_GIVE_UP_AFTER = 3  # albums failing in a row before a run stops asking MusicBrainz
-ENOUGH_VOTES = 5  # album votes needed before the artist's genres stop mattering
-UMBRELLA = {"rock": 0.5, "pop": 0.5}  # catch-all tags count for less than specific ones
-MIN_SHARE = 0.2  # a secondary genre needs this share of the votes to be listed
-MAX_GENRES = 3
-
-_LUCENE_SPECIAL = re.compile(r'[+\-&|!(){}\[\]^"~*?:\\/]')
-
-# MusicBrainz genre -> site genre. Exact names first, then the first pattern
-# that matches. Genres matching nothing (e.g. "spoken word") are ignored.
-GENRE_EXACT = {
-    "trip hop": "Electro",
-    "uk garage": "Electro",
-    "breaks": "Electro",
-    "rhythm and blues": "R&B",
-    "contemporary r&b": "R&B",
-    "neo soul": "R&B",
-    "new jack swing": "R&B",
-    "quiet storm": "R&B",
-    "doo-wop": "R&B",
-    "singer-songwriter": "Singer & Songwriter",
-    "blues rock": "Rock",
-    "funk rock": "Rock",
-    "funk metal": "Metal",
-    "rap rock": "Rock",
-    "rap metal": "Metal",
-    "nu metal": "Metal",
-    "pop rap": "Rap/Hip Hop",
-    "city pop": "Pop",
-    "art pop": "Pop",
-    "chamber pop": "Pop",
-    "baroque pop": "Pop",
-    "bossa nova": "Latin Music",
-    "pop punk": "Alternative",
-    "dance-punk": "Alternative",
-    "new wave": "Alternative",
-    "disco": "Soul & Funk",
-    "motown": "Soul & Funk",
-    "go-go": "Soul & Funk",
-    "minneapolis sound": "Soul & Funk",
-    "old-time": "Folk",
-    "no wave": "Alternative",
-    "third wave ska": "Reggae",
-    "country blues": "Blues",
-    "hill country blues": "Blues",
-    "boogie-woogie": "Blues",
-    "boogie rock": "Rock",
-    "western classical": "Classical",
-    "wassoulou": "African Music",
-    "jam band": "Rock",
-}
-GENRE_RULES = [
-    (r"metal|grind|thrash|deathcore|djent|nwobhm|neue deutsche härte|'n' roll", "Metal"),
-    (r"hip hop|hip-hop|\brap\b|trap|boom bap|grime|drill|g-funk|horrorcore|crunk|turntablism|dirty south|phonk|plugg|hyphy|bounce\b|chopped and screwed|houston sound|nerdcore|miami bass|mobb music|\bsnap\b", "Rap/Hip Hop"),
-    (r"\br&b\b|\brnb\b", "R&B"),
-    (r"folk|americana", "Folk"),
-    (r"country|bluegrass|honky tonk|outlaw|western|nashville sound|bakersfield sound|red dirt|cajun|zydeco", "Country"),
-    (r"latin|afro-cuban|salsa|reggaeton|bolero|cumbia|bachata|tango|son cubano|\bmpb\b|samba|merengue|en español|mariachi|ranchera|trova|nueva canción|guaracha|mambo|rumba|corrido|norteñ|regional mexicano|sertanejo|forró|pagode|\bchoro\b|chachach|danzón|guaguancó|boogaloo|dembow|perreo|vallenato|tropicália|funk carioca|baile funk|música|descarga|grupera|huapango|\bbanda\b|funk (brasileiro|mandelão|ostentação|proibidão|consciente|melody|automotivo|de bh)|mega funk|brega|arrocha|funknejo", "Latin Music"),
-    (r"afro|jùjú|juju|highlife|mbalax|soukous|kwaito|amapiano|african|makossa|mbaqanga|mbube|kwela|gnawa|coupé-décalé|kuduro|benga|palm-wine|\bfuji\b|apala|isicathamiya|marrabenta|morna|chimurenga|bongo flava|griot|kizomba|semba|hiplife|gqom|ethio", "African Music"),
-    (r"electro|house|techno|\bedm\b|ambient|downtempo|synth|\bidm\b|drum and bass|dubstep|trance|chill|vaporwave|jungle|footwork|glitch|indietronica|bass music|big beat|break|euro|hi-nrg|italo|future|gabber|hardstyle|\brave\b|industrial|\bebm\b|chiptune|new beat|nu disco|leftfield|^dance$|club|ghettotech|juke|bassline|2-step|wave\b", "Electro"),
-    (r"punk|\bemo\b|emocore|grunge|shoegaze|gaze\b|indie|alternative|britpop|garage rock|noise|math rock|dream pop|slowcore|lo-fi|post-rock|gothic rock|madchester|no wave|surf rock|psychobilly|post-hardcore|melodic hardcore|screamo|riot grrrl|\boi\b|c86|paisley underground|dunedin sound|grebo|queercore|neo-acoustic", "Alternative"),
-    (r"reggae|\bska\b|skacore|\bdub\b|dancehall|rocksteady|lovers rock|calypso|soca|\bmento\b|ragga|deejay", "Reggae"),
-    (r"blues", "Blues"),
-    (r"jazz|bebop|\bbop\b|swing|big band|fusion|dixieland|ragtime|free improvisation", "Jazz"),
-    (r"soul|funk|boogie|gospel", "Soul & Funk"),
-    (r"rock|prog|glam|psychedeli|skiffle|merseybeat|beat music|freakbeat|\bmod\b", "Rock"),
-    (r"pop|bubblegum|schlager|chanson|kayō|shibuya-kei|ballad|easy listening|lounge|exotica|cabaret|\benka\b|musical|brill building|new romantic|neue deutsche welle", "Pop"),
-    (r"classical|opera|orchestral|symphon|concerto|baroque|choral|\bchant|cantata|oratorio|requiem|madrigal|minimalism", "Classical"),
-    (r"world|celtic|flamenco|fado|bhangra|qawwali|gamelan|klezmer|raï|dangdut|rebetiko|laiko|ghazal|filmi|polka|sevdalinka|manele|chalga|luk thung|mor lam|keroncong|throat", "World"),
-]
-_RULES = [(re.compile(pattern), genre) for pattern, genre in GENRE_RULES]
-
-
-def site_genre(mb_name: str) -> str | None:
-    """The site's genre for a MusicBrainz genre name, or None if none fits."""
-    name = " ".join(mb_name.lower().split())
-    if name in GENRE_EXACT:
-        return GENRE_EXACT[name]
-    for pattern, genre in _RULES:
-        if pattern.search(name):
-            return genre
-    return None
-
-
-def vote_shares(tags: list[dict]) -> tuple[dict[str, float], int]:
-    """({site genre: share of the votes}, total votes) for MusicBrainz genres."""
-    scores: dict[str, float] = defaultdict(float)
-    votes = 0
-    for tag in tags or []:
-        count = tag.get("count") or 0
-        genre = site_genre(tag.get("name") or "")
-        if genre and count > 0:
-            scores[genre] += count * UMBRELLA.get((tag["name"] or "").lower().strip(), 1.0)
-            votes += count
-    total = sum(scores.values())
-    return ({g: s / total for g, s in scores.items()} if total else {}), votes
-
-
-def rank_genres(album_tags: list[dict], artist_tags: list[dict] | None) -> list[str]:
-    """Site genres, most votes first. The album's own votes count fully once
-    it has ENOUGH_VOTES; below that the artist's genres share the weight."""
-    album, votes = vote_shares(album_tags)
-    artist, _ = vote_shares(artist_tags or [])
-    weight = min(1.0, votes / ENOUGH_VOTES) if artist else 1.0
-    combined: dict[str, float] = defaultdict(float)
-    for g, share in album.items():
-        combined[g] += weight * share
-    for g, share in artist.items():
-        combined[g] += (1 - weight) * share
-    ranked = sorted(combined, key=lambda g: (-combined[g], g))
-    return [g for i, g in enumerate(ranked[:MAX_GENRES]) if i == 0 or combined[g] >= MIN_SHARE]
 
 
 def with_retries(get_json: GetJson, pause: Callable[[float], Any]) -> GetJson:
@@ -265,18 +105,6 @@ def with_retries(get_json: GetJson, pause: Callable[[float], Any]) -> GetJson:
     return get
 
 
-def same_artist(wanted: str, found: str | None) -> bool:
-    """names_match, except that a found name that's just part of ours must
-    also be spelled almost the same: "Brandy" isn't "Brandy Senki", but
-    "Lauryn Hill" is "Ms. Lauryn Hill"."""
-    if not names_match(wanted, found):
-        return False
-    a, b = normalize(wanted), normalize(found or "")
-    if b != a and b in a:
-        return difflib.SequenceMatcher(None, a, b).ratio() >= FUZZY_RATIO
-    return True
-
-
 def musicbrainz_release_group(artist: str, album: str, get_json: GetJson) -> dict | None:
     """The best-matching release group from a MusicBrainz search, or None."""
     found = musicbrainz_release_groups(artist, album, get_json)
@@ -285,21 +113,8 @@ def musicbrainz_release_group(artist: str, album: str, get_json: GetJson) -> dic
 
 def musicbrainz_release_groups(artist: str, album: str, get_json: GetJson) -> list[dict]:
     """Every release group in a MusicBrainz search that matches the artist and
-    title, best first. Often more than one: the album, a reissue, a live
-    version that kept the name."""
-    words = lambda s: " ".join(_LUCENE_SPECIAL.sub(" ", s).split())  # noqa: E731
-    query = f"releasegroup:({words(album)}) AND artist:({words(artist)})"
-    found = get_json(
-        "https://musicbrainz.org/ws/2/release-group/?"
-        + urlencode({"query": query, "fmt": "json", "limit": 10})
-    ) or {}
-    candidates = found.get("release-groups") or []
-    # Albums first, then exact titles, so "Illmatic" beats "Illmatic XX".
-    candidates.sort(key=lambda rg: candidate_rank(album, rg.get("title"), rg.get("primary-type")))
-    credit = lambda rg: "".join(  # noqa: E731
-        (c.get("name") or "") + (c.get("joinphrase") or "") for c in rg.get("artist-credit") or []
-    )
-    return [rg for rg in candidates if same_artist(artist, credit(rg)) and names_match(album, rg.get("title"))]
+    title, best first."""
+    return matching_release_groups(get_json(release_group_search_url(artist, album)), artist, album)
 
 
 def musicbrainz_genres(

@@ -28,6 +28,7 @@ from collections import defaultdict
 from collections.abc import Callable
 from typing import Any
 
+from albumfacts import GENRES_PER_ALBUM, album_details
 from sheet_parser import Album, ClubData, Review
 
 FACTORS = ("requester", "genre", "decade", "popularity", "length")
@@ -39,7 +40,6 @@ FACTOR_LABELS = {
     "length": "Length",
 }
 OWN_PICK = "Own pick"
-GENRES_PER_ALBUM = 2
 SHRINK_GRID = (1.5, 4.0, 12.0, 40.0, 1e6)  # 1e6: the factor is off
 TUNE_FOLDS = 10
 TUNE_ROUNDS = 2
@@ -52,20 +52,9 @@ CLOSEST_MIN_SWING = 5  # a "closest call" is a score at least this far from the 
 Levels = dict[str, list[str]]
 
 
-def _band(value: float, bands: tuple[tuple[float, str], ...]) -> str:
-    return [label for low, label in bands if value >= low][-1]
-
-
 def album_levels(album: Album) -> Levels:
     """The listener-independent levels of ``album`` for each factor but requester."""
-    # Imported here: analytics owns the band definitions and imports nothing from us.
-    from analytics import LENGTH_BANDS, POPULARITY_BANDS
-
-    levels: Levels = {"genre": list(album.genres[:GENRES_PER_ALBUM])}
-    levels["decade"] = [album.decade] if album.decade else []
-    levels["popularity"] = [_band(album.listeners, POPULARITY_BANDS)] if album.listeners is not None else []
-    levels["length"] = [_band(album.duration / 60, LENGTH_BANDS)] if album.duration else []
-    return levels
+    return album_details(album.genres, album.decade, album.listeners, album.duration)
 
 
 def levels_for(album_levels_: Levels, requester: str | None, listener: str) -> Levels:
