@@ -6,7 +6,7 @@ A small additive model, fit separately for every listener::
               + requester effect   (or "own pick" when they requested it)
               + genre effect       (average over the album's first two genres)
               + decade effect
-              + popularity effect  (Deezer fan band)
+              + popularity effect  (Last.fm listener band)
               + length effect      (running time band)
 
 Each effect is how far that listener's scores on such albums sit from what
@@ -61,7 +61,7 @@ def album_levels(album: Album) -> Levels:
 
     levels: Levels = {"genre": list(album.genres[:GENRES_PER_ALBUM])}
     levels["decade"] = [album.decade] if album.decade else []
-    levels["popularity"] = [_band(album.fans, POPULARITY_BANDS)] if album.fans is not None else []
+    levels["popularity"] = [_band(album.listeners, POPULARITY_BANDS)] if album.listeners is not None else []
     levels["length"] = [_band(album.duration / 60, LENGTH_BANDS)] if album.duration else []
     return levels
 

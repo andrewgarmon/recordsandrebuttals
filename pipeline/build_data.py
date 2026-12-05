@@ -62,6 +62,12 @@ def build(csv_text: str, *, previous: dict | None = None, lookup: bool = True) -
         cache=world.cache_from_payload(previous),
         get_json=genres.http_get_json if lookup else None,
     )
+    data = world.attach_listeners(
+        data,
+        cache=world.listeners_cache_from_payload(previous),
+        get_json=genres.http_get_json if lookup else None,
+        api_key=os.environ.get("LASTFM_API_KEY"),
+    )
     payload = analytics.build_payload(data)
     payload["generated_at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
     return payload

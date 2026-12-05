@@ -48,12 +48,13 @@ LENGTH_BANDS = (  # (shortest running time in minutes, label)
     (55, "55–65 min"),
     (65, "Over 65 min"),
 )
-POPULARITY_BANDS = (  # (lowest Deezer fan count, label)
+POPULARITY_BANDS = (  # (lowest Last.fm listener count, label)
     (0, "Deep cuts"),
-    (1_000, "Under the radar"),
-    (10_000, "Well known"),
-    (100_000, "Massive"),
+    (10_000, "Under the radar"),
+    (100_000, "Well known"),
+    (1_000_000, "Massive"),
 )
+DEEP_CUT_BELOW = POPULARITY_BANDS[2][0]  # "deep cuts" in the picker stats: under "Well known"
 UNKNOWN = "Unknown"
 
 
@@ -192,6 +193,8 @@ def _album_row(idx: _Index, a: Album) -> dict[str, Any]:
         "genres": list(a.genres),
         "genres_source": a.genres_source,
         "fans": a.fans,
+        "listeners": a.listeners,
+        "listeners_checked": a.listeners_checked,
         "duration": a.duration,
         "track_count": a.track_count,
         "community": a.community,
@@ -690,43 +693,44 @@ def _count(items: Iterable[str]) -> dict[str, int]:
 
 
 def world_comparison(data: ClubData, rows: list[dict[str, Any]]) -> dict[str, Any]:
-    """The club against outside measures: Deezer popularity and MusicBrainz ratings.
+    """The club against outside measures: Last.fm popularity and MusicBrainz ratings.
 
-    Popularity uses log10(fans), since fan counts span 7 to 400k+. Community
+    Popularity uses log10(listeners), since counts span a few hundred to
+    millions. Community
     ratings count only with WORLD_MIN_VOTES votes. Listener correlations
     leave out their own picks, like the other taste stats.
     """
     idx = _index(data)
     by_id = {r["album_id"]: r for r in rows}
     scored = [r for r in rows if r["mean"] is not None]
-    pop = [r for r in scored if r["fans"] is not None]
+    pop = [r for r in scored if r["listeners"] is not None]
     comm = [r for r in scored if r["community"] is not None and r["community_votes"] >= WORLD_MIN_VOTES]
-    log_fans = {r["album_id"]: math.log10(r["fans"] + 1) for r in pop}
+    log_pop = {r["album_id"]: math.log10(r["listeners"] + 1) for r in pop}
 
     def r_or_none(xs: list[float], ys: list[float]) -> float | None:
         return pearson(xs, ys) if len(xs) >= WORLD_MIN_SHARED else None
 
-    def band_of(fans: int) -> str:
-        return [label for low, label in POPULARITY_BANDS if fans >= low][-1]
+    def band_of(count: int) -> str:
+        return [label for low, label in POPULARITY_BANDS if count >= low][-1]
 
     bands = []
     for low, label in POPULARITY_BANDS:
-        members = [r for r in pop if band_of(r["fans"]) == label]
+        members = [r for r in pop if band_of(r["listeners"]) == label]
         means = {str(r["album_id"]): r["mean"] for r in members}
         bands.append(
             {
                 "label": label,
-                "min_fans": low,
+                "min_listeners": low,
                 "album_count": len(members),
                 "album_mean": mean(list(means.values())),
                 "best_album_ids": [int(k) for k in _argbest(means, highest=True)],
             }
         )
 
-    by_fans = sorted(pop, key=lambda r: r["fans"])
-    quarter = max(1, len(by_fans) // 4)
-    obscure = {str(r["album_id"]): r["mean"] for r in by_fans[:quarter]}
-    famous = {str(r["album_id"]): r["mean"] for r in by_fans[-quarter:]}
+    by_pop = sorted(pop, key=lambda r: r["listeners"])
+    quarter = max(1, len(by_pop) // 4)
+    obscure = {str(r["album_id"]): r["mean"] for r in by_pop[:quarter]}
+    famous = {str(r["album_id"]): r["mean"] for r in by_pop[-quarter:]}
 
     gap = mean([r["mean"] - r["community"] for r in comm])
     rel = sorted(
@@ -747,7 +751,7 @@ def world_comparison(data: ClubData, rows: list[dict[str, Any]]) -> dict[str, An
     listeners: dict[str, dict[str, Any]] = {}
     for lst in idx.listeners:
         given = [rv for rv in idx.by_listener[lst] if not idx.is_self(rv)]
-        p = [(rv.score, log_fans[rv.album_id]) for rv in given if rv.album_id in log_fans]
+        p = [(rv.score, log_pop[rv.album_id]) for rv in given if rv.album_id in log_pop]
         c = [
             (rv.score, by_id[rv.album_id]["community"])
             for rv in given
@@ -763,16 +767,16 @@ def world_comparison(data: ClubData, rows: list[dict[str, Any]]) -> dict[str, An
 
     requesters = []
     for req in idx.requesters:
-        fans = [a.fans for a in idx.by_requester.get(req, []) if a.fans is not None]
+        counts = [a.listeners for a in idx.by_requester.get(req, []) if a.listeners is not None]
         requesters.append(
             {
                 "requester": req,
                 "picks": len(idx.by_requester.get(req, [])),
-                "median_fans": median([float(f) for f in fans]),
-                "deep_cuts": sum(1 for f in fans if f < POPULARITY_BANDS[2][0]),
+                "median_listeners": median([float(f) for f in counts]),
+                "deep_cuts": sum(1 for f in counts if f < DEEP_CUT_BELOW),
             }
         )
-    requesters.sort(key=lambda r: (r["median_fans"] is None, r["median_fans"] or 0, r["requester"]))
+    requesters.sort(key=lambda r: (r["median_listeners"] is None, r["median_listeners"] or 0, r["requester"]))
 
     def pick(values: dict[str, float], highest: bool, key: str = "listeners") -> dict[str, Any]:
         names = _argbest(values, highest=highest)
@@ -780,19 +784,20 @@ def world_comparison(data: ClubData, rows: list[dict[str, Any]]) -> dict[str, An
 
     pop_r = {l: v["popularity_r"] for l, v in listeners.items() if v["popularity_r"] is not None}
     comm_r = {l: v["community_r"] for l, v in listeners.items() if v["community_r"] is not None}
-    median_fans = {r["requester"]: r["median_fans"] for r in requesters if r["median_fans"] is not None}
+    median_pop = {r["requester"]: r["median_listeners"] for r in requesters if r["median_listeners"] is not None}
     ids = lambda d: [int(k) for k in d]  # noqa: E731
 
     return {
         "popularity": {
             "album_count": len(pop),
-            "pearson_r": r_or_none([r["mean"] for r in pop], [log_fans[r["album_id"]] for r in pop]),
-            "median_fans": median([float(r["fans"]) for r in pop]),
+            "pearson_r": r_or_none([r["mean"] for r in pop], [log_pop[r["album_id"]] for r in pop]),
+            "median_listeners": median([float(r["listeners"]) for r in pop]),
+            "deep_cut_below": DEEP_CUT_BELOW,
             "bands": bands,
             "hidden_gem_ids": ids(_argbest(obscure, highest=True)),
             "overhyped_ids": ids(_argbest(famous, highest=False)),
-            "most_popular_ids": [by_fans[-1]["album_id"]] if by_fans else [],
-            "least_popular_ids": [by_fans[0]["album_id"]] if by_fans else [],
+            "most_popular_ids": [by_pop[-1]["album_id"]] if by_pop else [],
+            "least_popular_ids": [by_pop[0]["album_id"]] if by_pop else [],
         },
         "community": {
             "album_count": len(comm),
@@ -809,8 +814,8 @@ def world_comparison(data: ClubData, rows: list[dict[str, Any]]) -> dict[str, An
             "biggest_hipster": pick(pop_r, highest=False),
             "most_in_tune": pick(comm_r, highest=True),
             "most_contrarian": pick(comm_r, highest=False),
-            "deepest_digger": pick(median_fans, highest=False, key="requesters"),
-            "most_mainstream_picker": pick(median_fans, highest=True, key="requesters"),
+            "deepest_digger": pick(median_pop, highest=False, key="requesters"),
+            "most_mainstream_picker": pick(median_pop, highest=True, key="requesters"),
         },
     }
 
