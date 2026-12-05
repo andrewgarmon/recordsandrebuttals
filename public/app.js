@@ -713,7 +713,7 @@ function renderStats() {
     {
       type: "scatter", mode: "markers", x: tl.map((t) => t.date), y: tl.map((t) => t.cumulative),
       text: tl.map((t) => `${ALBUMS.get(t.album_id)?.album} — ${fmt(t.mean)}`), hovertemplate: "%{x}<br>%{text}<extra></extra>",
-      marker: { size: 9, color: tl.map((t) => t.mean ?? CMIN), colorscale: RYG, cmin: CMIN, cmax: CMAX },
+      marker: { size: 9, color: tl.map((t) => t.mean), colorscale: RYG, cmin: CMIN, cmax: CMAX },
     },
   ], { showlegend: false, yaxis: { title: "Albums reviewed" } });
 

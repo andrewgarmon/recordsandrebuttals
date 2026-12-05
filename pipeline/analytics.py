@@ -550,8 +550,9 @@ def year_correlation(rows: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 def timeline(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Albums in date order with a running count (undated albums are left out)."""
-    dated = [r for r in rows if r["date"] and _is_iso_date(r["date"])]
+    """Reviewed albums in date order with a running count. Undated albums
+    and ones nobody has scored yet (the upcoming pick) are left out."""
+    dated = [r for r in rows if r["date"] and _is_iso_date(r["date"]) and r["mean"] is not None]
     dated.sort(key=lambda r: (r["date"], r["album_id"]))
     return [
         {"date": r["date"], "album_id": r["album_id"], "mean": r["mean"], "cumulative": i}
