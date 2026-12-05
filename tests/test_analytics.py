@@ -292,7 +292,7 @@ def test_payload_is_json_serializable_and_complete(club):
     assert json.loads(text) == payload
     assert set(payload) >= {
         "score_scale", "listeners", "requesters", "overview", "albums", "leaderboards",
-        "tracks", "listener_requester", "deviation", "profiles", "stats",
+        "tracks", "listener_requester", "deviation", "profiles", "stats", "predictions",
     }
     assert payload["score_scale"] == {"min": 0, "max": 100}
     assert payload["requesters"] == ["Alice", "Bob", "Carol"]

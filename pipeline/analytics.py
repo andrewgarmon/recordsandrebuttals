@@ -25,6 +25,8 @@ from typing import Any
 
 from sheet_parser import Album, ClubData, Review
 
+import predict
+
 SCORE_MAX = 100  # top of the scoring scale; "perfect" scores equal this
 SCORE_MIN = 0
 ROUND_DIGITS = 2
@@ -894,5 +896,6 @@ def build_payload(data: ClubData) -> dict[str, Any]:
         "genres": genre_breakdown(data, rows),
         "world": world_comparison(data, rows),
         "length": length_breakdown(data, rows),
+        "predictions": predict.predictions(data),
     }
     return round_floats(payload)

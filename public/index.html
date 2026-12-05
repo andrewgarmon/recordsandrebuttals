@@ -19,6 +19,7 @@
         <li><a href="#overview">Overview</a></li>
         <li><a href="#albums">Albums</a></li>
         <li><a href="#tracks">Tracks</a></li>
+        <li><a href="#predict">Predict</a></li>
         <li><a href="#listeners">Listeners</a></li>
         <li><a href="#genres">Genres</a></li>
         <li><a href="#world">World</a></li>
@@ -61,6 +62,22 @@
         <article><header>Favorite tracks</header><div class="table-wrap"><table id="fav-tracks" class="striped"></table></div></article>
         <article><header>Least favorite tracks</header><div class="table-wrap"><table id="least-tracks" class="striped"></table></div></article>
       </div>
+    </section>
+
+    <section id="predict" class="page" hidden>
+      <div id="predict-upcoming"></div>
+      <article>
+        <header>Try an album</header>
+        <div id="predict-form" class="predict-form"></div>
+        <div class="table-wrap"><table id="predict-try" class="striped"></table></div>
+      </article>
+      <article>
+        <header>How good are the guesses? <small>(every past album predicted with its scores hidden)</small></header>
+        <div id="predict-cards" class="cards"></div>
+        <div class="table-wrap"><table id="predict-listeners" class="striped"></table></div>
+      </article>
+      <article><header>Biggest surprises</header><div class="table-wrap"><table id="predict-surprises" class="striped"></table></div></article>
+      <p><small id="predict-note"></small></p>
     </section>
 
     <section id="listeners" class="page" hidden>

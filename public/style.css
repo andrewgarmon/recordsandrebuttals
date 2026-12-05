@@ -49,6 +49,12 @@ th[data-sort]::after { content: " ↕"; color: var(--pico-muted-color); font-siz
 .swatch { display: inline-block; width: 0.7em; height: 0.7em; border-radius: 2px; margin-right: 0.35em; vertical-align: baseline; }
 .tag { font-size: 0.75rem; padding: 0.05rem 0.4rem; border-radius: 999px; border: 1px solid var(--pico-muted-border-color); color: var(--pico-muted-color); }
 
+.predict-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 0 var(--pico-spacing); }
+.predict-form label { font-size: 0.85rem; }
+.why { font-size: 0.85rem; color: var(--pico-muted-color); }
+.why .up { color: var(--rr-good); }
+.why .down { color: var(--rr-bad); }
+
 .score-good { color: var(--rr-good); }
 .score-mid { color: var(--rr-mid); }
 .score-bad { color: var(--rr-bad); }
