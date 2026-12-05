@@ -20,27 +20,63 @@
 # Soul & Funk, Country, Folk, Jazz, Blues, Electro, Reggae, Latin Music,
 # African Music, World, Classical, Singer & Songwriter.
 #
-# RYM's top-level genres, with pins where the rules can't tell:
+# RYM's top-level genres (rateyourmusic.com/genres), with pins where the
+# rules can't tell. Expand a branch by pasting its subgenres under it.
 Ambient
 Blues
 Classical Music
 Country
 Dance
+Easy Listening
 Electronic
 Experimental = Alternative
 Folk
 Hip Hop
-Industrial & Noise = Electro
+Industrial / Noise = Electro
 Jazz
 Metal
 Musical Theatre and Entertainment = Pop
 New Age = Electro
 Pop
 Psychedelia = Rock
-Punk
-R&B
+Punk / Post-Punk / Hardcore
+R&B / Soul / Funk
+Reggae / Ska / Dancehall
 Regional Music = World
 Rock
+# Regional scenes (East Coast Hip Hop, Madchester, ...): no pin, since each
+# scene's own name usually says which genre it belongs to.
+Scenes & Movements
 Singer-Songwriter
-Ska
 Spoken Word
+
+# RYM's "Uncategorized" genres, which have no parent there.
+Ambient Pop
+ASMR
+Audio Documentary
+Beatboxing = Rap/Hip Hop
+Bugle Call
+Children's Music
+Comedy
+Concert Band = Classical
+Dark Cabaret = Pop
+Darkwave
+Field Recording
+Gospel
+Hanmai
+Hauntology = Electro
+Hymn
+Jingles
+Krautrock
+Mantra = World
+March
+Marching Band
+Mashup = Electro
+Mechanical Music
+Novelty
+Parlour Music = Pop
+Sacred Singing Circle = Folk
+Slowed & Reverb = Electro
+Sound Effects
+Toypop = Pop
+Worldbeat
