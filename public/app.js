@@ -33,12 +33,14 @@ function cover(a, size = "") {
   return `<img class="cover ${size}" loading="lazy" alt="" src="${artUrl(a)}" onerror="this.onerror=null;this.src=BLANK">`;
 }
 
+const albumHref = (id) => `#album/${id}`;
+
 function albumBlock(id, { size = "", extra = "" } = {}) {
   const a = ALBUMS.get(id);
   if (!a) return "";
   const year = a.release_year ? ` · ${a.release_year}` : "";
   const req = a.requester ? ` · picked by ${esc(a.requester)}` : "";
-  return `<div class="album">${cover(a, size)}<div class="meta"><strong>${esc(a.album)}</strong><br><small>${esc(a.artist)}${year}${req}</small></div>${extra}</div>`;
+  return `<a class="album" href="${albumHref(id)}">${cover(a, size)}<span class="meta"><strong>${esc(a.album)}</strong><br><small>${esc(a.artist)}${year}${req}</small></span>${extra}</a>`;
 }
 
 function albumList(el, ids, valueFn) {
@@ -110,9 +112,20 @@ function plotLayout(extra = {}) {
   };
 }
 
+// A trace with albumIds (one per point) opens that album's page on click.
 function plot(id, traces, layout = {}) {
   if (!window.Plotly) return;
-  Plotly.react(id, traces, plotLayout(layout), { displayModeBar: false, responsive: true });
+  const el = document.getElementById(id);
+  Plotly.react(el, traces, plotLayout(layout), { displayModeBar: false, responsive: true });
+  el.classList.toggle("clickable", traces.some((t) => t.albumIds));
+  if (!el.dataset.clicks) {
+    el.dataset.clicks = "1";
+    el.on("plotly_click", (ev) => {
+      const pt = ev.points?.[0];
+      const aid = pt?.data.albumIds?.[pt.pointIndex];
+      if (aid !== undefined) location.hash = albumHref(aid);
+    });
+  }
 }
 
 // The pipeline's least-squares line ({x: [lo, hi], y: [lo, hi]}) as a
@@ -217,10 +230,10 @@ function renderUpNext() {
   }
   $("#up-next").innerHTML = `
     <div class="hero">
-      ${cover(a)}
+      <a href="${albumHref(a.album_id)}">${cover(a)}</a>
       <div>
         <p class="muted eyebrow">Next up</p>
-        <h2>${esc(a.album)}</h2>
+        <h2><a href="${albumHref(a.album_id)}">${esc(a.album)}</a></h2>
         <p class="muted">${bits.join(" · ")}</p>
         ${guess ? `<p>${guess}</p>` : ""}
       </div>
@@ -241,10 +254,10 @@ function renderOverview() {
 
   const recent = DATA.albums.filter((a) => a.count > 0).sort((x, y) => y.album_id - x.album_id).slice(0, 6);
   $("#recent").innerHTML = recent.map((a) => `
-    <figure>
+    <a class="recent-album" href="${albumHref(a.album_id)}"><figure>
       <div class="cover-wrap">${cover(a)}<span class="score-badge ${scoreClass(a.mean)}">${fmt(a.mean)}</span></div>
       <figcaption><strong>${esc(a.album)}</strong><br><small>${esc(a.artist)}</small></figcaption>
-    </figure>`).join("");
+    </figure></a>`).join("");
 
   const showcase = (ids) =>
     ids.map((id) => albumBlock(id, { size: "big", extra: `<span class="score ${scoreClass(ALBUMS.get(id).mean)}"><strong>${fmt(ALBUMS.get(id).mean)}</strong></span>` })).join("<hr>") || "—";
@@ -558,7 +571,7 @@ function renderWorld() {
     const pts = withPop.filter((a) => genreOf(a) === g);
     return {
       type: "scatter", mode: "markers", name: g,
-      x: pts.map((a) => a.popularity), y: pts.map((a) => a.mean),
+      x: pts.map((a) => a.popularity), y: pts.map((a) => a.mean), albumIds: pts.map((a) => a.album_id),
       text: pts.map((a) => `${esc(a.album)} — ${esc(a.artist)}`),
       customdata: pts.map(albumPopRaw),
       hovertemplate: "%{text}<br>Popularity %{x:.0f} · %{y:.1f} from us<br>%{customdata}<extra></extra>",
@@ -597,7 +610,7 @@ function renderWorld() {
     ...trendTrace(C.trend),
     {
       type: "scatter", mode: "markers", name: "Albums",
-      x: rated.map((a) => a.community), y: rated.map((a) => a.mean),
+      x: rated.map((a) => a.community), y: rated.map((a) => a.mean), albumIds: rated.map((a) => a.album_id),
       text: rated.map((a) => `${esc(a.album)} — ${esc(a.artist)}`),
       customdata: rated.map((a) => a.community_votes),
       hovertemplate: "%{text}<br>MusicBrainz %{x:.0f} (%{customdata} votes) · us %{y:.1f}<extra></extra>",
@@ -651,7 +664,7 @@ function renderLength() {
   const ring = { color: getComputedStyle(document.documentElement).getPropertyValue("--pico-card-background-color").trim() || "#fff", width: 2 };
   plot("chart-length-scatter", [...trendTrace(L.trend), {
     type: "scatter", mode: "markers",
-    x: pts.map((a) => a.duration / 60), y: pts.map((a) => a.mean),
+    x: pts.map((a) => a.duration / 60), y: pts.map((a) => a.mean), albumIds: pts.map((a) => a.album_id),
     text: pts.map((a) => `${esc(a.album)} — ${esc(a.artist)}`),
     customdata: pts.map((a) => `${fmtMin(a.duration)} · ${a.track_count ?? "?"} tracks`),
     hovertemplate: "%{text}<br>%{customdata} · %{y:.1f} from us<extra></extra>",
@@ -705,7 +718,7 @@ function renderStats() {
   $("#pearson").textContent = yc.pearson_r === null ? "" : `Across the club, ${lean(yc.pearson_r, "newer albums score higher", "older albums score higher")}.`;
   plot("chart-years", [...trendTrace(yc.trend), {
     type: "scatter", mode: "markers",
-    x: yc.points.map((p) => p.release_year), y: yc.points.map((p) => p.mean),
+    x: yc.points.map((p) => p.release_year), y: yc.points.map((p) => p.mean), albumIds: yc.points.map((p) => p.album_id),
     text: yc.points.map((p) => `${ALBUMS.get(p.album_id)?.album} — ${ALBUMS.get(p.album_id)?.artist}`),
     hovertemplate: "%{text}<br>%{x}: %{y:.1f}<extra></extra>",
     marker: { size: 10, color: yc.points.map((p) => p.mean), colorscale: RYG, cmin: CMIN, cmax: CMAX },
@@ -715,7 +728,7 @@ function renderStats() {
   plot("chart-timeline", [
     { type: "scatter", mode: "lines", x: tl.map((t) => t.date), y: tl.map((t) => t.cumulative), line: { color: "#4c78a8" }, hoverinfo: "skip" },
     {
-      type: "scatter", mode: "markers", x: tl.map((t) => t.date), y: tl.map((t) => t.cumulative),
+      type: "scatter", mode: "markers", x: tl.map((t) => t.date), y: tl.map((t) => t.cumulative), albumIds: tl.map((t) => t.album_id),
       text: tl.map((t) => `${ALBUMS.get(t.album_id)?.album} — ${fmt(t.mean)}`), hovertemplate: "%{x}<br>%{text}<extra></extra>",
       marker: { size: 9, color: tl.map((t) => t.mean), colorscale: RYG, cmin: CMIN, cmax: CMAX },
     },
@@ -955,6 +968,118 @@ function renderPredict() {
 }
 
 // ---------------------------------------------------------------------------
+// One album (#album/<id>)
+// ---------------------------------------------------------------------------
+
+const ordinal = (n) => {
+  const s = ["th", "st", "nd", "rd"], v = n % 100;
+  return `${n}${s[(v - 20) % 10] || s[v] || s[0]}`;
+};
+const signedScore = (v) => `<span class="${v < 0 ? "score-bad" : "score-good"}">${signed(v)}</span>`;
+const quoted = (t) => `“${esc(t)}”`;
+
+function listenLinks(a) {
+  const q = encodeURIComponent(`${a.artist} ${a.album}`);
+  return `Listen on <a href="https://open.spotify.com/search/${q}" target="_blank" rel="noopener">Spotify</a> or <a href="https://www.deezer.com/search/${q}" target="_blank" rel="noopener">Deezer</a>`;
+}
+
+function albumLede(a, P) {
+  const rs = P.reviews;
+  if (!rs.length) {
+    const upcoming = DATA.predictions?.upcoming?.some((u) => u.album_id === a.album_id);
+    return `Nobody has scored it yet.${upcoming ? " Here's who the model thinks will like it." : ""}`;
+  }
+  const place = P.rank === 1 ? `our favorite of all <strong>${P.ranked}</strong> albums`
+    : P.rank === P.ranked ? `our least favorite of all <strong>${P.ranked}</strong> albums`
+    : `our <strong>${ordinal(P.rank)}</strong> favorite of ${P.ranked}`;
+  let s = `We gave it <strong class="${scoreClass(a.mean)}">${fmt(a.mean)}</strong>, ${place}.`;
+  if (rs.length > 1) {
+    const hi = rs[0].score, lo = rs[rs.length - 1].score;
+    const who = (v) => bold(rs.filter((r) => r.score === v).map((r) => r.listener));
+    s += hi - lo <= 10
+      ? ` We mostly agreed: every score landed between <strong>${fmt(lo, 0)}</strong> and <strong>${fmt(hi, 0)}</strong>.`
+      : ` ${who(hi)} liked it most (<span class="${scoreClass(hi)}">${fmt(hi, 0)}</span>), ${who(lo)} least (<span class="${scoreClass(lo)}">${fmt(lo, 0)}</span>).`;
+  }
+  const fav = P.shared.find((t) => t.side === "favorite");
+  const least = P.shared.find((t) => t.side === "least_favorite");
+  if (fav) s += ` <strong>${fav.listeners.length}</strong> of us named ${quoted(fav.track)} the best track.`;
+  if (least) s += ` ${quoted(least.track)} was the low point for <strong>${least.listeners.length}</strong>.`;
+  if (P.predicted_count >= 2) {
+    const guess = `<strong class="${scoreClass(P.predicted_mean)}">${fmt(P.predicted_mean)}</strong>`;
+    s += P.predicted_count === rs.length
+      ? ` Blind to these scores, the model guessed ${guess} on average.`
+      : ` Blind to these scores, the model guessed ${guess} on average for the ${P.predicted_count} of us it predicts; they gave <strong class="${scoreClass(P.predicted_actual_mean)}">${fmt(P.predicted_actual_mean)}</strong>.`;
+  }
+  return s;
+}
+
+function albumAbout(a, P) {
+  const bits = [];
+  if (a.genres?.length) bits.push(`${a.genres.map(genreTag).join(" ")}`);
+  if (a.duration) bits.push(`<strong>${Math.round(a.duration / 60)}</strong> minutes${a.track_count ? ` over ${plural(a.track_count, "track")}` : ""}.`);
+  if (a.popularity !== null && a.popularity !== undefined) {
+    const raw = albumPopRaw(a);
+    bits.push(`Popularity <strong>${popScore(a.popularity)}</strong> of 100 among our picks (${esc(P.popularity_band.toLowerCase())})${raw ? `: ${raw}` : ""}.`);
+  }
+  if (a.community !== null && a.community !== undefined) {
+    bits.push(`MusicBrainz users rate it <strong>${fmt(a.community, 0)}</strong> (${plural(a.community_votes, "vote")}).`);
+  }
+  return bits.length ? bits.join(" ") : "Nothing found about it outside the sheet yet.";
+}
+
+function renderAlbum(id) {
+  const a = ALBUMS.get(id);
+  const P = DATA.album_pages?.[id];
+  const parts = ["#album-scores-box", "#album-predict-box", "#album-about", "#album-nav"];
+  if (!a || !P) {
+    $("#album-hero").innerHTML = "";
+    $("#album-lede").innerHTML = a ? "This album's page arrives with the next data refresh." : "There's no album here. <a href=\"#albums\">See them all.</a>";
+    parts.forEach((sel) => ($(sel).closest("article, nav").hidden = true));
+    return;
+  }
+  parts.forEach((sel) => ($(sel).closest("article, nav").hidden = false));
+  document.title = `${a.album} · Records & Rebuttals`;
+
+  const bits = [esc(a.artist), a.release_year, a.requester ? `${esc(a.requester)}'s pick` : null, a.date ? fmtDate(a.date) : null].filter(Boolean);
+  $("#album-hero").innerHTML = `
+    <div class="hero">
+      ${cover(a)}
+      <div>
+        <h2>${esc(a.album)}</h2>
+        <p class="muted">${bits.join(" · ")}</p>
+        <p>${listenLinks(a)}.</p>
+      </div>
+    </div>`;
+  $("#album-lede").innerHTML = albumLede(a, P);
+
+  const scored = P.reviews.length > 0;
+  $("#album-scores-box").hidden = !scored;
+  if (scored) {
+    const track = (t) => (t ? esc(t) : "—");
+    const cols = [
+      { key: "listener", label: "Listener" },
+      { key: "score", label: "Score", num: true, html: (r) => scoreBar(r.score) },
+      { key: "vs_usual", label: "Vs. usual", num: true, html: (r) => signedScore(r.vs_usual) },
+      { key: "predicted", label: "Guessed", num: true, html: (r) => (r.predicted === null ? "—" : `<span class="${scoreClass(r.predicted)}">${fmt(r.predicted)}</span>`) },
+      { key: "favorite_track", label: "Best track", html: (r) => track(r.favorite_track) },
+      { key: "least_favorite_track", label: "Worst track", html: (r) => track(r.least_favorite_track) },
+    ];
+    renderTable($("#album-scores"), cols, P.reviews, { sortKey: "score" });
+  }
+  // Not scored yet: the model's guesses, as on the Predict page.
+  const upcoming = DATA.predictions?.upcoming?.find((u) => u.album_id === id);
+  $("#album-predict-box").hidden = scored || !upcoming;
+  if (!scored && upcoming) renderTable($("#album-predict"), predictionCols(), byListener(upcoming.predictions), { sortKey: "predicted" });
+
+  $("#album-about").innerHTML = albumAbout(a, P);
+
+  const i = DATA.albums.findIndex((x) => x.album_id === id);
+  const prev = DATA.albums[i - 1], next = DATA.albums[i + 1];
+  const link = (x, label) => (x ? `<a href="${albumHref(x.album_id)}"><small class="muted">${label}</small><br>${esc(x.album)}</a>` : "<span></span>");
+  $("#album-nav").innerHTML = link(prev, "← Previous pick") + link(next, "Next pick →");
+}
+
+// ---------------------------------------------------------------------------
 // Routing and boot
 // ---------------------------------------------------------------------------
 
@@ -962,16 +1087,35 @@ const PAGES = ["overview", "albums", "tracks", "predict", "listeners", "genres",
 const rendered = new Set();
 const RENDER = { overview: renderOverview, albums: renderAlbums, tracks: renderTracks, predict: renderPredict, listeners: renderListeners, genres: renderGenres, world: renderWorld, stats: renderStats };
 
+// "#albums" is a page; "#album/12" is album 12's page (under the Albums tab).
+function route() {
+  const hash = location.hash.slice(1);
+  const m = /^album\/(\d+)$/.exec(hash);
+  if (m) return { key: hash, page: "album", tab: "albums", draw: () => renderAlbum(+m[1]) };
+  const page = PAGES.includes(hash) ? hash : "overview";
+  return { key: page, page, tab: page, draw: RENDER[page] };
+}
+
+// Coming back to a page returns to where you were on it.
+const scrollAt = {};
+let current = null;
+
 function show() {
-  const page = PAGES.includes(location.hash.slice(1)) ? location.hash.slice(1) : "overview";
-  PAGES.forEach((p) => ($(`#${p}`).hidden = p !== page));
+  const r = route();
+  if (current) scrollAt[current] = window.scrollY;
+  [...PAGES, "album"].forEach((p) => ($(`#${p}`).hidden = p !== r.page));
   document.querySelectorAll("#tabs a").forEach((a) => {
-    if (a.getAttribute("href") === `#${page}`) a.setAttribute("aria-current", "page");
+    if (a.getAttribute("href") === `#${r.tab}`) a.setAttribute("aria-current", "page");
     else a.removeAttribute("aria-current");
   });
-  if (DATA && !rendered.has(page)) {
-    rendered.add(page);
-    RENDER[page]();
+  if (r.page !== "album") document.title = "Records & Rebuttals";
+  if (DATA && !rendered.has(r.key)) {
+    rendered.add(r.key);
+    r.draw();
+  }
+  if (DATA) {
+    window.scrollTo(0, scrollAt[r.key] ?? 0);
+    current = r.key;
   }
 }
 

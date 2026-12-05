@@ -321,4 +321,6 @@ def predictions(data: ClubData) -> dict[str, Any]:
         "own_pick": OWN_PICK,
         "factors": [{"key": f, "label": FACTOR_LABELS[f]} for f in FACTORS],
         "genres_per_album": GENRES_PER_ALBUM,
+        # Every hidden-album guess, for the album pages (build_payload moves it there).
+        "backtest": [{"album_id": r["album_id"], "listener": r["listener"], "predicted": r["predicted"]} for r in results],
     }
