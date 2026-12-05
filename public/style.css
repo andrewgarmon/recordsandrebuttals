@@ -5,12 +5,6 @@
 }
 
 .brand { font-weight: 700; }
-.theme-toggle {
-  padding: 0.15rem 0.45rem; margin: 0; width: auto;
-  font-size: 1rem; line-height: 1.2;
-  background: transparent; border: 1px solid var(--pico-muted-border-color);
-  color: inherit; box-shadow: none;
-}
 #tabs a[aria-current="page"] { font-weight: 700; text-decoration: underline; text-underline-offset: 0.35em; }
 
 .cards {
