@@ -246,8 +246,8 @@ function renderOverview() {
   const dates = DATA.albums.map((a) => a.date).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d || "")).sort();
   const since = dates.length ? ` since ${MONTHS[+dates[0].slice(5, 7) - 1]} ${dates[0].slice(0, 4)}` : "";
   const reviewed = DATA.albums.filter((a) => a.count > 0).length;
-  const perfect = o.max_score_count ? `<strong>${o.max_score_count}</strong> perfect ${SCALE.max}${o.max_score_count === 1 ? "" : "s"}` : `no perfect ${SCALE.max}s`;
-  const zeros = o.zero_score_count ? ` and <strong>${o.zero_score_count}</strong> zero${o.zero_score_count === 1 ? "" : "s"}` : "";
+  const perfect = o.max_score_count ? `<a href="#albums/perfect"><strong>${o.max_score_count}</strong> perfect ${SCALE.max}${o.max_score_count === 1 ? "" : "s"}</a>` : `no perfect ${SCALE.max}s`;
+  const zeros = o.zero_score_count ? ` and <a href="#albums/zero"><strong>${o.zero_score_count}</strong> zero${o.zero_score_count === 1 ? "" : "s"}</a>` : "";
   $("#overview-lede").innerHTML =
     `<strong>${o.listener_count}</strong> of us have reviewed <strong>${reviewed}</strong> albums${since}, ${plural(o.review_count, "score")} in all. ` +
     `The club averages <strong class="${scoreClass(o.mean)}">${fmt(o.mean)}</strong>, with ${perfect}${zeros}.`;
@@ -312,13 +312,36 @@ function renderAlbums() {
     { key: "count", label: "Scores", num: true, html: (r) => fmtInt(r.count) },
   ];
   const search = $("#album-search");
-  const draw = () => {
+  drawAlbumTable = () => {
     const q = search.value.trim().toLowerCase();
-    const rows = DATA.albums.filter((a) => !q || [a.artist, a.album, a.requester, ...(a.genres || []), ...(a.subgenres || [])].some((s) => (s || "").toLowerCase().includes(q)));
+    const f = ALBUM_FILTERS[albumFilter];
+    const rows = DATA.albums.filter((a) => (!f || f.test(a)) && (!q || [a.artist, a.album, a.requester, ...(a.genres || []), ...(a.subgenres || [])].some((s) => (s || "").toLowerCase().includes(q))));
     renderTable($("#album-table"), cols, rows, { sortKey: "mean" });
   };
-  search.oninput = draw;
-  draw();
+  search.oninput = drawAlbumTable;
+  drawAlbumTable();
+}
+
+// "#albums/perfect" and "#albums/zero" (linked from the Overview) narrow
+// Every album to albums someone scored at the top or bottom of the scale.
+// One album can hold more than one, so both counts are said.
+const filterSays = (n, scores, what) =>
+  `${n === 1 ? "The album" : `The <strong>${n}</strong> albums`} behind our ${scores === 1 ? `one ${what}` : `<strong>${scores}</strong> ${what}s`}.`;
+const ALBUM_FILTERS = {
+  perfect: { test: (a) => a.max === SCALE.max, says: (n) => filterSays(n, DATA.overview.max_score_count, `perfect ${SCALE.max}`) },
+  zero: { test: (a) => a.min === SCALE.min, says: (n) => filterSays(n, DATA.overview.zero_score_count, "zero") },
+};
+let albumFilter = null;
+let drawAlbumTable = () => {};
+
+function setAlbumFilter(name) {
+  albumFilter = ALBUM_FILTERS[name] ? name : null;
+  const note = $("#album-filter");
+  const f = ALBUM_FILTERS[albumFilter];
+  note.hidden = !f;
+  if (f) note.innerHTML = `${f.says(DATA.albums.filter(f.test).length)} <a href="#albums">Show every album</a>`;
+  drawAlbumTable();
+  if (f) note.closest("article").scrollIntoView({ block: "start" });
 }
 
 function renderTracks() {
@@ -684,6 +707,16 @@ function renderLength() {
   ], people(DATA.listeners).map((l) => ({ listener: l, ...L.listeners[l] })), { sortKey: "r" });
 }
 
+// "On this page" links to each article with a data-toc label. Buttons that
+// scroll, not #links: the hash is the page route.
+function renderToc(nav, page) {
+  const articles = [...page.querySelectorAll("article[data-toc]")];
+  nav.innerHTML = `<ul>${articles.map((_, i) => `<li><button type="button" data-i="${i}">${esc(articles[i].dataset.toc)}</button></li>`).join("")}</ul>`;
+  const smooth = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+  nav.querySelectorAll("button").forEach((b) =>
+    b.addEventListener("click", () => articles[+b.dataset.i].scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: "start" })));
+}
+
 function renderStats() {
   const s = DATA.stats;
   const sup = sups(s.superlatives);
@@ -696,6 +729,7 @@ function renderStats() {
     lines.push(`${whoS(sup.most_consistent)} is the most predictable scorer; ${whoS(sup.most_volatile)} is all over the place.`);
   if (sup.most_active.listeners.length) lines.push(`${whoS(sup.most_active)} has scored the most albums (${fmtInt(sup.most_active.value)}).`);
   $("#stats-lede").innerHTML = lines.join(" ");
+  renderToc($("#stats-toc"), $("#stats"));
 
   const L = people(DATA.listeners);
   heatmap("chart-matrix", L, people(DATA.requesters), (l, r) => DATA.listener_requester[l]?.[r] ?? null, { zmin: CMIN, zmax: CMAX });
@@ -716,6 +750,18 @@ function renderStats() {
     text: s.decades.map((d) => plural(d.album_count, "album")), textposition: "auto",
     marker: { color: s.decades.map((d) => d.mean), colorscale: RYG, cmin: CMIN, cmax: CMAX },
   }], { yaxis: { title: "Avg score", range: tightRange(s.decades.map((d) => d.mean)) } });
+  // Best and worst of each decade; the chart already says how each decade averages.
+  const scored = (ids) => (ids.length ? ALBUMS.get(ids[0]).mean : null);
+  const albumsCell = (ids) => ids.map((id) => {
+    const a = ALBUMS.get(id);
+    return `<a href="${albumHref(id)}">${esc(a.album)}</a> <strong class="${scoreClass(a.mean)}">${fmt(a.mean)}</strong><br><small class="muted">${esc(a.artist)}</small>`;
+  }).join("<br>") || "—";
+  renderTable($("#decade-table"), [
+    { key: "decade", label: "Decade" },
+    { key: "best_score", label: "Best", html: (r) => albumsCell(r.best_album_ids) },
+    // A decade with one album (or one tie) has no separate worst.
+    { key: "worst_score", label: "Worst", html: (r) => (r.album_count > 1 && r.best_score !== r.worst_score ? albumsCell(r.worst_album_ids) : "—") },
+  ], s.decades.map((d) => ({ ...d, best_score: scored(d.best_album_ids), worst_score: scored(d.worst_album_ids) })));
 
   const yc = s.year_correlation;
   $("#pearson").textContent = yc.pearson_r === null ? "" : `Across the club, ${lean(yc.pearson_r, "newer albums score higher", "older albums score higher")}.`;
@@ -1215,6 +1261,8 @@ function route() {
   const hash = location.hash.slice(1);
   const m = /^album\/(\d+)$/.exec(hash);
   if (m) return { key: hash, page: "album", tab: "albums", draw: () => renderAlbum(+m[1]) };
+  const f = /^albums(?:\/(\w+))?$/.exec(hash);
+  if (f) return { key: "albums", page: "albums", tab: "albums", draw: renderAlbums, after: () => setAlbumFilter(f[1] || null) };
   const page = PAGES.includes(hash) ? hash : "overview";
   return { key: page, page, tab: page, draw: RENDER[page] };
 }
@@ -1239,6 +1287,7 @@ function show() {
   if (DATA) {
     window.scrollTo(0, scrollAt[r.key] ?? 0);
     current = r.key;
+    r.after?.();
   }
 }
 

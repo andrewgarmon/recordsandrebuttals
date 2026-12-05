@@ -512,13 +512,17 @@ def decade_breakdown(data: ClubData, rows: list[dict[str, Any]]) -> list[dict[st
     for dec, members in groups.items():
         scores = [rv.score for m in members for rv in idx.by_album.get(m["album_id"], [])]
         years = [m["release_year"] for m in members if m["release_year"] is not None]
+        means = {str(m["album_id"]): m["mean"] for m in members if m["mean"] is not None}
         out.append(
             {
                 "decade": dec,
                 "album_count": len(members),
                 "review_count": len(scores),
                 "mean": mean(scores),
-                "album_mean": mean([m["mean"] for m in members if m["mean"] is not None]),
+                "album_mean": mean(list(means.values())),
+                # by club average; ties all listed, like the genre table's
+                "best_album_ids": [int(k) for k in _argbest(means, highest=True)],
+                "worst_album_ids": [int(k) for k in _argbest(means, highest=False)],
                 "_sort": min(years) if years else _decade_sort_key(dec),
             }
         )

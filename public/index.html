@@ -64,6 +64,7 @@
       </article>
       <article>
         <header>Every album</header>
+        <p id="album-filter" hidden></p>
         <input id="album-search" type="search" placeholder="Search artist, album, requester or genre" aria-label="Search albums">
         <div class="table-wrap"><table id="album-table" class="striped"></table></div>
       </article>
@@ -151,18 +152,21 @@
 
     <section id="stats" class="page" hidden>
       <p id="stats-lede" class="lede"></p>
-      <article><header>Who picks the best records?<small>What each person's picks average from everyone else. Their own scores don't count.</small></header><div class="table-wrap"><table id="requester-table" class="striped"></table></div></article>
-      <article><header>Whose picks each of us likes<small>Each row is a listener, each column whose pick it was.</small></header><div id="chart-matrix" class="chart"></div></article>
-      <article>
+      <nav id="stats-toc" class="toc" aria-label="On this page"></nav>
+      <article data-toc="Best pickers"><header>Who picks the best records?<small>What each person's picks average from everyone else. Their own scores don't count.</small></header><div class="table-wrap"><table id="requester-table" class="striped"></table></div></article>
+      <article data-toc="Whose picks we like"><header>Whose picks each of us likes<small>Each row is a listener, each column whose pick it was.</small></header><div id="chart-matrix" class="chart"></div></article>
+      <article data-toc="Who agrees">
         <header>Who agrees with whom<small>The typical gap between two people's scores on albums they both heard. Smaller means more alike.</small></header>
         <div id="chart-deviation" class="chart"></div>
       </article>
-      <div class="grid">
-        <article><header>How each decade does</header><div id="chart-decades" class="chart"></div></article>
-        <article><header>Old vs. new<small id="pearson"></small></header><div id="chart-years" class="chart"></div></article>
-      </div>
-      <article><header>Club timeline</header><div id="chart-timeline" class="chart"></div></article>
-      <article>
+      <article data-toc="Decades">
+        <header>How each decade does<small>Best and worst by club average.</small></header>
+        <div id="chart-decades" class="chart"></div>
+        <div class="table-wrap"><table id="decade-table" class="striped"></table></div>
+      </article>
+      <article data-toc="Old vs. new"><header>Old vs. new<small id="pearson"></small></header><div id="chart-years" class="chart"></div></article>
+      <article data-toc="Timeline"><header>Club timeline</header><div id="chart-timeline" class="chart"></div></article>
+      <article data-toc="Album length">
         <header>Album length<small id="length-r"></small></header>
         <p id="length-lede"></p>
         <div class="grid">
@@ -171,7 +175,7 @@
         </div>
         <div class="table-wrap"><table id="length-listeners" class="striped"></table></div>
       </article>
-      <article><header>Hottest takes<small>Scores furthest from what everyone else gave the same album.</small></header><div class="table-wrap"><table id="hot-takes" class="striped"></table></div></article>
+      <article data-toc="Hottest takes"><header>Hottest takes<small>Scores furthest from what everyone else gave the same album.</small></header><div class="table-wrap"><table id="hot-takes" class="striped"></table></div></article>
     </section>
 
     <!-- Each anniversary the master tab is copied and scores can be changed. -->
