@@ -31,6 +31,7 @@ import analytics  # noqa: E402
 import genres  # noqa: E402
 import pop_sources  # noqa: E402
 import revisits  # noqa: E402
+import spelling  # noqa: E402
 import validate  # noqa: E402
 import sheet_parser  # noqa: E402
 import world  # noqa: E402
@@ -116,7 +117,12 @@ def build(csv_text: str, *, previous: dict | None = None, lookup: bool = True,
     data, scale = pop_sources.attach(data, previous, http=pop_sources.default_http() if lookup else None)
     payload = analytics.build_payload(data)
     payload["revisits"] = revisits.revisits(master, parse_snapshots(master, snapshots or {}, today))
-    payload["validation"] = validate.validate(csv_text, snapshots or {}, today)  # shown at /validate
+    # Deezer's spelling of each album, for the sheet check (kept so later builds only look up new albums).
+    payload["spelling"] = spelling.spellings(
+        master, cache=spelling.cache_from_payload(previous),
+        get_json=genres.http_get_json if lookup else None, today=today,
+    )
+    payload["validation"] = validate.validate(csv_text, snapshots or {}, today, payload["spelling"])  # shown at /validate
     # Which sources make up popularity, and the scale the Worker scores
     # looked-up albums against (also written to its own KV key; see main).
     payload["popularity_sources"] = pop_sources.describe()
