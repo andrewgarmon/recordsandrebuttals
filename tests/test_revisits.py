@@ -48,8 +48,12 @@ def test_check_rejects_a_tab_from_later(master):
     year = revisits.club_years(master, date(2026, 12, 5))[0]
     assert revisits.check(sheet_parser.parse_csv(COPY_24_25), year) is None
     # The master itself (or any tab served in place of a missing one) holds albums from long after.
-    assert "dated after" in revisits.check(master, year)
+    later = MASTER + "".join(f"11/{d}/2026,Carol,Artist F,Six {d},2020,70,70,70,,\n" for d in range(1, 4))
+    assert "4 albums dated after 2025-06-23" == revisits.check(sheet_parser.parse_csv(later), year)
     assert revisits.check(sheet_parser.ClubData(), year) == "no albums"
+    # One stray late row (a typo, a row added to the copy) doesn't sink the year.
+    stray = COPY_24_25 + "1/1/2026,Bob,Artist X,Stray,2001,70,70,70,,\n"
+    assert revisits.check(sheet_parser.parse_csv(stray), year) is None
 
 
 def test_match_by_row_then_by_name(master):
@@ -93,7 +97,7 @@ def test_later_copy_counts_earlier_years_separately(master):
 
 
 def test_build_adds_revisits(master):
-    wrong_tab = MASTER + "11/20/2026,Carol,Artist F,Six,2020,70,70,70,,\n"
+    wrong_tab = MASTER + "".join(f"11/{d}/2026,Carol,Artist F,Six {d},2020,70,70,70,,\n" for d in range(1, 5))
     payload = build_data.build(MASTER, lookup=False, snapshots={"Albums 24-25": COPY_24_25, "Albums 25-26": wrong_tab},
                                today=date(2026, 12, 5))
     tabs = [s["tab"] for s in payload["revisits"]["snapshots"]]
