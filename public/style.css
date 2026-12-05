@@ -54,6 +54,8 @@ th[data-dir="asc"]::after { content: " ↑"; visibility: visible; }
 @media (max-width: 576px) { .predict-lookup { grid-template-columns: 1fr; } .predict-lookup button { width: 100%; } }
 .lookup-note { font-size: 0.9rem; color: var(--pico-muted-color); }
 .why { font-size: 0.85rem; color: var(--pico-muted-color); }
+/* On a phone the table scrolls sideways rather than stacking the reasons one word per line. */
+.why { display: inline-block; min-width: 13rem; }
 .why .up { color: var(--rr-good); }
 .why .down { color: var(--rr-bad); }
 

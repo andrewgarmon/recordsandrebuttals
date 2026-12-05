@@ -90,6 +90,25 @@ def pearson(xs: Sequence[float], ys: Sequence[float]) -> float | None:
     return sxy / math.sqrt(sxx * syy)
 
 
+def trend_line(xs: Sequence[float], ys: Sequence[float], fit_xs: Sequence[float] | None = None) -> dict[str, Any] | None:
+    """The least-squares line through the points, as its two ends for a chart.
+
+    ``fit_xs`` is what the line is fit on when the chart's axis is a
+    transform of ``xs`` (log listeners on a log axis); the ends are given in
+    ``xs`` units. None with fewer than 3 points or no spread."""
+    fx = list(fit_xs if fit_xs is not None else xs)
+    if len(fx) != len(ys) or len(fx) < 3:
+        return None
+    mx, my = _fmean(fx), _fmean(ys)
+    sxx = sum((x - mx) ** 2 for x in fx)
+    if sxx == 0:
+        return None
+    slope = sum((x - mx) * (y - my) for x, y in zip(fx, ys)) / sxx
+    lo, hi = min(range(len(fx)), key=fx.__getitem__), max(range(len(fx)), key=fx.__getitem__)
+    at = lambda i: my + slope * (fx[i] - mx)  # noqa: E731
+    return {"x": [xs[lo], xs[hi]], "y": [at(lo), at(hi)]}
+
+
 def _argbest(items: dict[str, float], *, highest: bool) -> list[str]:
     """All keys tied for the highest (or lowest) value."""
     if not items:
@@ -525,6 +544,7 @@ def year_correlation(rows: list[dict[str, Any]]) -> dict[str, Any]:
     ]
     return {
         "pearson_r": pearson([p["release_year"] for p in points], [p["mean"] for p in points]),
+        "trend": trend_line([p["release_year"] for p in points], [p["mean"] for p in points]),
         "points": points,
     }
 
@@ -796,6 +816,7 @@ def world_comparison(data: ClubData, rows: list[dict[str, Any]]) -> dict[str, An
         "popularity": {
             "album_count": len(pop),
             "pearson_r": r_or_none([r["mean"] for r in pop], [log_pop[r["album_id"]] for r in pop]),
+            "trend": trend_line([r["listeners"] for r in pop], [r["mean"] for r in pop], [log_pop[r["album_id"]] for r in pop]),
             "median_listeners": median([float(r["listeners"]) for r in pop]),
             "deep_cut_below": DEEP_CUT_BELOW,
             "bands": bands,
@@ -808,6 +829,7 @@ def world_comparison(data: ClubData, rows: list[dict[str, Any]]) -> dict[str, An
             "album_count": len(comm),
             "min_votes": WORLD_MIN_VOTES,
             "pearson_r": r_or_none([r["mean"] for r in comm], [r["community"] for r in comm]),
+            "trend": trend_line([r["community"] for r in comm], [r["mean"] for r in comm]),
             "avg_gap": gap,
             "we_loved_more": [d for d in rel if d["delta"] > 0][:WORLD_GAPS_N],
             "world_loved_more": [d for d in rel[::-1] if d["delta"] < 0][:WORLD_GAPS_N],
@@ -870,6 +892,7 @@ def length_breakdown(data: ClubData, rows: list[dict[str, Any]]) -> dict[str, An
         "shortest_ids": [int(k) for k in _argbest(lengths, highest=False)],
         "pearson_r": pearson([r["mean"] for r in scored], [minutes[r["album_id"]] for r in scored])
         if len(scored) >= WORLD_MIN_SHARED else None,
+        "trend": trend_line([minutes[r["album_id"]] for r in scored], [r["mean"] for r in scored]),
         "bands": bands,
         "listeners": listeners,
         "superlatives": {"likes_them_long": pick(True), "likes_them_short": pick(False)},

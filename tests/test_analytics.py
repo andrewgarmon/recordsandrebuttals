@@ -332,3 +332,15 @@ def test_empty_payload():
     assert payload["stats"]["superlatives"]["harshest"]["listeners"] == []
     assert payload["inactive_listeners"] == []
     json.dumps(payload, allow_nan=False)
+
+
+def test_trend_line_ends_and_log_fit():
+    import analytics
+
+    t = analytics.trend_line([1, 2, 3, 4], [10, 20, 30, 40])
+    assert t == {"x": [1, 4], "y": [10.0, 40.0]}
+    # Fit on log10(x), ends still in x units (a log axis draws it straight).
+    t = analytics.trend_line([10, 100, 1000], [1, 2, 3], fit_xs=[1, 2, 3])
+    assert t["x"] == [10, 1000] and t["y"] == [1.0, 3.0]
+    assert analytics.trend_line([1, 2], [3, 4]) is None
+    assert analytics.trend_line([5, 5, 5], [1, 2, 3]) is None
