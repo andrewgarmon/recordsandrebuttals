@@ -129,3 +129,9 @@ def test_fetch_snapshots_skips_missing_tabs_without_the_url(monkeypatch, capsys)
     got = build_data.fetch_snapshots("secret-id", MASTER, date(2026, 12, 5))
     assert list(got) == ["Albums 24-25"]
     assert "secret-id" not in capsys.readouterr().err
+
+
+def test_build_names_unmatched_rows(capsys):
+    extra = COPY_24_25 + "6/1/2024,Alice,Nobody,Ghost Row,1999,70,70,70,,\n"
+    build_data.build(MASTER, lookup=False, snapshots={"Albums 24-25": extra}, today=date(2026, 12, 5))
+    assert "row 4 (Nobody - Ghost Row)" in capsys.readouterr().err
