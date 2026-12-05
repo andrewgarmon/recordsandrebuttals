@@ -72,7 +72,10 @@ def test_reuses_lookups_from_previous_build(tmp_path, raw_csv, monkeypatch):
          "world_checked": TODAY, "listeners": 1, "listeners_checked": TODAY, "release_groups": ["rg-4"],
          "popularity_sources": {"deezer": {"value": 700_000, "checked": TODAY}}},
     ]
-    prev.write_text(json.dumps({"albums": rows}))
+    # Deezer spellings (for the sheet check) are reused too.
+    spelled = {genres.album_key(r["artist"], r["album"]): {"artist": r["artist"], "album": r["album"], "tracks": [], "checked": TODAY}
+               for r in rows}
+    prev.write_text(json.dumps({"albums": rows, "spelling": spelled}))
     out, scale_out = tmp_path / "club-data.json", tmp_path / "scale.json"
     assert build_data.main(["--csv", str(src), "--out", str(out), "--scale-out", str(scale_out), "--previous", str(prev)]) == 0
     payload = json.loads(out.read_text())

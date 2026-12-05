@@ -19,8 +19,10 @@ import statistics
 from datetime import date, timedelta
 from typing import Any
 
+import genres
 import revisits
 import sheet_parser
+import spelling
 from sheet_parser import AVERAGE_COLUMN, SheetFormatError, _Layout, _normalize_header, _parse_date, _parse_score
 
 MASTER = "master tab"
@@ -92,13 +94,19 @@ def _edit_distance(a: str, b: str) -> int:
     return prev[-1]
 
 
-def validate(master_csv: str, copies: dict[str, str] | None = None, today: date | None = None) -> dict[str, Any]:
-    """Every issue found, master tab first, then each copy in year order."""
+def validate(master_csv: str, copies: dict[str, str] | None = None, today: date | None = None,
+             spellings: dict[str, dict[str, Any]] | None = None) -> dict[str, Any]:
+    """Every issue found, master tab first, then each copy in year order.
+
+    ``spellings`` is Deezer's spelling of each album (``spelling.spellings``),
+    for catching misspelled artists, titles and track picks.
+    """
     today = today or date.today()
     issues: list[dict[str, Any]] = []
     tabs: list[dict[str, Any]] = []
     layout, rows, half = _album_rows(master_csv)
     issues += _check_master(layout, rows, half, today)
+    issues += _check_spelling(layout, rows, spellings or {})
     tabs.append({"tab": MASTER, "rows": len(rows), "status": "checked"})
 
     master = sheet_parser.parse_csv(master_csv)
@@ -210,6 +218,40 @@ def _check_master(layout: _Layout, rows: list[_Row], half: list[_Row], today: da
         avg = _parse_score(r.average)
         if avg is not None and given and abs(avg - statistics.fmean(given)) > AVERAGE_SLACK:
             out.append(_issue(MASTER, r, "check", AVERAGE_COLUMN, f"Says {r.average}, but the scores average {statistics.fmean(given):.1f}", r.average))
+    return out
+
+
+def _check_spelling(layout: _Layout, rows: list[_Row], spellings: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
+    """Names that are close to Deezer's but not the same: likely typos.
+
+    Capitals, punctuation, accents and bracketed notes ("(Remastered)") don't
+    count, and neither does a shorter credit ("Paul McCartney" for "Paul &
+    Linda McCartney") or a track named by part of its title.
+    """
+    out = []
+    for r in rows:
+        found = spellings.get(genres.album_key(r.meta("Artist"), r.meta("Album")))
+        if not found or not found.get("artist"):
+            continue
+        if not spelling.same_name(r.meta("Artist"), found["artist"]):
+            out.append(_issue(MASTER, r, "check", "Artist", f"Deezer spells it “{found['artist']}”", r.meta("Artist")))
+        if not spelling.same_name(r.meta("Album"), found["album"]):
+            out.append(_issue(MASTER, r, "check", "Album", f"Deezer spells it “{spelling.plain_title(found['album'])}”", r.meta("Album")))
+        tracks = found.get("tracks") or []
+        if not tracks:
+            continue
+        for name, (_, fi, li) in layout.listeners.items():
+            for i in (fi, li):
+                pick = r.cells[i] if i is not None else ""
+                if not pick:
+                    continue
+                p = spelling.bare(pick)
+                # The real name, or part of it ("Can It Be All So Simple" for "... / Intermission").
+                if any(p in spelling.bare(t) or spelling.bare(t) in p for t in tracks):
+                    continue
+                score, best = max((spelling.similarity(p, spelling.bare(t)), t) for t in tracks)
+                if score >= spelling.TRACK_LIKELY:
+                    out.append(_issue(MASTER, r, "check", name, f"Track looks like “{spelling.plain_title(best)}” on Deezer", pick))
     return out
 
 
