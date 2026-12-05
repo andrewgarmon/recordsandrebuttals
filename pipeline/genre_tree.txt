@@ -14,18 +14,21 @@
 #   4. otherwise the same steps for its parent, then grandparent, up this tree.
 # So this file is only needed for names the rules don't place, or to show
 # where a genre sits ("Rock > Alternative Rock > Shoegaze") on album pages.
-# Names not listed here still work through steps 2-3.
+# Names not listed here still work through steps 2-3, so list only genres
+# the club actually uses: /validate names any it can't place.
 #
 # Pins name a site genre: Alternative, Rock, Metal, Pop, Rap/Hip Hop, R&B,
 # Soul & Funk, Country, Folk, Jazz, Blues, Electro, Reggae, Latin Music,
 # African Music, World, Classical, Singer & Songwriter.
 #
-# RYM's top-level genres, with pins where the rules can't tell:
+# RYM's top-level genres (rateyourmusic.com/genres), some renamed shorter,
+# as parents for the genres we use. Add a genre under its parent when needed.
 Ambient
 Blues
-Classical Music
+Classical
 Country
 Dance
+Easy Listening
 Electronic
 Experimental = Alternative
 Folk
@@ -33,14 +36,17 @@ Hip Hop
 Industrial & Noise = Electro
 Jazz
 Metal
-Musical Theatre and Entertainment = Pop
+Musical Theatre = Pop
 New Age = Electro
 Pop
 Psychedelia = Rock
 Punk
-R&B
+R&B / Soul / Funk
+Reggae
 Regional Music = World
 Rock
+# Regional scenes (East Coast Hip Hop, Madchester, ...): no pin, since each
+# scene's own name usually says which genre it belongs to.
+Scenes
 Singer-Songwriter
-Ska
 Spoken Word
