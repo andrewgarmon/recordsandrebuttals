@@ -346,3 +346,51 @@ def test_trend_line_ends_and_log_fit():
     assert t["x"] == [10, 1000] and t["y"] == [1.0, 3.0]
     assert analytics.trend_line([1, 2], [3, 4]) is None
     assert analytics.trend_line([5, 5, 5], [1, 2, 3]) is None
+
+
+def test_album_pages_rank_reviews_and_guesses(club):
+    guesses = [{"album_id": 1, "listener": "Bob", "predicted": 75.0}, {"album_id": 1, "listener": "Carol", "predicted": 85.0}]
+    pages = analytics.album_pages(club, guesses)
+    assert set(pages) == {"1", "2", "3", "4"}
+    p1 = pages["1"]
+    # Averages: 3 = 86.7, 1 = 2 = 80 (shared place), 4 = 50.
+    assert (pages["3"]["rank"], p1["rank"], pages["2"]["rank"], pages["4"]["rank"]) == (1, 2, 2, 4)
+    assert p1["ranked"] == 4
+    assert [r["listener"] for r in p1["reviews"]] == ["Alice", "Carol", "Bob"]  # highest score first
+    alice = p1["reviews"][0]
+    assert alice["score"] == 90 and alice["usual"] == approx(60) and alice["vs_usual"] == approx(30)
+    assert alice["predicted"] is None
+    # Bob gave 70, Carol 80; the model guessed 75 and 85.
+    assert p1["predicted_mean"] == approx(80) and p1["predicted_actual_mean"] == approx(75) and p1["predicted_count"] == 2
+    assert pages["2"]["predicted_mean"] is None and pages["2"]["predicted_count"] == 0
+
+
+def test_album_pages_shared_tracks_and_unscored_album():
+    albums = [Album(1, "A", "B"), Album(2, "A", "Next")]
+    reviews = [
+        Review(1, "X", 80, "Song", "Dud"), Review(1, "Y", 70, "Song", "Dud"),
+        Review(1, "Z", 60, "Other", "Dud"),
+    ]
+    pages = analytics.album_pages(ClubData(albums, reviews, ["X", "Y", "Z"]))
+    assert pages["1"]["shared"] == [
+        {"side": "favorite", "track": "Song", "listeners": ["X", "Y"]},
+        {"side": "least_favorite", "track": "Dud", "listeners": ["X", "Y", "Z"]},
+    ]
+    assert pages["2"] == {
+        "rank": None, "ranked": 1, "reviews": [], "predicted_mean": None, "predicted_actual_mean": None,
+        "predicted_count": 0, "shared": [], "popularity_band": None,
+    }
+
+
+def test_album_pages_name_the_popularity_band():
+    albums = [Album(1, "A", "B", popularity=80.0)]
+    assert analytics.album_pages(ClubData(albums, [], []))["1"]["popularity_band"] == "Massive"
+
+
+def test_payload_album_pages_take_the_backtest():
+    albums = [Album(i, "A", f"Album {i}", requester="X" if i % 2 else "Y") for i in range(1, 8)]
+    reviews = [Review(i, lst, 50 + 5 * i + (10 if lst == "X" else 0)) for i in range(1, 8) for lst in ("X", "Y")]
+    payload = analytics.build_payload(ClubData(albums, reviews, ["X", "Y"]))
+    assert "backtest" not in payload["predictions"]
+    guessed = [r for p in payload["album_pages"].values() for r in p["reviews"] if r["predicted"] is not None]
+    assert guessed  # the backtest landed on the album pages

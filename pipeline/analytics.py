@@ -20,13 +20,14 @@ from __future__ import annotations
 import math
 import statistics
 from collections import defaultdict
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
 from sheet_parser import Album, ClubData, Review
 
 import predict
 from albumfacts import LENGTH_BANDS, POPULARITY_BANDS
+from popularity import band as popularity_band
 
 SCORE_MAX = 100  # top of the scoring scale; "perfect" scores equal this
 SCORE_MIN = 0
@@ -46,6 +47,7 @@ WORLD_GAPS_N = 8
 # Band definitions live in src/albumfacts.py, shared with the Worker's live lookup.
 DEEP_CUT_BELOW = POPULARITY_BANDS[1][0]  # "deep cuts" in the picker stats
 UNKNOWN = "Unknown"
+SHARED_TRACK_MIN = 2  # an album page calls out a track this many members named
 
 
 # --------------------------------------------------------------------------
@@ -899,6 +901,71 @@ def length_breakdown(data: ClubData, rows: list[dict[str, Any]]) -> dict[str, An
     }
 
 
+# --------------------------------------------------------------------------
+# Album pages
+# --------------------------------------------------------------------------
+
+
+def album_pages(data: ClubData, guesses: Iterable[Mapping[str, Any]] = ()) -> dict[str, dict[str, Any]]:
+    """What each album's own page shows, keyed by album id (as a string).
+
+    ``rank`` is the album's place by club average (1 is the best; ties
+    share a place) among ``ranked`` scored albums. Each review carries the
+    member's tracks, their usual score (mean over all their scores) and,
+    from ``guesses`` (the model's backtest, which never saw the album), what
+    it guessed they'd give. ``shared`` lists tracks that more than one
+    member named, favorite or least favorite.
+    """
+    idx = _index(data)
+    guessed = {(g["album_id"], g["listener"]): g["predicted"] for g in guesses}
+    usual = {lst: mean([r.score for r in rs]) for lst, rs in idx.by_listener.items()}
+    means = {aid: mean([r.score for r in rs]) for aid, rs in idx.by_album.items() if rs}
+    ordered = sorted(means.values(), reverse=True)
+    pages: dict[str, dict[str, Any]] = {}
+    for a in data.albums:
+        rs = idx.by_album.get(a.album_id, [])
+        reviews = sorted(
+            (
+                {
+                    "listener": r.listener,
+                    "score": r.score,
+                    "favorite_track": r.favorite_track,
+                    "least_favorite_track": r.least_favorite_track,
+                    "usual": usual[r.listener],
+                    "vs_usual": r.score - usual[r.listener],
+                    "predicted": guessed.get((a.album_id, r.listener)),
+                }
+                for r in rs
+            ),
+            key=lambda r: (-r["score"], r["listener"]),
+        )
+        shared = []
+        for side, field_ in (("favorite", "favorite_track"), ("least_favorite", "least_favorite_track")):
+            who: dict[str, list[str]] = defaultdict(list)
+            for r in reviews:
+                if r[field_]:
+                    who[r[field_]].append(r["listener"])
+            shared += [
+                {"side": side, "track": t, "listeners": sorted(ls)}
+                for t, ls in sorted(who.items(), key=lambda kv: (-len(kv[1]), kv[0]))
+                if len(ls) >= SHARED_TRACK_MIN
+            ]
+        guessed_reviews = [r for r in reviews if r["predicted"] is not None]
+        m = means.get(a.album_id)
+        pages[str(a.album_id)] = {
+            "rank": ordered.index(m) + 1 if m is not None else None,
+            "ranked": len(ordered),
+            "reviews": reviews,
+            # What the model guessed for the members it predicts, and what those members gave.
+            "predicted_mean": mean([r["predicted"] for r in guessed_reviews]),
+            "predicted_actual_mean": mean([r["score"] for r in guessed_reviews]),
+            "predicted_count": len(guessed_reviews),
+            "shared": shared,
+            "popularity_band": popularity_band(a.popularity) if a.popularity is not None else None,
+        }
+    return pages
+
+
 def build_payload(data: ClubData) -> dict[str, Any]:
     """Everything the frontend needs, as one JSON-ready dict."""
     rows = album_stats(data)
@@ -906,6 +973,8 @@ def build_payload(data: ClubData) -> dict[str, Any]:
     deviation = deviation_matrix(data)
     profiles = listener_profiles(data, matrix=matrix, deviation=deviation)
     idx = _index(data)
+    preds = predict.predictions(data)
+    guesses = preds.pop("backtest")
     payload = {
         "score_scale": {"min": SCORE_MIN, "max": SCORE_MAX},
         "listeners": idx.listeners,
@@ -930,6 +999,7 @@ def build_payload(data: ClubData) -> dict[str, Any]:
         "genres": genre_breakdown(data, rows),
         "world": world_comparison(data, rows),
         "length": length_breakdown(data, rows),
-        "predictions": predict.predictions(data),
+        "predictions": preds,
+        "album_pages": album_pages(data, guesses),
     }
     return round_floats(payload)
