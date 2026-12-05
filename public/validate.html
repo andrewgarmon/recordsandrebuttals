@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Sheet check · Records &amp; Rebuttals</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💿</text></svg>">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2.0.6/css/pico.min.css">
+  <link rel="stylesheet" href="/style.css">
+  <script>try { const t = localStorage.getItem("theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch (e) {}</script>
+  <script defer src="/validate.js"></script>
+</head>
+<body>
+  <!-- Not linked from the site on purpose: a page for whoever keeps the sheet tidy. -->
+  <header class="container">
+    <nav><ul><li><a href="/" class="brand">Records &amp; Rebuttals</a></li></ul></nav>
+  </header>
+  <main class="container">
+    <h2>Sheet check</h2>
+    <p id="status" aria-busy="true">Checking the latest build…</p>
+    <p id="lede" class="lede" hidden></p>
+    <div id="tabs-out"></div>
+  </main>
+  <footer class="container"><small id="footer"></small></footer>
+</body>
+</html>

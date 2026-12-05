@@ -114,6 +114,10 @@ details > summary { color: var(--pico-primary); }
 #album-about .tag { margin-right: 0.25rem; }
 
 .nowrap { white-space: nowrap; }
+.sheet-issues { padding-left: 0; }
+.sheet-issues > li { list-style: none; margin-bottom: 1rem; }
+.sheet-issues ul { margin: 0.25rem 0 0; }
+.sheet-issues ul li { list-style: disc; margin-bottom: 0.15rem; }
 .brand { white-space: nowrap; }
 header nav { flex-wrap: wrap; }
 .score-good { color: var(--rr-good); }
