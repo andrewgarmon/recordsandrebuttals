@@ -14,7 +14,7 @@ costs almost no CPU. art.py is plain Python, tested without the runtime.
 
 import asyncio
 import json
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, quote, urlparse
 
 from js import caches
 from workers import Response, WorkerEntrypoint, fetch
@@ -24,6 +24,10 @@ import art
 
 CLUB_DATA_TTL = 300  # 5 minutes
 CLUB_DATA_KEY = "club-data"
+# Written by the refresh after club-data: the build's generated_at. The edge
+# cache is keyed on it, so a new build is served as soon as KV has it rather
+# than when the cached copy expires.
+CLUB_DATA_VERSION_KEY = "club-data-version"
 POPULARITY_SCALE_KEY = "popularity-scale"  # written next to club-data by the refresh Action
 ART_TTL = 7 * 24 * 3600  # 7 days (edge cache, when R2 isn't bound)
 ART_MISS_TTL = 24 * 3600  # remember "no cover found" for a day
@@ -156,27 +160,46 @@ class Default(WorkerEntrypoint):
     # -- /api/club-data ----------------------------------------------------
 
     async def club_data(self, request):
-        cache_key = f"{urlparse(request.url).scheme}://{urlparse(request.url).netloc}/api/club-data"
-        return await _cached(cache_key, self._build_club_data)
+        url = urlparse(request.url)
+        kv = _env(self.env, "CLUB_DATA")
+        version = None
+        if kv is not None:
+            v = await kv.get(CLUB_DATA_VERSION_KEY)
+            if v is not None and str(v) not in ("", "undefined"):
+                version = str(v)
+        cache_key = f"{url.scheme}://{url.netloc}/api/club-data"
+        if version:
+            cache_key += f"?v={quote(version, safe='')}"
+        cache = caches.default
+        hit = await cache.match(cache_key)
+        if hit is not None and str(hit) != "undefined":
+            return Response(hit)
+        resp, body = await self._build_club_data()
+        # KV may hand out the new version before the new data reaches this
+        # place: then serve what's there, but don't file it under the new version.
+        if resp.status in (200, 404) and (version is None or version in body):
+            await cache.put(cache_key, resp.js_object.clone())
+        return resp
 
     async def _build_club_data(self):
         kv = _env(self.env, "CLUB_DATA")
         if kv is None:
-            return _json_response({"error": "CLUB_DATA KV namespace is not bound"}, status=500)
+            return _json_response({"error": "CLUB_DATA KV namespace is not bound"}, status=500), ""
         body = await kv.get(CLUB_DATA_KEY)
         if body is None or str(body) in ("", "undefined"):
             return _json_response(
                 {"error": "No club data yet. Run the 'Refresh club data' GitHub Action."},
                 status=503,
-            )
+            ), ""
         # Pass the stored JSON straight through: parsing it would only cost CPU.
+        body = str(body)
         return Response(
-            str(body),
+            body,
             headers={
                 "content-type": "application/json; charset=utf-8",
                 "cache-control": f"public, max-age={CLUB_DATA_TTL}",
             },
-        )
+        ), body
 
     # -- /api/album-lookup -------------------------------------------------
 

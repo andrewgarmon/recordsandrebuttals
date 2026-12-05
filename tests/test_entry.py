@@ -142,11 +142,27 @@ def test_club_data_passes_kv_json_through_and_caches(entry):
     assert json.loads(resp.body) == {"overview": {"album_count": 4}}
     assert resp.headers["content-type"].startswith("application/json")
     assert resp.headers["cache-control"] == "public, max-age=300"
-    # Second request comes from the edge cache (query string ignored), not KV.
+    # Second request comes from the edge cache (query string ignored), not KV:
+    # only the small version key is read again.
     again = call(entry, "https://x.test/api/club-data", CLUB_DATA=kv)
     assert again.body == resp.body
-    assert kv.gets == 1
+    assert kv.gets == 3  # version, data, version
     assert entry._test.calls == []  # no outbound fetches
+
+
+def test_club_data_new_version_skips_the_cached_copy(entry):
+    kv = FakeKV({"club-data": '{"generated_at": "v1"}', "club-data-version": "v1"})
+    assert json.loads(call(entry, "https://x.test/api/club-data", CLUB_DATA=kv).body) == {"generated_at": "v1"}
+    assert list(entry._test.cache.store) == ["https://x.test/api/club-data?v=v1"]
+    kv.data.update({"club-data": '{"generated_at": "v2"}', "club-data-version": "v2"})
+    assert json.loads(call(entry, "https://x.test/api/club-data", CLUB_DATA=kv).body) == {"generated_at": "v2"}
+
+
+def test_club_data_not_cached_under_a_version_it_doesnt_carry(entry):
+    # KV handed out the new version before the new data: serve it, don't file it.
+    kv = FakeKV({"club-data": '{"generated_at": "v1"}', "club-data-version": "v2"})
+    assert call(entry, "https://x.test/api/club-data", CLUB_DATA=kv).status == 200
+    assert entry._test.cache.store == {}
 
 
 def test_album_art_requires_params(entry):
