@@ -233,7 +233,9 @@ def test_genre_breakdown():
     assert g["superlatives"]["most_loved"]["genres"] == ["Rap/Hip Hop"]
     assert g["superlatives"]["least_loved"]["genres"] == ["Rock"]
     assert g["superlatives"]["most_picked"]["genres"] == ["Rap/Hip Hop", "Rock"]  # tie kept
-    assert g["superlatives"]["most_varied_picker"] == {"requesters": ["B", "C"], "value": 2.0}
+    assert g["superlatives"]["most_varied_picker"] == {
+        "requesters": ["B", "C"], "value": 2.0, "active": {"requesters": ["B", "C"], "value": 2.0},
+    }
     assert g["by_requester"]["C"] == {"Rap/Hip Hop": 2, "Other": 1}
 
 

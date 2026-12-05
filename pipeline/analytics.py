@@ -34,6 +34,7 @@ TOP_N = 25
 BOTTOM_N = 10
 SPREAD_N = 10
 HOT_TAKES_N = 10
+ACTIVE_WINDOW = 10  # members who scored or picked none of the last this-many albums count as inactive
 GENRE_MIN_ALBUMS = 3  # genres with fewer albums fold into "Other" in charts
 GENRE_MAX = 7  # at most this many named genres in charts (+ "Other")
 GENRE_MIN_REVIEWS = 3  # a listener's favorite genre needs this many of their scores
@@ -108,6 +109,16 @@ def _argbest(items: dict[str, float], *, highest: bool) -> list[str]:
     return sorted(k for k, v in items.items() if v == best)
 
 
+def _pick(values: dict[str, float], *, highest: bool, key: str = "listeners", inactive: Iterable[str] | None = None) -> dict[str, Any]:
+    """The names tied for best and their value. With `inactive`, also the
+    winner among everyone else under "active", for the site's active-only view."""
+    names = _argbest(values, highest=highest)
+    out: dict[str, Any] = {key: names, "value": values[names[0]] if names else None}
+    if inactive is not None:
+        out["active"] = _pick({k: v for k, v in values.items() if k not in set(inactive)}, highest=highest, key=key)
+    return out
+
+
 def round_floats(obj: Any, digits: int = ROUND_DIGITS) -> Any:
     """Round every float in a nested structure (for serialization only)."""
     t = type(obj)
@@ -160,6 +171,12 @@ class _Index:
             {a.requester for a in data.albums if a.requester},
             key=lambda n: (self.listeners.index(n) if n in self.listeners else len(self.listeners), n),
         )
+        # Members who neither scored nor picked any of the latest albums
+        # (the upcoming pick included).
+        recent = sorted(self.albums)[-ACTIVE_WINDOW:]
+        seen_lately = {self.albums[aid].requester for aid in recent}
+        seen_lately.update(r.listener for aid in recent for r in self.by_album[aid])
+        self.inactive: list[str] = [l for l in self.listeners if l not in seen_lately]
 
     def requester_of(self, album_id: int) -> str | None:
         return self.albums[album_id].requester
@@ -425,15 +442,15 @@ def listener_profiles(
 # --------------------------------------------------------------------------
 
 
-def superlatives(profiles: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
+def superlatives(profiles: dict[str, dict[str, Any]], inactive: Iterable[str] | None = None) -> dict[str, dict[str, Any]]:
     active = {l: p for l, p in profiles.items() if p["review_count"] > 0}
     avg = {l: p["avg_given"] for l, p in active.items()}
     spread = {l: p["stdev_given"] for l, p in active.items() if p["stdev_given"] is not None}
     count = {l: float(p["review_count"]) for l, p in active.items()}
+    inactive = None if inactive is None else list(inactive)
 
     def pick(values: dict[str, float], highest: bool) -> dict[str, Any]:
-        names = _argbest(values, highest=highest)
-        return {"listeners": names, "value": values[names[0]] if names else None}
+        return _pick(values, highest=highest, inactive=inactive)
 
     return {
         "harshest": pick(avg, highest=False),
@@ -664,8 +681,7 @@ def genre_breakdown(data: ClubData, rows: list[dict[str, Any]]) -> dict[str, Any
         return {"genres": names, "value": values[names[0]] if names else None}
 
     def pick_requester(values: dict[str, float]) -> dict[str, Any]:
-        names = _argbest(values, highest=True)
-        return {"requesters": names, "value": values[names[0]] if names else None}
+        return _pick(values, highest=True, key="requesters", inactive=idx.inactive)
 
     return {
         "genres": genres,
@@ -779,8 +795,7 @@ def world_comparison(data: ClubData, rows: list[dict[str, Any]]) -> dict[str, An
     requesters.sort(key=lambda r: (r["median_listeners"] is None, r["median_listeners"] or 0, r["requester"]))
 
     def pick(values: dict[str, float], highest: bool, key: str = "listeners") -> dict[str, Any]:
-        names = _argbest(values, highest=highest)
-        return {key: names, "value": values[names[0]] if names else None}
+        return _pick(values, highest=highest, key=key, inactive=idx.inactive)
 
     pop_r = {l: v["popularity_r"] for l, v in listeners.items() if v["popularity_r"] is not None}
     comm_r = {l: v["community_r"] for l, v in listeners.items() if v["community_r"] is not None}
@@ -852,8 +867,7 @@ def length_breakdown(data: ClubData, rows: list[dict[str, Any]]) -> dict[str, An
     by_r = {l: v["r"] for l, v in listeners.items() if v["r"] is not None}
 
     def pick(highest: bool) -> dict[str, Any]:
-        names = _argbest(by_r, highest=highest)
-        return {"listeners": names, "value": by_r[names[0]] if names else None}
+        return _pick(by_r, highest=highest, inactive=idx.inactive)
 
     lengths = {str(aid): m for aid, m in minutes.items()}
     tracks = [r["track_count"] for r in timed if r["track_count"]]
@@ -882,6 +896,8 @@ def build_payload(data: ClubData) -> dict[str, Any]:
     payload = {
         "score_scale": {"min": SCORE_MIN, "max": SCORE_MAX},
         "listeners": idx.listeners,
+        "inactive_listeners": idx.inactive,
+        "active_window": ACTIVE_WINDOW,
         "requesters": idx.requesters,
         "overview": overview(data, rows),
         "albums": rows,
@@ -891,7 +907,7 @@ def build_payload(data: ClubData) -> dict[str, Any]:
         "deviation": deviation,
         "profiles": profiles,
         "stats": {
-            "superlatives": superlatives(profiles),
+            "superlatives": superlatives(profiles, idx.inactive),
             "requesters": requester_leaderboard(data),
             "decades": decade_breakdown(data, rows),
             "year_correlation": year_correlation(rows),
