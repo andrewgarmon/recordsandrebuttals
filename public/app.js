@@ -314,7 +314,7 @@ function renderAlbums() {
   const search = $("#album-search");
   const draw = () => {
     const q = search.value.trim().toLowerCase();
-    const rows = DATA.albums.filter((a) => !q || [a.artist, a.album, a.requester, ...(a.genres || [])].some((s) => (s || "").toLowerCase().includes(q)));
+    const rows = DATA.albums.filter((a) => !q || [a.artist, a.album, a.requester, ...(a.genres || []), ...(a.subgenres || [])].some((s) => (s || "").toLowerCase().includes(q)));
     renderTable($("#album-table"), cols, rows, { sortKey: "mean" });
   };
   search.oninput = draw;
@@ -485,7 +485,9 @@ function renderGenres() {
 
   const other = G.genres.filter((g) => !cg.includes(g.genre)).map((g) => g.genre);
   $("#genre-note").textContent =
-    "Genres come from MusicBrainz's user-voted genres, with Deezer and iTunes filling in for albums MusicBrainz doesn't know. Charts use each album's main genre." +
+    "Genres come from MusicBrainz's user-voted genres, with Deezer and iTunes filling in for albums MusicBrainz doesn't know." +
+    (DATA.albums.some((a) => a.genres_source === "override") ? " Some are set by hand." : "") +
+    " Charts use each album's main genre." +
     (other.length ? ` Other = ${other.join(", ")}.` : "");
 }
 
@@ -1056,7 +1058,7 @@ function albumLede(a, P) {
 
 function albumAbout(a, P) {
   const bits = [];
-  if (a.genres?.length) bits.push(`${a.genres.map(genreTag).join(" ")}`);
+  if (a.genres?.length) bits.push(`${a.genres.map(genreTag).join(" ")}${a.subgenres?.length ? ` <span class="muted">${esc(a.subgenres.join(", "))}.</span>` : ""}`);
   if (a.duration) bits.push(`<strong>${Math.round(a.duration / 60)}</strong> minutes${a.track_count ? ` over ${plural(a.track_count, "track")}` : ""}.`);
   if (a.popularity !== null && a.popularity !== undefined) {
     const raw = albumPopRaw(a);

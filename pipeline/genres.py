@@ -13,7 +13,8 @@ added up per site genre. Albums with few votes lean on the artist's genres
 too. Deezer (broadest first, often just "Pop" or "Rock") and iTunes (one
 genre) fill in for albums MusicBrainz doesn't know. The first genre is the
 album's primary genre, used for most stats. genre_overrides.json (next to
-this file) beats all of them, for albums the lookups miss or get wrong.
+this file) beats all of them, for albums the lookups miss or get wrong, and
+the sheet's optional Genres tab (genre_tab.py) beats that.
 """
 
 from __future__ import annotations

@@ -45,6 +45,7 @@ class Album:
     decade: str | None = None
     genres: tuple[str, ...] = ()  # primary first; filled by pipeline/genres.py
     genres_source: str | None = None  # musicbrainz, deezer, itunes or override
+    subgenres: tuple[str, ...] = ()  # styles as the Genres tab names them ("Shoegaze"); see genre_tab.py
     # Filled by pipeline/world.py: Deezer fans and length, MusicBrainz rating (0-100) and votes.
     fans: int | None = None
     duration: int | None = None  # seconds, from Deezer
