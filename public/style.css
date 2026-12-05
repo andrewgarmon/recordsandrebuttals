@@ -92,9 +92,13 @@ details > summary { color: var(--pico-primary); }
 .score-badge {
   position: absolute; right: 0.4rem; bottom: 0.4rem;
   padding: 0.05rem 0.45rem; border-radius: 999px;
-  font-size: 0.85rem; font-weight: 700;
-  background: var(--pico-background-color); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+  font-size: 0.85rem; font-weight: 700; color: #141414;
+  /* Filled in the score's color, with a ring in the page color to lift it off the art. */
+  box-shadow: 0 0 0 2px var(--pico-background-color), 0 1px 4px rgba(0, 0, 0, 0.35);
 }
+.score-badge.score-good { background: var(--rr-good); color: #141414; }
+.score-badge.score-mid { background: var(--rr-mid); color: #141414; }
+.score-badge.score-bad { background: var(--rr-bad); color: #141414; }
 
 /* Inline bar behind a score in a table cell */
 .bar-cell { display: flex; align-items: center; gap: 0.6rem; justify-content: flex-end; }
