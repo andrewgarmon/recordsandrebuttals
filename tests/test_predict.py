@@ -97,3 +97,12 @@ def test_upcoming_details_use_the_sites_bands():
     data.albums.append(Album(41, "Next", "Pick", "Y", decade="2000s", genres=("Rock", "Pop"), fans=250_000, duration=40 * 60))
     details = predict.predictions(data)["upcoming"][0]["details"]
     assert details == {"genre": ["Rock", "Pop"], "decade": ["2000s"], "popularity": ["Massive"], "length": ["35–45 min"]}
+
+
+def test_closest_calls_skip_scores_near_their_usual():
+    p = predict.predictions(club())
+    assert p["closest"], "expected some closest calls"
+    misses = [abs(r["score"] - r["predicted"]) for r in p["closest"]]
+    assert misses == sorted(misses)
+    assert all(abs(r["score"] - r["baseline"]) >= predict.CLOSEST_MIN_SWING for r in p["closest"])
+    assert misses[0] <= min(abs(r["score"] - r["predicted"]) for r in p["surprises"])

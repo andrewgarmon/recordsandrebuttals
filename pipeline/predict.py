@@ -46,6 +46,8 @@ TUNE_ROUNDS = 2
 PASSES = 4
 MIN_REVIEWS = 5  # listeners with fewer scores aren't predicted
 SURPRISES_N = 12
+CLOSEST_N = 12
+CLOSEST_MIN_SWING = 5  # a "closest call" is a score at least this far from the person's usual
 
 Levels = dict[str, list[str]]
 
@@ -310,6 +312,10 @@ def predictions(data: ClubData) -> dict[str, Any]:
         upcoming.append({"album_id": a.album_id, "requester": a.requester, "details": base, "predictions": preds})
 
     surprises = sorted(results, key=lambda r: (-abs(r["score"] - r["predicted"]), r["album_id"], r["listener"]))
+    # Closest calls: guesses that landed on a score unusual for that person,
+    # so a model that just guessed everyone's usual can't score well here.
+    swung = [r for r in results if abs(r["score"] - r["baseline"]) >= CLOSEST_MIN_SWING]
+    closest = sorted(swung, key=lambda r: (abs(r["score"] - r["predicted"]), -abs(r["score"] - r["baseline"]), r["album_id"], r["listener"]))
     level_options = {f: sorted({lv for _, _, levels in _rows(data) for lv in levels.get(f, []) if lv != OWN_PICK}) for f in FACTORS}
 
     return {
@@ -319,6 +325,8 @@ def predictions(data: ClubData) -> dict[str, Any]:
         "upcoming": upcoming,
         "accuracy": _accuracy(results, eligible),
         "surprises": [{**r, "miss": r["score"] - r["predicted"]} for r in surprises[:SURPRISES_N]],
+        "closest": [{**r, "miss": r["score"] - r["predicted"]} for r in closest[:CLOSEST_N]],
+        "closest_min_swing": CLOSEST_MIN_SWING,
         "model": model.to_json(),
         "levels": level_options,
         "own_pick": OWN_PICK,

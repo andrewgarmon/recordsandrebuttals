@@ -816,12 +816,21 @@ function renderPredict() {
     { key: "count", label: "Scores", num: true, html: (r) => fmtInt(r.count) },
   ], P.listeners.map((l) => ({ listener: l, ...a.listeners[l] })), { sortKey: "model_mae", desc: false });
 
-  renderTable($("#predict-surprises"), [
+  const pastCols = [
     { key: "listener", label: "Listener" },
     { key: "album", label: "Album", html: (r) => albumBlock(r.album_id, { size: "sm" }) },
+    { key: "baseline", label: "Their usual", num: true },
     { key: "predicted", label: "Guessed", num: true, html: (r) => `<span class="${scoreClass(r.predicted)}">${fmt(r.predicted)}</span>` },
     { key: "score", label: "Gave", num: true, html: (r) => `<span class="${scoreClass(r.score)}">${fmt(r.score)}</span>` },
-  ], P.surprises);
+  ];
+  renderTable($("#predict-surprises"), pastCols, P.surprises);
+  // Older payloads have no closest calls; hide the section until the next refresh.
+  const closestBox = $("#predict-closest").closest("article");
+  closestBox.hidden = !P.closest?.length;
+  if (P.closest?.length) {
+    $("#predict-closest-note").textContent = `Scores the model called best, among those at least ${P.closest_min_swing} points from the person's usual.`;
+    renderTable($("#predict-closest"), pastCols, P.closest);
+  }
 
   const used = P.factors_used.map((f) => P.factors.find((x) => x.key === f).label.toLowerCase());
   $("#predict-note").textContent =
