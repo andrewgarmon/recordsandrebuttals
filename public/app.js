@@ -751,8 +751,11 @@ function renderStats() {
 const signed = (v, digits = 1) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toFixed(digits)}`;
 
 function levelText(factor, levels) {
-  const P = DATA.predictions;
-  if (factor === "requester") return levels[0] === P.own_pick ? "own pick" : `${levels[0]}'s picks`;
+  if (factor === "requester") return `${levels[0]}'s picks`;
+  if (factor === "own") return "own pick";
+  if (factor === "age") return `${levels[0]} years old`;
+  if (factor === "trend") return "lately";
+  if (factor === "anchor") return "toward the club's usual";
   return levels.join(" / ");
 }
 
@@ -764,20 +767,39 @@ function whyText(reasons) {
     .join(" · ")}</span>`;
 }
 
-// Same arithmetic as predict.Model.predict in the pipeline.
-function predictScore(listener, levels) {
-  const m = DATA.predictions.model;
-  let total = m.listener_means[listener] ?? m.club_mean;
-  const parts = {};
-  for (const { key } of DATA.predictions.factors) {
-    const lv = levels[key] || [];
-    parts[key] = lv.length
-      ? lv.reduce((sum, l) => sum + (m.effects[listener]?.[key]?.[l] ?? m.club_effects[key]?.[l] ?? 0), 0) / lv.length
-      : 0;
-    total += parts[key];
+// Same arithmetic as predict.features and predict.Model.predict in the
+// pipeline. ``inputs``: {genre: [..], requester, popularity, age, trend}.
+function predictFeatures(inputs, listener) {
+  const P = DATA.predictions, sc = P.model.scales, out = [];
+  const genres = inputs.genre || [];
+  genres.forEach((g) => out.push(["genre", g, 1 / genres.length]));
+  if (inputs.requester && inputs.requester === listener) out.push(["own", P.own_pick, 1]);
+  else if (inputs.requester) out.push(["requester", inputs.requester, 1]);
+  for (const f of ["popularity", "age", "trend"]) {
+    const x = inputs[f];
+    if (x !== null && x !== undefined) out.push([f, f, (x - sc[f][0]) / sc[f][1]]);
   }
+  return out;
+}
+
+function predictScore(listener, inputs) {
+  const m = DATA.predictions.model;
+  const start = m.club_mean + (m.anchors[listener] ?? 0);
+  const parts = {};
+  for (const [f, level, x] of predictFeatures(inputs, listener)) {
+    parts[f] = (parts[f] ?? 0) + x * ((m.club[f]?.[level] ?? 0) + (m.personal[listener]?.[f]?.[level] ?? 0));
+  }
+  const total = start + Object.values(parts).reduce((a, b) => a + b, 0);
+  parts.anchor = start - (m.listener_means[listener] ?? m.club_mean);
   return { predicted: Math.max(SCALE.min, Math.min(SCALE.max, total)), parts };
 }
+
+// The popularity band a 0-100 score falls in, and each band's middle score.
+function popBands() {
+  const b = DATA.predictions.popularity_bands;
+  return b.map(([low, label], i) => ({ label, low, mid: (low + (b[i + 1]?.[0] ?? 100)) / 2 }));
+}
+const popBandOf = (v) => popBands().filter((b) => v >= b.low).at(-1);
 
 // A score with a bar in its score color, scaled over the club's usual range.
 function scoreBar(v) {
@@ -797,54 +819,62 @@ function predictionCols() {
 // Redraws the "Try an album" table from the form; set by renderPredictForm.
 let predictDraw = () => {};
 
-// Builds the "Try an album" form, with every field blank.
+// Builds the "Try an album" form, with every field blank. The album is
+// scored as the next pick, picked this year.
 function renderPredictForm(P) {
-  const used = new Set(P.factors_used);
   const opts = (values, blank) =>
     `<option value="">${blank}</option>` + values.map((v) => `<option>${esc(v)}</option>`).join("");
-  const field = (factor, id, label, html) =>
-    used.has(factor) ? `<label>${label}<select id="${id}">${html}</select></label>` : "";
+  const thisYear = new Date().getFullYear();
   $("#predict-form").innerHTML = [
-    field("requester", "pf-requester", "Requester", opts(people(DATA.requesters), "Nobody in particular")),
-    field("genre", "pf-genre1", "Genre", opts(P.levels.genre, "Unknown")),
-    field("genre", "pf-genre2", "Second genre", opts(P.levels.genre, "None")),
-    field("decade", "pf-decade", "Decade", opts(P.levels.decade, "Unknown")),
-    field("popularity", "pf-popularity", "Popularity", opts(P.levels.popularity, "Unknown")),
-    field("length", "pf-length", "Length", opts(P.levels.length, "Unknown")),
-  ].join("") || "<p>None of the album details helped predict scores, so every guess is just the listener's average.</p>";
+    `<label>Requester<select id="pf-requester">${opts(people(DATA.requesters), "Nobody in particular")}</select></label>`,
+    `<label>Genre<select id="pf-genre1">${opts(P.levels.genre, "Unknown")}</select></label>`,
+    `<label>Second genre<select id="pf-genre2">${opts(P.levels.genre, "None")}</select></label>`,
+    `<label>Released<input id="pf-year" type="number" min="1900" max="${thisYear}" step="1" placeholder="Year" inputmode="numeric"></label>`,
+    `<label>Popularity<select id="pf-popularity"><option value="">Unknown</option>${popBands().map((b) => `<option value="${b.mid}">${esc(b.label)}</option>`).join("")}</select></label>`,
+  ].join("");
   const val = (id) => $(`#${id}`)?.value || "";
   predictDraw = () => {
-    const req = val("pf-requester");
-    const genreLv = [...new Set([val("pf-genre1"), val("pf-genre2")].filter(Boolean))];
-    const one = (id) => (val(id) ? [val(id)] : []);
+    const year = parseInt(val("pf-year"), 10);
+    const pop = val("pf-popularity");
+    const inputs = {
+      requester: val("pf-requester") || null,
+      genre: [...new Set([val("pf-genre1"), val("pf-genre2")].filter(Boolean))],
+      popularity: pop ? Number(pop) : null,
+      age: year >= 1900 && year <= thisYear ? thisYear - year : null,
+      trend: P.next_trend,
+    };
     const preds = people(P.listeners).map((l) => {
+      const { predicted, parts } = predictScore(l, inputs);
+      const own = inputs.requester === l;
       const levels = {
-        requester: req ? [req === l ? P.own_pick : req] : [],
-        genre: genreLv, decade: one("pf-decade"), popularity: one("pf-popularity"), length: one("pf-length"),
+        genre: inputs.genre,
+        requester: inputs.requester && !own ? [inputs.requester] : [],
+        own: own ? [P.own_pick] : [],
+        popularity: inputs.popularity !== null ? [popBandOf(inputs.popularity).label] : [],
+        age: inputs.age !== null ? [String(inputs.age)] : [],
       };
-      const { predicted, parts } = predictScore(l, levels);
-      const reasons = P.factors_used.filter((f) => levels[f].length)
-        .map((f) => ({ factor: f, levels: levels[f], effect: parts[f] }))
+      const reasons = Object.keys(parts)
+        .filter((f) => levels[f] === undefined || levels[f].length)
+        .map((f) => ({ factor: f, levels: levels[f] || [], effect: parts[f] }))
         .sort((a, b) => Math.abs(b.effect) - Math.abs(a.effect));
       return { listener: l, predicted, average: P.model.listener_means[l], reasons };
     });
     renderTable($("#predict-try"), predictionCols(), preds, { sortKey: "predicted" });
   };
-  $("#predict-form").querySelectorAll("select").forEach((s) => s.addEventListener("change", predictDraw));
+  $("#predict-form").querySelectorAll("select, input").forEach((s) => s.addEventListener("input", predictDraw));
   predictDraw();
 }
 
-// Sets the form from an album's details ({genre: [...], decade: [...],
-// popularity: [...], length: [...]}, as the pipeline publishes them for
-// upcoming albums and /api/album-lookup returns them) and a requester. A
-// value the form has no option for (say, a genre the club has never scored)
-// is left blank; for genres, the first two the form knows are used.
+// Sets the form from an album's details ({genre: [...], year, popularity},
+// as the pipeline publishes them for upcoming albums and the lookup box
+// finds them) and a requester. A genre the club has never scored is left
+// out; of the rest, the first two are used.
 function fillPredictForm(details, requester) {
   const set = (id, value) => {
     const el = $(`#${id}`);
     if (!el) return;
     el.value = value ?? "";
-    if (el.value !== (value ?? "")) el.value = "";
+    if (el.value !== String(value ?? "")) el.value = "";
   };
   const d = details || {};
   const known = new Set(DATA.predictions?.levels.genre || []);
@@ -852,11 +882,22 @@ function fillPredictForm(details, requester) {
   set("pf-requester", requester);
   set("pf-genre1", genres[0]);
   set("pf-genre2", genres[1]);
-  set("pf-decade", d.decade?.[0]);
-  set("pf-popularity", d.popularity?.[0]);
-  set("pf-length", d.length?.[0]);
+  set("pf-year", d.year);
+  // A known score is kept exactly (as an extra choice, "Massive (79)"), not
+  // rounded to its band's middle, so the guesses match the pipeline's.
+  const pop = $("#pf-popularity");
+  if (pop) {
+    pop.querySelector("option[data-exact]")?.remove();
+    if (d.popularity !== null && d.popularity !== undefined) {
+      const v = Math.round(d.popularity);
+      pop.insertAdjacentHTML("beforeend", `<option data-exact value="${d.popularity}">${esc(popBandOf(d.popularity).label)} (${v})</option>`);
+      pop.value = String(d.popularity);
+    } else pop.value = "";
+  }
   predictDraw();
 }
+
+const lookupDetails = (res) => ({ genre: res.genres, year: res.year, popularity: res.popularity });
 
 // The last album found with the lookup box, so a redraw (say, flipping
 // "Active only") keeps it in the form instead of going back to the next pick.
@@ -884,7 +925,7 @@ function setupPredictLookup() {
       }
       if (!resp.ok) throw new Error(res.error || resp.statusText);
       lastLookup = res;
-      fillPredictForm({ ...res.details, genre: res.genres }, $("#pf-requester")?.value);
+      fillPredictForm(lookupDetails(res), $("#pf-requester")?.value);
       note.innerHTML = lookupSentence(res);
     } catch (err) {
       note.textContent = "The lookup didn't work just now. Try again in a minute, or set the details below.";
@@ -924,7 +965,7 @@ function renderPredict() {
   renderPredictForm(P);
   setupPredictLookup();
   const next = P.upcoming[P.upcoming.length - 1];
-  if (lastLookup) fillPredictForm({ ...lastLookup.details, genre: lastLookup.genres }, next?.requester);
+  if (lastLookup) fillPredictForm(lookupDetails(lastLookup), next?.requester);
   else if (next) fillPredictForm(next.details, next.requester);
   else $("#predict-try-box").open = true;
 
@@ -959,12 +1000,11 @@ function renderPredict() {
     renderTable($("#predict-closest"), pastCols, byListener(P.closest));
   }
 
-  const used = P.factors_used.map((f) => P.factors.find((x) => x.key === f).label.toLowerCase());
   $("#predict-note").textContent =
-    `Each guess starts from the listener's usual score, then adjusts for how they score albums like this one` +
-    (used.length ? ` (${names(used)})` : "") +
-    `, leaning on the whole club's taste where they've heard few of that kind. ` +
-    `Details that didn't improve guesses on past albums are left out. Listeners with fewer than 5 scores aren't predicted.`;
+    `Each guess starts from the listener's usual score, pulled a little toward the club's (an unusually high or low average is partly luck of the draw), ` +
+    `then adjusts for the album: its genre, whose pick it is (people score their own picks higher), how popular it is, how old the record was when picked, and how our scores have drifted lately. ` +
+    `Each adjustment combines the whole club's taste with the listener's own, leaning on the club's where they've heard few albums like it, and recent albums count more than old ones. ` +
+    `Decade, length and outside ratings were tested and left out: they didn't improve guesses. Listeners with fewer than 5 scores aren't predicted.`;
 }
 
 // ---------------------------------------------------------------------------

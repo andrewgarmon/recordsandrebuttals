@@ -1,11 +1,11 @@
-"""Album facts shared by the Worker and the pipeline: genres, decade,
-popularity and length, and the bands the Predict page sorts albums into.
+"""Album facts shared by the Worker and the pipeline: genres, year,
+popularity and length.
 
 The pipeline (pipeline/genres.py, world.py) looks albums up in bulk in the
 GitHub Action. The Worker's /api/album-lookup looks one up live, for the
 Predict page's "Try a different album" box, with :func:`lookup`. Both use
 the rules here, so an album looked up live lands in the same genre and
-bands as it would in the sheet. Plain Python, tested without the runtime.
+popularity as it would in the sheet. Plain Python, tested without the runtime.
 """
 
 from __future__ import annotations
@@ -34,21 +34,6 @@ GENRES_PER_ALBUM = 2  # genres the Predict model looks at
 
 def band(value: float, bands: tuple[tuple[float, str], ...]) -> str:
     return [label for low, label in bands if value >= low][-1]
-
-
-def year_to_decade(year: int | None) -> str | None:
-    return None if year is None else f"{(year // 10) * 10}s"
-
-
-def album_details(genres, decade: str | None, pop: float | None, seconds: int | None) -> dict[str, list[str]]:
-    """An album's level for each Predict factor but requester, bands worked
-    out. ``pop`` is the 0-100 popularity score (src/popularity.py)."""
-    return {
-        "genre": list(genres[:GENRES_PER_ALBUM]),
-        "decade": [decade] if decade else [],
-        "popularity": [popularity.band(pop)] if pop is not None else [],
-        "length": [band(seconds / 60, LENGTH_BANDS)] if seconds else [],
-    }
 
 
 # --------------------------------------------------------------------------
@@ -421,7 +406,6 @@ async def lookup(
     # original release year.
     genres = mb.get("genres") or dz.get("genres") or []
     year = mb.get("year")
-    decade = year_to_decade(year)
     # Raw values by source name; the scale says which count and how much.
     sources = {"listenbrainz": mb.get("listeners"), "deezer": dz.get("deezer_score")}
     pop = popularity.score(sources, scale)
@@ -436,5 +420,4 @@ async def lookup(
         "popularity_sources": {k: v for k, v in sources.items() if v is not None},
         "seconds": dz.get("seconds"),
         "tracks": dz.get("tracks"),
-        "details": album_details(genres, decade, pop, dz.get("seconds")),
     }
