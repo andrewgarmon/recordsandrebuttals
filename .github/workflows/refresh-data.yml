@@ -45,7 +45,6 @@ jobs:
         env:
           SHEETS_DOC_ID: ${{ secrets.SHEETS_DOC_ID }}
           SHEETS_GID: ${{ secrets.SHEETS_GID }}
-          LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
         run: python pipeline/build_data.py --out club-data.json --previous previous.json
 
       - name: Write to KV

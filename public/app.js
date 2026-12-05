@@ -519,8 +519,8 @@ function renderWorld() {
   if (sup.most_in_tune.listeners.length && sup.most_contrarian.listeners.length)
     facts.push(`${whoB(sup.most_in_tune)} agrees with MusicBrainz raters most; ${whoB(sup.most_contrarian)} least.`);
   if (sup.deepest_digger.requesters.length)
-    facts.push(`${whoB(sup.deepest_digger, "requesters")} digs deepest: their typical pick has ${fmtFans(sup.deepest_digger.value)} Last.fm listeners.`);
-  if (gem) facts.push(`Hidden gem: <strong>${albumName(P.hidden_gem_ids)}</strong>, <span class="${scoreClass(ALBUMS.get(gem).mean)}">${fmt(ALBUMS.get(gem).mean)}</span> from us with just ${fmtFans(ALBUMS.get(gem).listeners)} Last.fm listeners.`);
+    facts.push(`${whoB(sup.deepest_digger, "requesters")} digs deepest: their typical pick has ${fmtFans(sup.deepest_digger.value)} ListenBrainz listeners.`);
+  if (gem) facts.push(`Hidden gem: <strong>${albumName(P.hidden_gem_ids)}</strong>, <span class="${scoreClass(ALBUMS.get(gem).mean)}">${fmt(ALBUMS.get(gem).mean)}</span> from us with just ${fmtFans(ALBUMS.get(gem).listeners)} ListenBrainz listeners.`);
   if (flop) facts.push(`Overhyped: <strong>${albumName(P.overhyped_ids)}</strong>, <span class="${scoreClass(ALBUMS.get(flop).mean)}">${fmt(ALBUMS.get(flop).mean)}</span> from us despite ${fmtFans(ALBUMS.get(flop).listeners)} listeners.`);
   $("#world-facts").innerHTML = facts.join(" ");
 
@@ -537,10 +537,10 @@ function renderWorld() {
       x: pts.map((a) => a.listeners), y: pts.map((a) => a.mean),
       text: pts.map((a) => `${esc(a.album)} — ${esc(a.artist)}`),
       customdata: pts.map((a) => fmtFans(a.listeners)),
-      hovertemplate: "%{text}<br>%{customdata} Last.fm listeners · %{y:.1f} from us<extra></extra>",
+      hovertemplate: "%{text}<br>%{customdata} ListenBrainz listeners · %{y:.1f} from us<extra></extra>",
       marker: { size: 10, color: GENRE_COLORS[g] || "#999", line: ring },
     };
-  }), { xaxis: logAxis("Last.fm listeners (log scale)", withListeners.map((a) => a.listeners)), yaxis: { title: "Club average" }, legend: { orientation: "h", y: -0.2 }, margin: { t: 10, r: 10, b: 90, l: 60 } });
+  }), { xaxis: logAxis("ListenBrainz listeners (log scale)", withListeners.map((a) => a.listeners)), yaxis: { title: "Club average" }, legend: { orientation: "h", y: -0.2 }, margin: { t: 10, r: 10, b: 90, l: 60 } });
 
   const bands = P.bands.filter((b) => b.album_count);
   const range = (b, i) => {
@@ -562,7 +562,7 @@ function renderWorld() {
     customdata: reqs.map((r) => `${r.deep_cuts} of ${r.picks} picks under ${fmtFans(P.deep_cut_below)} listeners`),
     hovertemplate: "%{y}: typical pick %{text} listeners<br>%{customdata}<extra></extra>",
     marker: { color: "#257de0", line: ring },
-  }], { xaxis: { title: "Last.fm listeners of their typical pick" }, yaxis: { autorange: "reversed" }, margin: { t: 10, r: 10, b: 50, l: 80 } });
+  }], { xaxis: { title: "ListenBrainz listeners of their typical pick" }, yaxis: { autorange: "reversed" }, margin: { t: 10, r: 10, b: 50, l: 80 } });
 
   // Scatter: community rating vs club score, with a dashed "agree" line.
   const rated = DATA.albums.filter((a) => a.community !== null && a.community_votes >= C.min_votes && a.mean !== null);
@@ -596,7 +596,7 @@ function renderWorld() {
   ], people(DATA.listeners).map((l) => ({ listener: l, ...W.listeners[l] })), { sortKey: "popularity_r" });
 
   $("#world-note").textContent =
-    `Popularity is the number of Last.fm listeners across every version of the album (${P.album_count} albums found). ` +
+    `Popularity is how many ListenBrainz users have played the album, using whichever MusicBrainz entry for it has the most (${P.album_count} albums found). ` +
     `Community ratings are MusicBrainz user star ratings × 20, counted only with ${C.min_votes}+ votes. ` +
     `"Gap" is how far our score sits from theirs beyond the usual ${fmt(Math.abs(C.avg_gap))}-point difference. ` +
     "Critic sites like Metacritic don't offer data we can use.";
@@ -900,7 +900,9 @@ function show() {
 async function boot() {
   const status = $("#status");
   try {
-    const resp = await fetch("/api/club-data");
+    // "no-cache": always check with the server, so a browser never sits on
+    // old data after a refresh (Cloudflare tells browsers to keep it 4 hours).
+    const resp = await fetch("/api/club-data", { cache: "no-cache" });
     const body = await resp.json();
     if (!resp.ok) throw new Error(body.error || `HTTP ${resp.status}`);
     DATA = body;

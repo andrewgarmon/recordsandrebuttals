@@ -49,13 +49,16 @@ LENGTH_BANDS = (  # (shortest running time in minutes, label)
     (55, "55–65 min"),
     (65, "Over 65 min"),
 )
-POPULARITY_BANDS = (  # (lowest Last.fm listener count, label)
+# (lowest ListenBrainz listener count, label). ListenBrainz is far smaller
+# than Last.fm or Spotify: a classic like Songs in the Key of Life has about
+# 11,000 listeners. These cutoffs split the club's albums roughly in quarters.
+POPULARITY_BANDS = (
     (0, "Deep cuts"),
-    (10_000, "Under the radar"),
-    (100_000, "Well known"),
-    (1_000_000, "Massive"),
+    (2_500, "Under the radar"),
+    (7_500, "Well known"),
+    (15_000, "Massive"),
 )
-DEEP_CUT_BELOW = POPULARITY_BANDS[2][0]  # "deep cuts" in the picker stats: under "Well known"
+DEEP_CUT_BELOW = POPULARITY_BANDS[1][0]  # "deep cuts" in the picker stats
 UNKNOWN = "Unknown"
 
 
@@ -212,6 +215,7 @@ def _album_row(idx: _Index, a: Album) -> dict[str, Any]:
         "fans": a.fans,
         "listeners": a.listeners,
         "listeners_checked": a.listeners_checked,
+        "release_groups": list(a.release_groups),
         "duration": a.duration,
         "track_count": a.track_count,
         "community": a.community,
@@ -709,7 +713,7 @@ def _count(items: Iterable[str]) -> dict[str, int]:
 
 
 def world_comparison(data: ClubData, rows: list[dict[str, Any]]) -> dict[str, Any]:
-    """The club against outside measures: Last.fm popularity and MusicBrainz ratings.
+    """The club against outside measures: ListenBrainz popularity and MusicBrainz ratings.
 
     Popularity uses log10(listeners), since counts span a few hundred to
     millions. Community

@@ -112,8 +112,8 @@ def test_no_lookup_keeps_cached_values():
 # --------------------------------------------------------------------------
 
 def world_club():
-    # Ten albums, Last.fm listeners 10^2..10^7ish. X loves popular albums, Y loves obscure ones.
-    counts = [100, 500, 5_000, 20_000, 50_000, 200_000, 500_000, 1_500_000, 3_000_000, 5_000_000]
+    # Ten albums, ListenBrainz listeners from 30 to 28,000. X loves popular albums, Y loves obscure ones.
+    counts = [30, 300, 1_000, 3_000, 5_000, 8_000, 12_000, 16_000, 20_000, 28_000]
     albums = [
         Album(i + 1, f"a{i}", f"b{i}", "Z", listeners=n, community=60 + 4 * i, community_votes=10 if i else 2)
         for i, n in enumerate(counts)
@@ -139,7 +139,7 @@ def test_world_comparison():
     assert c["album_count"] == 9  # album 1 has only 2 votes
     ids = [d["album_id"] for d in c["we_loved_more"]] + [d["album_id"] for d in c["world_loved_more"]]
     assert len(ids) == len(set(ids)) and 1 not in ids
-    assert w["requesters"] == [{"requester": "Z", "picks": 10, "median_listeners": 125_000.0, "deep_cuts": 5}]
+    assert w["requesters"] == [{"requester": "Z", "picks": 10, "median_listeners": 6_500.0, "deep_cuts": 3}]
 
 
 def test_world_without_any_outside_data():
@@ -188,71 +188,93 @@ def test_no_length_from_a_deluxe_only_match():
 
 
 # --------------------------------------------------------------------------
-# Last.fm
+# ListenBrainz
 # --------------------------------------------------------------------------
 
-def lastfm(answers):
-    """Fake Last.fm: ``answers`` maps an album title to a response body."""
-    from urllib.parse import parse_qs, urlparse
+def lb(counts, fail=False):
+    """Fake ListenBrainz popularity endpoint: ``counts`` maps release-group id to listeners."""
+    posts = []
 
-    calls = []
+    def post_json(url, body):
+        posts.append(body["release_group_mbids"])
+        if fail:
+            raise urllib.error.URLError("down")
+        return [{"release_group_mbid": m, "total_user_count": counts[m], "total_listen_count": 1}
+                for m in body["release_group_mbids"] if m in counts]
 
-    def get_json(url):
-        q = {k: v[0] for k, v in parse_qs(urlparse(url).query).items()}
-        calls.append(q)
-        body = answers.get(q["album"], {"error": 6, "message": "Album not found"})
-        if isinstance(body, Exception):
-            raise body
-        return body
-
-    get_json.calls = calls
-    return get_json
+    post_json.posts = posts
+    return post_json
 
 
-def test_lastfm_listeners():
-    api = lastfm({"Illmatic": {"album": {"name": "Illmatic", "listeners": "1234567"}}})
-    assert world.lastfm_listeners("Nas", "Illmatic", api, "KEY") == 1234567
-    assert api.calls[0]["method"] == "album.getinfo" and api.calls[0]["api_key"] == "KEY"
-    assert api.calls[0]["autocorrect"] == "1"
+def rgs(*pairs):
+    return {"release-groups": [{"id": i, "title": t, "primary-type": "Album", "artist-credit": [{"name": "Nas"}]} for i, t in pairs]}
 
 
-def test_lastfm_retries_without_bracket_notes():
-    api = lastfm({"Apostrophe": {"album": {"listeners": "900"}}})
-    assert world.lastfm_listeners("Frank Zappa", "Apostrophe (')", api, "KEY") == 900
-    assert [c["album"] for c in api.calls] == ["Apostrophe (')", "Apostrophe"]
+def test_listenbrainz_batches_and_skips_unknown(monkeypatch):
+    monkeypatch.setattr(world, "LISTENBRAINZ_BATCH", 2)
+    api = lb({"a": 5, "c": 7})
+    assert world.listenbrainz_listeners(["a", "b", "c"], api) == {"a": 5, "c": 7}
+    assert api.posts == [["a", "b"], ["c"]]
 
 
-def test_lastfm_unknown_album_is_none():
-    assert world.lastfm_listeners("Nobody", "Nothing", lastfm({}), "KEY") is None
+def test_attach_listeners_keeps_the_most_listened_match():
+    # MusicBrainz has the album and a same-named live record; the real one has the listeners.
+    mb = fake_api({"Illmatic": rgs(("rg-live", "Illmatic"), ("rg-album", "Illmatic"))})
+    api = lb({"rg-live": 28, "rg-album": 11_000})
+    data = world.attach_listeners(ClubData(albums=[Album(1, "Nas", "Illmatic")]), get_json=mb, post_json=api,
+                                  today=date(2026, 12, 5), pause=no_pause)
+    a = data.albums[0]
+    assert a.listeners == 11_000 and a.listeners_checked == "2026-12-05"
+    assert set(a.release_groups) == {"rg-live", "rg-album"}
+    assert len(api.posts) == 1
 
 
-def test_lastfm_errors_never_include_the_key():
-    api = lastfm({"Illmatic": urllib.error.URLError("https://ws.audioscrobbler.com/2.0/?api_key=SECRET")})
-    with pytest.raises(world.LastfmError) as err:
-        world.lastfm_listeners("Nas", "Illmatic", api, "SECRET")
-    assert "SECRET" not in str(err.value)
-    with pytest.raises(world.LastfmError):
-        world.lastfm_listeners("Nas", "Illmatic", lastfm({"Illmatic": {"error": 29, "message": "Rate limit"}}), "K")
+def test_attach_listeners_caches_matches_and_refreshes_counts():
+    albums = [Album(1, "Nas", "Illmatic"), Album(2, "Nas", "Nothing"), Album(3, "Nas", "Flaky")]
+    mb = fake_api({"Illmatic": rgs(("rg1", "Illmatic")), "Nothing": {"release-groups": []},
+                   "Flaky": urllib.error.URLError("down")})
+    data = world.attach_listeners(ClubData(albums=albums), get_json=mb, post_json=lb({"rg1": 100}),
+                                  today=date(2026, 12, 5), pause=no_pause)
+    got = {a.album_id: (a.listeners, a.listeners_checked, a.release_groups) for a in data.albums}
+    assert got == {1: (100, "2026-12-05", ("rg1",)), 2: (None, "2026-12-05", ()), 3: (None, None, ())}
+
+    # Next run: only the failed album goes to MusicBrainz; every count is fetched fresh.
+    payload = analytics.build_payload(data)
+    mb2 = fake_api({"Flaky": rgs(("rg3", "Flaky"))})
+    api2 = lb({"rg1": 150, "rg3": 9})
+    again = world.attach_listeners(ClubData(albums=albums), cache=world.listeners_cache_from_payload(payload),
+                                   get_json=mb2, post_json=api2, today=date(2026, 12, 6), pause=no_pause)
+    assert len(mb2.calls) == 1 and "Flaky" in mb2.calls[0]
+    assert api2.posts == [["rg1", "rg3"]]
+    assert [a.listeners for a in again.albums] == [150, None, 9]
 
 
-def test_attach_listeners_caches_and_retries(capsys):
-    albums = [Album(1, "Nas", "Illmatic"), Album(2, "Nobody", "Nothing"), Album(3, "Flaky", "Album")]
-    api = lastfm({"Illmatic": {"album": {"listeners": "100"}}, "Album": urllib.error.URLError("down")})
-    data = world.attach_listeners(ClubData(albums=albums), get_json=api, api_key="K", today=date(2026, 12, 5), pause=no_pause)
-    got = {a.album_id: (a.listeners, a.listeners_checked) for a in data.albums}
-    assert got == {1: (100, "2026-12-05"), 2: (None, "2026-12-05"), 3: (None, None)}
-    assert "K" not in capsys.readouterr().err.replace("Flaky", "")
-
-    # Next run: only the failed one is looked up again.
-    payload = {"albums": [{"artist": a.artist, "album": a.album, "listeners": a.listeners, "listeners_checked": a.listeners_checked} for a in data.albums]}
-    api2 = lastfm({"Album": {"album": {"listeners": "7"}}})
-    again = world.attach_listeners(ClubData(albums=albums), cache=world.listeners_cache_from_payload(payload), get_json=api2, api_key="K", today=date(2026, 12, 6), pause=no_pause)
-    assert [c["album"] for c in api2.calls] == ["Album"]
-    assert [a.listeners for a in again.albums] == [100, None, 7]
+def test_unmatched_albums_are_retried_after_a_while():
+    cache = {world.genres.album_key("Nas", "Nothing"): {"listeners": None, "listeners_checked": "2026-01-01", "release_groups": []}}
+    mb = fake_api({"Nothing": {"release-groups": []}})
+    run = lambda day: world.attach_listeners(ClubData(albums=[Album(1, "Nas", "Nothing")]), cache=cache,  # noqa: E731
+                                             get_json=mb, post_json=lb({}), today=day, pause=no_pause)
+    run(date(2026, 1, 10))
+    assert mb.calls == []  # checked recently
+    run(date(2026, 3, 1))
+    assert len(mb.calls) == 1
 
 
-def test_attach_listeners_without_a_key_keeps_the_cache():
-    payload = {"albums": [{"artist": "Nas", "album": "Illmatic", "listeners": 100, "listeners_checked": "2020-01-01"}]}
-    api = lastfm({})
-    data = world.attach_listeners(ClubData(albums=[Album(1, "Nas", "Illmatic")]), cache=world.listeners_cache_from_payload(payload), get_json=api, api_key=None)
-    assert data.albums[0].listeners == 100 and api.calls == []
+def test_listenbrainz_down_keeps_previous_counts():
+    payload = {"albums": [{"artist": "Nas", "album": "Illmatic", "listeners": 100, "listeners_checked": "2026-12-01", "release_groups": ["rg1"]}]}
+    data = world.attach_listeners(ClubData(albums=[Album(1, "Nas", "Illmatic")]), cache=world.listeners_cache_from_payload(payload),
+                                  get_json=fake_api({}), post_json=lb({}, fail=True), today=date(2026, 12, 5), pause=no_pause)
+    assert data.albums[0].listeners == 100
+
+
+def test_rows_from_before_listenbrainz_get_matched():
+    # Last.fm-era rows have a checked date but no release groups.
+    payload = {"albums": [{"artist": "Nas", "album": "Illmatic", "listeners": None, "listeners_checked": "2026-12-01"}]}
+    assert world.listeners_cache_from_payload(payload) == {}
+
+
+def test_no_lookup_keeps_cached_counts():
+    payload = {"albums": [{"artist": "Nas", "album": "Illmatic", "listeners": 100, "listeners_checked": "2020-01-01", "release_groups": ["rg1"]}]}
+    data = world.attach_listeners(ClubData(albums=[Album(1, "Nas", "Illmatic")]), cache=world.listeners_cache_from_payload(payload),
+                                  get_json=None, post_json=None)
+    assert data.albums[0].listeners == 100 and data.albums[0].release_groups == ("rg1",)

@@ -6,7 +6,7 @@ A small additive model, fit separately for every listener::
               + requester effect   (or "own pick" when they requested it)
               + genre effect       (average over the album's first two genres)
               + decade effect
-              + popularity effect  (Last.fm listener band)
+              + popularity effect  (ListenBrainz listener band)
               + length effect      (running time band)
 
 Each effect is how far that listener's scores on such albums sit from what

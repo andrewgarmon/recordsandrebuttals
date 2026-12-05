@@ -279,6 +279,14 @@ def same_artist(wanted: str, found: str | None) -> bool:
 
 def musicbrainz_release_group(artist: str, album: str, get_json: GetJson) -> dict | None:
     """The best-matching release group from a MusicBrainz search, or None."""
+    found = musicbrainz_release_groups(artist, album, get_json)
+    return found[0] if found else None
+
+
+def musicbrainz_release_groups(artist: str, album: str, get_json: GetJson) -> list[dict]:
+    """Every release group in a MusicBrainz search that matches the artist and
+    title, best first. Often more than one: the album, a reissue, a live
+    version that kept the name."""
     words = lambda s: " ".join(_LUCENE_SPECIAL.sub(" ", s).split())  # noqa: E731
     query = f"releasegroup:({words(album)}) AND artist:({words(artist)})"
     found = get_json(
@@ -288,13 +296,10 @@ def musicbrainz_release_group(artist: str, album: str, get_json: GetJson) -> dic
     candidates = found.get("release-groups") or []
     # Albums first, then exact titles, so "Illmatic" beats "Illmatic XX".
     candidates.sort(key=lambda rg: candidate_rank(album, rg.get("title"), rg.get("primary-type")))
-    for rg in candidates:
-        credit = "".join(
-            (c.get("name") or "") + (c.get("joinphrase") or "") for c in rg.get("artist-credit") or []
-        )
-        if same_artist(artist, credit) and names_match(album, rg.get("title")):
-            return rg
-    return None
+    credit = lambda rg: "".join(  # noqa: E731
+        (c.get("name") or "") + (c.get("joinphrase") or "") for c in rg.get("artist-credit") or []
+    )
+    return [rg for rg in candidates if same_artist(artist, credit(rg)) and names_match(album, rg.get("title"))]
 
 
 def musicbrainz_genres(
