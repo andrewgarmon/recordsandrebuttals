@@ -11,6 +11,10 @@
   background: transparent; border: none; box-shadow: none;
   color: var(--pico-muted-color);
 }
+.header-controls { display: flex; align-items: center; gap: 0.75rem; }
+.active-toggle { display: inline-flex; align-items: center; margin: 0; font-size: 0.85rem; color: var(--pico-muted-color); white-space: nowrap; cursor: pointer; }
+.active-toggle[hidden] { display: none; }
+.active-toggle input { margin: 0 0.4rem 0 0; }
 .theme-toggle:hover, .theme-toggle:focus-visible { color: var(--pico-color); background: transparent; }
 .theme-toggle svg { width: 1.15rem; height: 1.15rem; }
 #tabs a[aria-current="page"] { font-weight: 700; text-decoration: underline; text-underline-offset: 0.35em; }

@@ -50,6 +50,16 @@ function albumList(el, ids, valueFn) {
     .join("") || "<li>No albums yet.</li>";
 }
 
+// "Active only" hides members who haven't scored or picked any recent album
+// (the pipeline decides who). Album averages still count everyone.
+let ACTIVE_ONLY = true;
+let INACTIVE = new Set();
+const shown = (name) => !ACTIVE_ONLY || !INACTIVE.has(name);
+const people = (list) => list.filter(shown);
+const byListener = (rows) => rows.filter((r) => shown(r.listener));
+// Superlatives carry an "active" winner for when the overall one is hidden.
+const sups = (s) => (ACTIVE_ONLY ? Object.fromEntries(Object.entries(s).map(([k, p]) => [k, p.active ?? p])) : s);
+
 // Simple table with click-to-sort headers. cols: {key, label, num?, html?(row)}
 function renderTable(el, cols, rows, { sortKey = null, desc = true } = {}) {
   let state = { key: sortKey, desc };
@@ -179,7 +189,7 @@ function renderUpNext() {
     return;
   }
   const bits = [esc(a.artist), a.release_year, a.requester ? `${esc(a.requester)}'s pick` : null, a.date ? `due ${fmtDate(a.date, { year: false })}` : null].filter(Boolean);
-  const preds = next.predictions;
+  const preds = byListener(next.predictions);
   let guess = "";
   if (preds.length > 1) {
     const top = preds[0], bottom = preds[preds.length - 1];
@@ -306,7 +316,7 @@ function renderListenerProfile(name) {
   const p = DATA.profiles[name];
   if (!p) return;
   const albums = (ids) => ids.map((id) => albumBlock(id, { size: "sm", extra: "" })).join("") || "—";
-  const others = DATA.listeners.filter((l) => l !== name);
+  const others = people(DATA.listeners).filter((l) => l !== name);
   $("#listener-profile").innerHTML = `
     <p class="lede">${profileLede(name, p)}</p>
     <div class="grid">
@@ -322,7 +332,7 @@ function renderListenerProfile(name) {
     plot(id, [{ type: "bar", x: labels, y: values, marker: { color: values.map((v) => (v === null ? "#999" : v)), colorscale: RYG, cmin: CMIN, cmax: CMAX } }], {
       yaxis: { range: [AXIS_MIN, SCALE.max] },
     });
-  const reqs = DATA.requesters;
+  const reqs = people(DATA.requesters);
   bar("chart-given", reqs, reqs.map((r) => p.given_by_requester[r] ?? null));
   bar("chart-received", others, others.map((l) => p.received_by_listener[l] ?? null));
   const alike = others.filter((l) => p.deviation[l] !== null && p.deviation[l] !== undefined).sort((x, y) => p.deviation[x] - p.deviation[y]);
@@ -332,13 +342,13 @@ function renderListenerProfile(name) {
 function renderListeners() {
   const select = $("#listener-select");
   const prev = select.value; // kept across a redraw (theme toggle)
-  select.innerHTML = DATA.listeners.map((l) => `<option>${esc(l)}</option>`).join("");
-  if (DATA.listeners.includes(prev)) select.value = prev;
+  const L = people(DATA.listeners);
+  select.innerHTML = L.map((l) => `<option>${esc(l)}</option>`).join("");
+  if (L.includes(prev)) select.value = prev;
   select.onchange = () => renderListenerProfile(select.value);
-  if (DATA.listeners.length) renderListenerProfile(select.value);
+  if (L.length) renderListenerProfile(select.value);
 
-  const L = DATA.listeners;
-  heatmap("chart-matrix", L, DATA.requesters, (l, r) => DATA.listener_requester[l]?.[r] ?? null, { zmin: CMIN, zmax: CMAX });
+  heatmap("chart-matrix", L, people(DATA.requesters), (l, r) => DATA.listener_requester[l]?.[r] ?? null, { zmin: CMIN, zmax: CMAX });
   const dev = DATA.deviation;
   const rows = [...L, "average"];
   heatmap("chart-deviation", rows, L, (a, b) => (a === "average" ? dev.average[b] : dev.matrix[a]?.[b]) ?? null, { colorscale: GYR });
@@ -350,7 +360,7 @@ function renderGenres() {
     $("#genres").innerHTML = "<p>Genres show up after the next data refresh.</p>";
     return;
   }
-  const sup = G.superlatives;
+  const sup = sups(G.superlatives);
   const sc = (v) => `<strong class="${scoreClass(v)}">${fmt(v)}</strong>`;
   const parts = [];
   if (sup.most_picked.genres.length) parts.push(`We pick ${bold(sup.most_picked.genres)} most (${plural(sup.most_picked.value, "album")})`);
@@ -398,7 +408,7 @@ function renderGenres() {
   }], { xaxis: { title: "Average album score", range: [AXIS_MIN, SCALE.max] }, margin: { t: 10, r: 10, b: 50, l: 100 } });
 
   // Taste heatmap: diverging red (below their usual) - gray - blue (above).
-  const L = DATA.listeners;
+  const L = people(DATA.listeners);
   const T = G.tastes;
   const z = L.map((l) => cg.map((g) => T[l]?.affinity[g] ?? null));
   const lim = Math.max(5, ...z.flat().filter((v) => v !== null).map(Math.abs));
@@ -431,7 +441,7 @@ function renderGenres() {
       marker: { color: GENRE_COLORS[g], line: gap },
       hovertemplate: `%{x}: %{y} ${esc(g)}<extra></extra>`,
     })), { barmode: "stack", xaxis: { title: xTitle }, yaxis: { title: "Albums" }, legend: { orientation: "h", y: -0.25 }, margin: { t: 10, r: 10, b: 90, l: 50 } });
-  stacked("chart-genre-requesters", DATA.requesters, G.by_requester, "");
+  stacked("chart-genre-requesters", people(DATA.requesters), G.by_requester, "");
   stacked("chart-genre-decades", Object.keys(G.by_decade), G.by_decade, "");
 
   const titles = (ids) => ids.map((id) => esc(ALBUMS.get(id)?.album)).join(", ") || "—";
@@ -490,7 +500,7 @@ function renderWorld() {
     $("#world").innerHTML = "<p>This page fills in after the next data refresh.</p>";
     return;
   }
-  const P = W.popularity, C = W.community, sup = W.superlatives;
+  const P = W.popularity, C = W.community, sup = sups(W.superlatives);
   const albumName = (ids) => ids.map((id) => esc(ALBUMS.get(id)?.album)).join(", ") || "—";
   const who = (x, k = "listeners") => (x[k].length ? x[k].map(esc).join(", ") : "—");
 
@@ -545,7 +555,7 @@ function renderWorld() {
     marker: { color: "#257de0", line: ring },
   }], { yaxis: { title: "Average album score", range: [AXIS_MIN, SCALE.max] } });
 
-  const reqs = W.requesters.filter((r) => r.median_listeners !== null);
+  const reqs = W.requesters.filter((r) => r.median_listeners !== null && shown(r.requester));
   plot("chart-world-pickers", [{
     type: "bar", orientation: "h", y: reqs.map((r) => r.requester), x: reqs.map((r) => r.median_listeners),
     text: reqs.map((r) => fmtFans(r.median_listeners)), textposition: "auto",
@@ -583,7 +593,7 @@ function renderWorld() {
     { key: "listener", label: "Listener" },
     { key: "popularity_r", label: "Popularity", html: (r) => esc(lean(r.popularity_r, "likes popular albums more", "likes obscure albums more")) },
     { key: "community_r", label: "MusicBrainz raters", html: (r) => esc(lean(r.community_r, "agrees with them", "disagrees with them")) },
-  ], DATA.listeners.map((l) => ({ listener: l, ...W.listeners[l] })), { sortKey: "popularity_r" });
+  ], people(DATA.listeners).map((l) => ({ listener: l, ...W.listeners[l] })), { sortKey: "popularity_r" });
 
   $("#world-note").textContent =
     `Popularity is the number of Last.fm listeners across every version of the album (${P.album_count} albums found). ` +
@@ -599,7 +609,7 @@ function renderLength() {
     box.hidden = true;
     return;
   }
-  const sup = L.superlatives;
+  const sup = sups(L.superlatives);
   const who = (x) => (x.listeners.length ? x.listeners.map(esc).join(", ") : "—");
   const named = (ids) => ids.map((id) => esc(ALBUMS.get(id)?.album)).join(", ") || "—";
   const len = (ids) => (ids.length ? fmtMin(ALBUMS.get(ids[0]).duration) : "");
@@ -635,12 +645,12 @@ function renderLength() {
     { key: "listener", label: "Listener" },
     { key: "r", label: "Score vs. length", html: (r) => esc(lean(r.r, "likes them longer", "likes them shorter")) },
     { key: "n", label: "Albums", num: true, html: (r) => fmtInt(r.n) },
-  ], DATA.listeners.map((l) => ({ listener: l, ...L.listeners[l] })), { sortKey: "r" });
+  ], people(DATA.listeners).map((l) => ({ listener: l, ...L.listeners[l] })), { sortKey: "r" });
 }
 
 function renderStats() {
   const s = DATA.stats;
-  const sup = s.superlatives;
+  const sup = sups(s.superlatives);
   const whoS = (x) => bold(x.listeners);
   const sc = (v) => `<strong class="${scoreClass(v)}">${fmt(v)}</strong>`;
   const lines = [];
@@ -658,7 +668,7 @@ function renderStats() {
     { key: "avg_reception", label: "From others", num: true, html: (r) => `<span class="${scoreClass(r.avg_reception)}">${fmt(r.avg_reception)}</span>` },
     { key: "best", label: "Best received", html: (r) => titles(r.best_album_ids) },
     { key: "worst", label: "Worst received", html: (r) => titles(r.worst_album_ids) },
-  ], s.requesters, { sortKey: "avg_reception" });
+  ], s.requesters.filter((r) => shown(r.requester)), { sortKey: "avg_reception" });
 
   plot("chart-decades", [{
     type: "bar", x: s.decades.map((d) => d.decade), y: s.decades.map((d) => d.mean),
@@ -692,7 +702,7 @@ function renderStats() {
     { key: "score", label: "Score", num: true },
     { key: "club_avg", label: "Everyone else", num: true },
     { key: "delta", label: "Difference", num: true, html: (r) => `<span class="${r.delta < 0 ? "score-bad" : "score-good"}">${r.delta > 0 ? "+" : ""}${fmt(r.delta)}</span>` },
-  ], s.hot_takes);
+  ], byListener(s.hot_takes));
   renderLength();
 }
 
@@ -757,7 +767,7 @@ function renderPredictForm(P) {
   const field = (factor, id, label, html) =>
     used.has(factor) ? `<label>${label}<select id="${id}">${html}</select></label>` : "";
   $("#predict-form").innerHTML = [
-    field("requester", "pf-requester", "Requester", opts(DATA.requesters, "Nobody in particular")),
+    field("requester", "pf-requester", "Requester", opts(people(DATA.requesters), "Nobody in particular")),
     field("genre", "pf-genre1", "Genre", opts(P.levels.genre, "Unknown")),
     field("genre", "pf-genre2", "Second genre", opts(P.levels.genre, "None")),
     field("decade", "pf-decade", "Decade", opts(P.levels.decade, "Unknown")),
@@ -769,7 +779,7 @@ function renderPredictForm(P) {
     const req = val("pf-requester");
     const genreLv = [...new Set([val("pf-genre1"), val("pf-genre2")].filter(Boolean))];
     const one = (id) => (val(id) ? [val(id)] : []);
-    const preds = P.listeners.map((l) => {
+    const preds = people(P.listeners).map((l) => {
       const levels = {
         requester: req ? [req === l ? P.own_pick : req] : [],
         genre: genreLv, decade: one("pf-decade"), popularity: one("pf-popularity"), length: one("pf-length"),
@@ -821,7 +831,7 @@ function renderPredict() {
         <div class="table-wrap"><table id="predict-table-${i}" class="striped"></table></div>
       </article>`).join("")
     : `<article><header>Who'll like it?</header><p>Add the next pick to the sheet, with no scores yet, and the predictions show up here. Meanwhile, try one below.</p></article>`;
-  P.upcoming.forEach((u, i) => renderTable($(`#predict-table-${i}`), predictionCols(), u.predictions, { sortKey: "predicted" }));
+  P.upcoming.forEach((u, i) => renderTable($(`#predict-table-${i}`), predictionCols(), byListener(u.predictions), { sortKey: "predicted" }));
   renderPredictForm(P);
   const next = P.upcoming[P.upcoming.length - 1];
   if (next) fillPredictForm(next.details, next.requester);
@@ -840,7 +850,7 @@ function renderPredict() {
     { key: "baseline_mae", label: "Guessing their usual", num: true },
     { key: "within_10", label: "Within 10", num: true, html: (r) => pct(r.within_10) },
     { key: "count", label: "Scores", num: true, html: (r) => fmtInt(r.count) },
-  ], P.listeners.map((l) => ({ listener: l, ...a.listeners[l] })), { sortKey: "model_mae", desc: false });
+  ], people(P.listeners).map((l) => ({ listener: l, ...a.listeners[l] })), { sortKey: "model_mae", desc: false });
 
   const pastCols = [
     { key: "listener", label: "Listener" },
@@ -849,13 +859,13 @@ function renderPredict() {
     { key: "predicted", label: "Guessed", num: true, html: (r) => `<span class="${scoreClass(r.predicted)}">${fmt(r.predicted)}</span>` },
     { key: "score", label: "Gave", num: true, html: (r) => `<span class="${scoreClass(r.score)}">${fmt(r.score)}</span>` },
   ];
-  renderTable($("#predict-surprises"), pastCols, P.surprises);
+  renderTable($("#predict-surprises"), pastCols, byListener(P.surprises));
   // Older payloads have no closest calls; hide the section until the next refresh.
   const closestBox = $("#predict-closest").closest("article");
   closestBox.hidden = !P.closest?.length;
   if (P.closest?.length) {
     $("#predict-closest-note").textContent = `Scores the model called best, among those at least ${P.closest_min_swing} points from the person's usual.`;
-    renderTable($("#predict-closest"), pastCols, P.closest);
+    renderTable($("#predict-closest"), pastCols, byListener(P.closest));
   }
 
   const used = P.factors_used.map((f) => P.factors.find((x) => x.key === f).label.toLowerCase());
@@ -896,6 +906,8 @@ async function boot() {
     DATA = body;
     SCALE = DATA.score_scale || SCALE;
     ALBUMS = new Map(DATA.albums.map((a) => [a.album_id, a]));
+    INACTIVE = new Set(DATA.inactive_listeners || []);
+    setupActiveToggle();
     // Older payloads (before genres) still render; the Genres tab says so.
     DATA.genres = DATA.genres || null;
     if (DATA.genres) assignGenreColors(DATA.genres.chart_genres);
@@ -936,6 +948,21 @@ function toggleTheme() {
   if (DATA?.genres) assignGenreColors(DATA.genres.chart_genres);
   rendered.clear();
   show();
+}
+
+// Shown only when someone is actually inactive. The choice is saved like the theme.
+function setupActiveToggle() {
+  const box = $("#active-toggle");
+  try { ACTIVE_ONLY = localStorage.getItem("activeOnly") !== "false"; } catch (e) { /* private mode */ }
+  box.checked = ACTIVE_ONLY;
+  box.closest("label").hidden = !INACTIVE.size;
+  box.closest("label").title = `Hide ${names([...INACTIVE])}: no scores or picks in the last ${DATA.active_window} albums. Album averages still count everyone.`;
+  box.onchange = () => {
+    ACTIVE_ONLY = box.checked;
+    try { localStorage.setItem("activeOnly", String(ACTIVE_ONLY)); } catch (e) { /* private mode: just this visit */ }
+    rendered.clear();
+    show();
+  };
 }
 
 window.addEventListener("DOMContentLoaded", () => {

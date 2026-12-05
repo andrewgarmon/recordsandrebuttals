@@ -145,7 +145,9 @@ def test_world_comparison():
 def test_world_without_any_outside_data():
     w = analytics.build_payload(ClubData(albums=[Album(1, "a", "b")], reviews=[Review(1, "X", 50.0)], listeners=["X"]))["world"]
     assert w["popularity"]["pearson_r"] is None and w["community"]["album_count"] == 0
-    assert w["superlatives"]["most_in_tune"] == {"listeners": [], "value": None}
+    assert w["superlatives"]["most_in_tune"] == {
+        "listeners": [], "value": None, "active": {"listeners": [], "value": None},
+    }
 
 
 def test_length_breakdown():

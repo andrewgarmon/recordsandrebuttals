@@ -201,6 +201,34 @@ def test_superlatives(club):
     assert s["most_active"] == {"listeners": ["Alice", "Bob"], "value": 4.0}
 
 
+def test_superlatives_name_an_active_winner_too(club):
+    s = analytics.superlatives(analytics.listener_profiles(club), inactive=["Alice"])
+    assert s["harshest"]["listeners"] == ["Alice"]  # still the overall answer
+    assert s["harshest"]["active"] == {"listeners": ["Carol"], "value": approx(80)}
+    assert s["most_active"]["active"]["listeners"] == ["Bob"]
+
+
+def test_inactive_members(club, monkeypatch):
+    # Albums 1-5 in the fixture; the latest two are Alice's no-artist row
+    # (everyone scored) and Bob's OK Computer (Carol left it blank).
+    monkeypatch.setattr(analytics, "ACTIVE_WINDOW", 1)
+    club.__dict__.pop("_index", None)
+    assert analytics.build_payload(club)["inactive_listeners"] == ["Carol"]
+    monkeypatch.setattr(analytics, "ACTIVE_WINDOW", 2)
+    club.__dict__.pop("_index", None)
+    payload = analytics.build_payload(club)
+    assert payload["inactive_listeners"] == []
+    assert payload["active_window"] == 2
+
+
+def test_picking_counts_as_active(club, monkeypatch):
+    # Nobody has scored the latest album yet, but its requester is active.
+    club.reviews = [r for r in club.reviews if r.album_id != max(a.album_id for a in club.albums)]
+    monkeypatch.setattr(analytics, "ACTIVE_WINDOW", 1)
+    club.__dict__.pop("_index", None)
+    assert analytics.build_payload(club)["inactive_listeners"] == ["Alice", "Carol"]
+
+
 def test_requester_leaderboard_excludes_self(club):
     board = analytics.requester_leaderboard(club)
     assert [r["requester"] for r in board] == ["Carol", "Alice", "Bob"]
@@ -301,5 +329,6 @@ def test_payload_is_json_serializable_and_complete(club):
 def test_empty_payload():
     payload = analytics.build_payload(ClubData())
     assert payload["overview"]["album_count"] == 0
-    assert payload["stats"]["superlatives"]["harshest"] == {"listeners": [], "value": None}
+    assert payload["stats"]["superlatives"]["harshest"]["listeners"] == []
+    assert payload["inactive_listeners"] == []
     json.dumps(payload, allow_nan=False)
