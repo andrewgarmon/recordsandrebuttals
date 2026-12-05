@@ -77,6 +77,15 @@ def test_predictions_cover_the_upcoming_album_and_beat_the_average():
     assert set(p["accuracy"]["listeners"]) == set(LISTENERS)
 
 
+def test_closest_calls_skip_scores_near_their_usual():
+    p = predict.predictions(club())
+    assert p["closest"], "expected some closest calls"
+    misses = [abs(r["score"] - r["predicted"]) for r in p["closest"]]
+    assert misses == sorted(misses)
+    assert all(abs(r["score"] - r["baseline"]) >= predict.CLOSEST_MIN_SWING for r in p["closest"])
+    assert misses[0] <= min(abs(r["score"] - r["predicted"]) for r in p["surprises"])
+
+
 def test_listeners_with_few_scores_are_not_predicted():
     data = club()
     data.reviews.append(Review(1, "Rare", 80))
