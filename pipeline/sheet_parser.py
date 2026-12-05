@@ -51,6 +51,9 @@ class Album:
     community: float | None = None
     community_votes: int = 0
     world_checked: str | None = None  # ISO date of the last lookup
+    # Filled by pipeline/world.py from Last.fm: listeners across every version of the album.
+    listeners: int | None = None
+    listeners_checked: str | None = None  # ISO date of the last Last.fm lookup
 
 
 @dataclass(frozen=True)

@@ -2,10 +2,11 @@
 
 Outside facts, looked up in the GitHub Action (never the Worker):
 
-* Popularity: Deezer's fan count per album (people who saved it), which
-  covers nearly everything the club picks.
-* Album length: total running time and track count, from the same Deezer
-  record.
+* Popularity: Last.fm's listener count per album, which adds up every
+  version of an album. (Deezer's fan counts start over when a label
+  re-uploads its catalog, which made classics look obscure.) Needs a
+  Last.fm API key in LASTFM_API_KEY; without one, cached counts are kept.
+* Album length: total running time and track count, from Deezer.
 * Community rating: MusicBrainz's user star rating, converted to the club's
   0-100 scale, with its vote count. Many albums have only a handful of
   votes, so stats only use ratings with at least MIN_VOTES votes.
@@ -19,6 +20,7 @@ from __future__ import annotations
 
 import sys
 import time
+from urllib.parse import urlencode
 from dataclasses import replace
 from datetime import date, timedelta
 from typing import Any
@@ -32,6 +34,13 @@ MB_PAUSE = genres.MB_PAUSE
 RETRY_WAITS = genres.RETRY_WAITS
 MB_GIVE_UP_AFTER = genres.MB_GIVE_UP_AFTER
 RATING_SCALE = 20  # MusicBrainz stars are 0-5; the club scores 0-100
+LASTFM_URL = "https://ws.audioscrobbler.com/2.0/"
+LASTFM_PAUSE = 0.25  # Last.fm asks for at most 5 requests a second
+LASTFM_NOT_FOUND = 6  # Last.fm error code: no such album
+
+
+class LastfmError(RuntimeError):
+    """Last.fm answered with an error other than "not found"."""
 
 
 def deezer_facts(artist: str, album: str, get_json) -> dict[str, int | None]:
@@ -87,6 +96,83 @@ def lookup(
     return out
 
 
+def lastfm_listeners(artist: str, album: str, get_json, api_key: str) -> int | None:
+    """Last.fm listeners for an album, or None when Last.fm doesn't know it.
+
+    Tries the title as written, then without bracketed notes and stray
+    symbols ("Anthology*", "Apostrophe (')"). Raises on any other error, so
+    the album is retried next run. Never puts the URL (which holds the key)
+    in an error message.
+    """
+    titles = [album]
+    plain = genres._BRACKETS.sub("", album).strip(" *'\"")
+    if plain and plain != album:
+        titles.append(plain)
+    for title in titles:
+        query = urlencode({
+            "method": "album.getinfo", "artist": artist, "album": title,
+            "autocorrect": 1, "api_key": api_key, "format": "json",
+        })
+        try:
+            body = get_json(f"{LASTFM_URL}?{query}") or {}
+        except Exception as exc:
+            raise LastfmError(type(exc).__name__) from None
+        if "error" in body:
+            if body.get("error") == LASTFM_NOT_FOUND:
+                continue
+            raise LastfmError(f"Last.fm error {body.get('error')}")
+        listeners = (body.get("album") or {}).get("listeners")
+        try:
+            return int(listeners)
+        except (TypeError, ValueError):
+            return None
+    return None
+
+
+def attach_listeners(
+    data: ClubData,
+    *,
+    cache: dict[str, dict[str, Any]] | None = None,
+    get_json=genres.http_get_json,
+    api_key: str | None = None,
+    today: date | None = None,
+    pause=time.sleep,
+) -> ClubData:
+    """A copy of ``data`` with Last.fm listener counts filled in.
+
+    Cached counts younger than REFRESH_DAYS are reused. With an API key, new
+    albums are looked up, and up to MAX_REFRESHES stale ones. Albums Last.fm
+    doesn't know are remembered as checked; failed lookups are retried.
+    """
+    cache = cache or {}
+    today = today or date.today()
+    stale_before = (today - timedelta(days=REFRESH_DAYS)).isoformat()
+    can_look = bool(api_key) and get_json is not None
+    albums, looked_up, refreshed, failed = [], 0, 0, 0
+    for a in data.albums:
+        info = cache.get(genres.album_key(a.artist, a.album)) or {}
+        checked = info.get("listeners_checked")
+        stale = checked is not None and checked < stale_before
+        if stale and refreshed >= MAX_REFRESHES:
+            stale = False
+        if can_look and (checked is None or stale):
+            refreshed += stale
+            if looked_up:
+                pause(LASTFM_PAUSE)
+            looked_up += 1
+            try:
+                info = {"listeners": lastfm_listeners(a.artist, a.album, get_json, api_key), "listeners_checked": today.isoformat()}
+            except LastfmError as exc:
+                failed += 1
+                print(f"warning: Last.fm ({a.artist!r}, {a.album!r}): {exc}", file=sys.stderr)
+        albums.append(replace(a, listeners=info.get("listeners"), listeners_checked=info.get("listeners_checked")))
+    if looked_up:
+        print(f"looked up Last.fm listeners for {looked_up} album(s), {failed} failed")
+    elif not api_key:
+        print("note: LASTFM_API_KEY is not set; keeping cached Last.fm listener counts")
+    return replace(data, albums=albums)
+
+
 def cache_from_payload(payload: dict | None) -> dict[str, dict[str, Any]]:
     cache = {}
     for row in (payload or {}).get("albums") or []:
@@ -100,6 +186,17 @@ def cache_from_payload(payload: dict | None) -> dict[str, dict[str, Any]]:
                 "world_checked": row["world_checked"],
             }
     return cache
+
+
+def listeners_cache_from_payload(payload: dict | None) -> dict[str, dict[str, Any]]:
+    """Last.fm counts from the previous build, for :func:`attach_listeners`."""
+    return {
+        genres.album_key(row["artist"], row["album"]): {
+            "listeners": row.get("listeners"), "listeners_checked": row["listeners_checked"],
+        }
+        for row in (payload or {}).get("albums") or []
+        if isinstance(row, dict) and row.get("artist") and row.get("album") and row.get("listeners_checked")
+    }
 
 
 def attach_world(

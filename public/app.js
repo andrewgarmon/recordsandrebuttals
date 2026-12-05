@@ -509,33 +509,33 @@ function renderWorld() {
   if (sup.most_in_tune.listeners.length && sup.most_contrarian.listeners.length)
     facts.push(`${whoB(sup.most_in_tune)} agrees with MusicBrainz raters most; ${whoB(sup.most_contrarian)} least.`);
   if (sup.deepest_digger.requesters.length)
-    facts.push(`${whoB(sup.deepest_digger, "requesters")} digs deepest: their typical pick has ${fmtFans(sup.deepest_digger.value)} Deezer fans.`);
-  if (gem) facts.push(`Hidden gem: <strong>${albumName(P.hidden_gem_ids)}</strong>, <span class="${scoreClass(ALBUMS.get(gem).mean)}">${fmt(ALBUMS.get(gem).mean)}</span> from us with just ${fmtFans(ALBUMS.get(gem).fans)} fans.`);
-  if (flop) facts.push(`Overhyped: <strong>${albumName(P.overhyped_ids)}</strong>, <span class="${scoreClass(ALBUMS.get(flop).mean)}">${fmt(ALBUMS.get(flop).mean)}</span> from us despite ${fmtFans(ALBUMS.get(flop).fans)} fans.`);
+    facts.push(`${whoB(sup.deepest_digger, "requesters")} digs deepest: their typical pick has ${fmtFans(sup.deepest_digger.value)} Last.fm listeners.`);
+  if (gem) facts.push(`Hidden gem: <strong>${albumName(P.hidden_gem_ids)}</strong>, <span class="${scoreClass(ALBUMS.get(gem).mean)}">${fmt(ALBUMS.get(gem).mean)}</span> from us with just ${fmtFans(ALBUMS.get(gem).listeners)} Last.fm listeners.`);
+  if (flop) facts.push(`Overhyped: <strong>${albumName(P.overhyped_ids)}</strong>, <span class="${scoreClass(ALBUMS.get(flop).mean)}">${fmt(ALBUMS.get(flop).mean)}</span> from us despite ${fmtFans(ALBUMS.get(flop).listeners)} listeners.`);
   $("#world-facts").innerHTML = facts.join(" ");
 
   // Scatter: popularity (log) vs club score, colored by genre.
-  const withFans = DATA.albums.filter((a) => a.fans !== null && a.mean !== null);
+  const withListeners = DATA.albums.filter((a) => a.listeners !== null && a.mean !== null);
   const genreOf = (a) => DATA.genres?.album_genre[a.album_id] || "Other";
   const genresShown = DATA.genres ? DATA.genres.chart_genres : ["Other"];
   const ring = { color: getComputedStyle(document.documentElement).getPropertyValue("--pico-card-background-color").trim() || "#fff", width: 2 };
   $("#world-pop-r").textContent = P.pearson_r === null ? "" : `Across the club, ${lean(P.pearson_r, "popular albums score higher", "obscure albums score higher")}.`;
   plot("chart-world-pop", genresShown.map((g) => {
-    const pts = withFans.filter((a) => genreOf(a) === g);
+    const pts = withListeners.filter((a) => genreOf(a) === g);
     return {
       type: "scatter", mode: "markers", name: g,
-      x: pts.map((a) => a.fans), y: pts.map((a) => a.mean),
+      x: pts.map((a) => a.listeners), y: pts.map((a) => a.mean),
       text: pts.map((a) => `${esc(a.album)} — ${esc(a.artist)}`),
-      customdata: pts.map((a) => fmtFans(a.fans)),
-      hovertemplate: "%{text}<br>%{customdata} Deezer fans · %{y:.1f} from us<extra></extra>",
+      customdata: pts.map((a) => fmtFans(a.listeners)),
+      hovertemplate: "%{text}<br>%{customdata} Last.fm listeners · %{y:.1f} from us<extra></extra>",
       marker: { size: 10, color: GENRE_COLORS[g] || "#999", line: ring },
     };
-  }), { xaxis: logAxis("Deezer fans (log scale)", withFans.map((a) => a.fans)), yaxis: { title: "Club average" }, legend: { orientation: "h", y: -0.2 }, margin: { t: 10, r: 10, b: 90, l: 60 } });
+  }), { xaxis: logAxis("Last.fm listeners (log scale)", withListeners.map((a) => a.listeners)), yaxis: { title: "Club average" }, legend: { orientation: "h", y: -0.2 }, margin: { t: 10, r: 10, b: 90, l: 60 } });
 
   const bands = P.bands.filter((b) => b.album_count);
   const range = (b, i) => {
     const next = P.bands[P.bands.indexOf(b) + 1];
-    return next ? `${fmtFans(b.min_fans)}–${fmtFans(next.min_fans)} fans` : `${fmtFans(b.min_fans)}+ fans`;
+    return next ? `${fmtFans(b.min_listeners)}–${fmtFans(next.min_listeners)} listeners` : `${fmtFans(b.min_listeners)}+ listeners`;
   };
   plot("chart-world-bands", [{
     type: "bar", x: bands.map((b) => b.label), y: bands.map((b) => b.album_mean),
@@ -545,14 +545,14 @@ function renderWorld() {
     marker: { color: "#257de0", line: ring },
   }], { yaxis: { title: "Average album score", range: [AXIS_MIN, SCALE.max] } });
 
-  const reqs = W.requesters.filter((r) => r.median_fans !== null);
+  const reqs = W.requesters.filter((r) => r.median_listeners !== null);
   plot("chart-world-pickers", [{
-    type: "bar", orientation: "h", y: reqs.map((r) => r.requester), x: reqs.map((r) => r.median_fans),
-    text: reqs.map((r) => fmtFans(r.median_fans)), textposition: "auto",
-    customdata: reqs.map((r) => `${r.deep_cuts} of ${r.picks} picks under 10k fans`),
-    hovertemplate: "%{y}: median %{text} fans<br>%{customdata}<extra></extra>",
+    type: "bar", orientation: "h", y: reqs.map((r) => r.requester), x: reqs.map((r) => r.median_listeners),
+    text: reqs.map((r) => fmtFans(r.median_listeners)), textposition: "auto",
+    customdata: reqs.map((r) => `${r.deep_cuts} of ${r.picks} picks under ${fmtFans(P.deep_cut_below)} listeners`),
+    hovertemplate: "%{y}: typical pick %{text} listeners<br>%{customdata}<extra></extra>",
     marker: { color: "#257de0", line: ring },
-  }], { xaxis: { title: "Median Deezer fans" }, yaxis: { autorange: "reversed" }, margin: { t: 10, r: 10, b: 50, l: 80 } });
+  }], { xaxis: { title: "Last.fm listeners of their typical pick" }, yaxis: { autorange: "reversed" }, margin: { t: 10, r: 10, b: 50, l: 80 } });
 
   // Scatter: community rating vs club score, with a dashed "agree" line.
   const rated = DATA.albums.filter((a) => a.community !== null && a.community_votes >= C.min_votes && a.mean !== null);
@@ -586,7 +586,7 @@ function renderWorld() {
   ], DATA.listeners.map((l) => ({ listener: l, ...W.listeners[l] })), { sortKey: "popularity_r" });
 
   $("#world-note").textContent =
-    `Popularity is the number of Deezer users who saved the album (${P.album_count} albums found). ` +
+    `Popularity is the number of Last.fm listeners across every version of the album (${P.album_count} albums found). ` +
     `Community ratings are MusicBrainz user star ratings × 20, counted only with ${C.min_votes}+ votes. ` +
     `"Gap" is how far our score sits from theirs beyond the usual ${fmt(Math.abs(C.avg_gap))}-point difference. ` +
     "Critic sites like Metacritic don't offer data we can use.";
