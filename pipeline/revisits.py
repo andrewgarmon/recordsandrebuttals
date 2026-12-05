@@ -100,7 +100,8 @@ def late_albums(snapshot: ClubData, year: ClubYear) -> list[Album]:
 
 
 def _norm(s: str) -> str:
-    return " ".join(s.casefold().split())
+    """Letters and digits only, any case: "(Pronounced 'Lĕh-'nérd)" and "pronounced lĕhnérd" agree."""
+    return "".join(c for c in s.casefold() if c.isalnum())
 
 
 def match(master: ClubData, snapshot: ClubData) -> dict[int, int]:
