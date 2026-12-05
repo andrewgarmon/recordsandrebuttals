@@ -113,12 +113,15 @@ details > summary { color: var(--pico-primary); }
 .album-nav a:last-child { text-align: right; }
 #album-about .tag { margin-right: 0.25rem; }
 
+.nowrap { white-space: nowrap; }
+.brand { white-space: nowrap; }
+header nav { flex-wrap: wrap; }
 .score-good { color: var(--rr-good); }
 .score-mid { color: var(--rr-mid); }
 .score-bad { color: var(--rr-bad); }
 
 @media (max-width: 576px) {
-  /* Site name and theme button on one row, tabs as a 4-column grid below. */
+  /* Site name and theme button on one row, tabs as a 3-column grid below. */
   header nav { flex-wrap: wrap; }
   header nav > ul:first-child { width: 100%; justify-content: space-between; margin-inline: 0; }
   header nav > ul:first-child li { padding-inline: 0; }
@@ -130,7 +133,7 @@ details > summary { color: var(--pico-primary); }
   .switch { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
   .switch button { padding: 0.4rem 0.5rem; }
   #tabs {
-    display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.35rem;
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.35rem;
     width: 100%; margin: 0 0 0.5rem;
   }
   #tabs li { padding: 0; }

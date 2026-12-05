@@ -31,6 +31,7 @@
         <li><a href="#genres">Genres</a></li>
         <li><a href="#world">World</a></li>
         <li><a href="#stats">Stats</a></li>
+        <li hidden><a href="#revisits">Revisits</a></li>
       </ul>
     </nav>
   </header>
@@ -171,6 +172,22 @@
         <div class="table-wrap"><table id="length-listeners" class="striped"></table></div>
       </article>
       <article><header>Hottest takes<small>Scores furthest from what everyone else gave the same album.</small></header><div class="table-wrap"><table id="hot-takes" class="striped"></table></div></article>
+    </section>
+
+    <!-- Each anniversary the master tab is copied and scores can be changed. -->
+    <section id="revisits" class="page" hidden>
+      <div role="group" id="rv-switch" class="switch" hidden></div>
+      <p id="rv-lede" class="lede"></p>
+      <div id="rv-body">
+        <div class="grid">
+          <article><header>What grew on us?</header><ol id="rv-grew" class="album-list"></ol></article>
+          <article><header>What soured?</header><ol id="rv-soured" class="album-list"></ol></article>
+        </div>
+        <article><header>Who changes their mind most?</header><div class="table-wrap"><table id="rv-listeners" class="striped"></table></div></article>
+        <article><header>Biggest rethinks</header><div class="table-wrap"><table id="rv-biggest" class="striped"></table></div></article>
+        <details><summary>Every album, re-ranked</summary><div class="table-wrap"><table id="rv-albums" class="striped"></table></div></details>
+        <p><small id="rv-note" class="muted"></small></p>
+      </div>
     </section>
 
     <!-- One album: #album/<id>. Every album on the site links here. -->
