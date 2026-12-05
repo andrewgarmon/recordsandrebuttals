@@ -51,9 +51,11 @@ class Album:
     community: float | None = None
     community_votes: int = 0
     world_checked: str | None = None  # ISO date of the last lookup
-    # Filled by pipeline/world.py from Last.fm: listeners across every version of the album.
+    # Filled by pipeline/world.py: ListenBrainz listeners of the album's
+    # MusicBrainz release group (the matching one with the most listeners).
     listeners: int | None = None
-    listeners_checked: str | None = None  # ISO date of the last Last.fm lookup
+    listeners_checked: str | None = None  # ISO date of the last MusicBrainz match
+    release_groups: tuple[str, ...] = ()  # MusicBrainz release-group ids that match the album
 
 
 @dataclass(frozen=True)

@@ -41,17 +41,24 @@ def test_needs_a_source(monkeypatch):
 def test_reuses_lookups_from_previous_build(tmp_path, raw_csv, monkeypatch):
     import genres
 
+    import world
+
     monkeypatch.setattr(genres, "http_get_json", lambda url: pytest.fail(f"network call: {url}"))
     monkeypatch.setattr(genres, "OVERRIDES_PATH", tmp_path / "none.json")
+    # Matches are reused; only the one ListenBrainz request goes out.
+    posts = []
+    monkeypatch.setattr(world, "http_post_json", lambda url, body: posts.append(body) or [
+        {"release_group_mbid": "rg-1", "total_user_count": 5000}, {"release_group_mbid": "rg-4", "total_user_count": 9000},
+    ])
     src = tmp_path / "sheet.csv"
     src.write_text(raw_csv, encoding="utf-8")
     prev = tmp_path / "prev.json"
     TODAY = date.today().isoformat()
     prev.write_text(json.dumps({"albums": [
-        {"artist": "The Beatles", "album": "Abbey Road", "genres": ["Rock"], "genres_source": "musicbrainz", "fans": 10, "world_checked": TODAY},
-        {"artist": "The Rolling Stones", "album": "Let It Bleed", "genres": ["Rock"], "genres_source": "musicbrainz", "fans": 10, "world_checked": TODAY},
-        {"artist": "Led Zeppelin", "album": "IV", "genres": ["Rock", "Hard Rock"], "genres_source": "deezer", "fans": 10, "world_checked": TODAY},
-        {"artist": "Radiohead", "album": "OK Computer", "genres": ["Alternative"], "genres_source": "musicbrainz", "fans": 10, "world_checked": TODAY},
+        {"artist": "The Beatles", "album": "Abbey Road", "genres": ["Rock"], "genres_source": "musicbrainz", "fans": 10, "world_checked": TODAY, "listeners_checked": TODAY, "release_groups": ["rg-1"]},
+        {"artist": "The Rolling Stones", "album": "Let It Bleed", "genres": ["Rock"], "genres_source": "musicbrainz", "fans": 10, "world_checked": TODAY, "listeners_checked": TODAY, "release_groups": ["rg-2"]},
+        {"artist": "Led Zeppelin", "album": "IV", "genres": ["Rock", "Hard Rock"], "genres_source": "deezer", "fans": 10, "world_checked": TODAY, "listeners_checked": TODAY, "release_groups": ["rg-3"]},
+        {"artist": "Radiohead", "album": "OK Computer", "genres": ["Alternative"], "genres_source": "musicbrainz", "fans": 10, "world_checked": TODAY, "listeners_checked": TODAY, "release_groups": ["rg-4"]},
     ]}))
     out = tmp_path / "club-data.json"
     assert build_data.main(["--csv", str(src), "--out", str(out), "--previous", str(prev)]) == 0
@@ -59,6 +66,8 @@ def test_reuses_lookups_from_previous_build(tmp_path, raw_csv, monkeypatch):
     assert [a["genre"] for a in payload["albums"]] == ["Rock", "Rock", "Rock", "Alternative"]
     assert payload["genres"]["chart_genres"] == ["Rock", "Other"]
     assert [a["fans"] for a in payload["albums"]] == [10, 10, 10, 10]
+    assert posts == [{"release_group_mbids": ["rg-1", "rg-2", "rg-3", "rg-4"]}]
+    assert [a["listeners"] for a in payload["albums"]] == [5000, None, None, 9000]
 
 
 def test_missing_previous_build_is_fine(tmp_path, raw_csv):

@@ -2,10 +2,10 @@
 
 Outside facts, looked up in the GitHub Action (never the Worker):
 
-* Popularity: Last.fm's listener count per album, which adds up every
-  version of an album. (Deezer's fan counts start over when a label
-  re-uploads its catalog, which made classics look obscure.) Needs a
-  Last.fm API key in LASTFM_API_KEY; without one, cached counts are kept.
+* Popularity: ListenBrainz's listener count for the album's MusicBrainz
+  release group. (Deezer's fan counts start over when a label re-uploads
+  its catalog, which made classics look obscure; Last.fm needs a paid
+  account.) Free, no key; all albums in one request per run.
 * Album length: total running time and track count, from Deezer.
 * Community rating: MusicBrainz's user star rating, converted to the club's
   0-100 scale, with its vote count. Many albums have only a handful of
@@ -18,9 +18,10 @@ about 3 requests per album; MusicBrainz allows one request per second.
 
 from __future__ import annotations
 
+import json
 import sys
 import time
-from urllib.parse import urlencode
+import urllib.request
 from dataclasses import replace
 from datetime import date, timedelta
 from typing import Any
@@ -34,13 +35,9 @@ MB_PAUSE = genres.MB_PAUSE
 RETRY_WAITS = genres.RETRY_WAITS
 MB_GIVE_UP_AFTER = genres.MB_GIVE_UP_AFTER
 RATING_SCALE = 20  # MusicBrainz stars are 0-5; the club scores 0-100
-LASTFM_URL = "https://ws.audioscrobbler.com/2.0/"
-LASTFM_PAUSE = 0.25  # Last.fm asks for at most 5 requests a second
-LASTFM_NOT_FOUND = 6  # Last.fm error code: no such album
-
-
-class LastfmError(RuntimeError):
-    """Last.fm answered with an error other than "not found"."""
+LISTENBRAINZ_URL = "https://api.listenbrainz.org/1/popularity/release-group"
+LISTENBRAINZ_BATCH = 200  # release-group ids per request
+MAX_MATCHES = 40  # albums matched on MusicBrainz per run; the rest wait for the next run
 
 
 def deezer_facts(artist: str, album: str, get_json) -> dict[str, int | None]:
@@ -96,37 +93,26 @@ def lookup(
     return out
 
 
-def lastfm_listeners(artist: str, album: str, get_json, api_key: str) -> int | None:
-    """Last.fm listeners for an album, or None when Last.fm doesn't know it.
+def http_post_json(url: str, body: Any) -> Any:
+    req = urllib.request.Request(
+        url, data=json.dumps(body).encode(), method="POST",
+        headers={"User-Agent": genres.USER_AGENT, "Content-Type": "application/json"},
+    )
+    with urllib.request.urlopen(req, timeout=60) as resp:
+        return json.load(resp)
 
-    Tries the title as written, then without bracketed notes and stray
-    symbols ("Anthology*", "Apostrophe (')"). Raises on any other error, so
-    the album is retried next run. Never puts the URL (which holds the key)
-    in an error message.
-    """
-    titles = [album]
-    plain = genres._BRACKETS.sub("", album).strip(" *'\"")
-    if plain and plain != album:
-        titles.append(plain)
-    for title in titles:
-        query = urlencode({
-            "method": "album.getinfo", "artist": artist, "album": title,
-            "autocorrect": 1, "api_key": api_key, "format": "json",
-        })
-        try:
-            body = get_json(f"{LASTFM_URL}?{query}") or {}
-        except Exception as exc:
-            raise LastfmError(type(exc).__name__) from None
-        if "error" in body:
-            if body.get("error") == LASTFM_NOT_FOUND:
-                continue
-            raise LastfmError(f"Last.fm error {body.get('error')}")
-        listeners = (body.get("album") or {}).get("listeners")
-        try:
-            return int(listeners)
-        except (TypeError, ValueError):
-            return None
-    return None
+
+def listenbrainz_listeners(mbids: list[str], post_json) -> dict[str, int]:
+    """Listener counts (total_user_count) by release-group id, in batches.
+    Ids ListenBrainz has no listens for are left out."""
+    out: dict[str, int] = {}
+    for i in range(0, len(mbids), LISTENBRAINZ_BATCH):
+        rows = post_json(LISTENBRAINZ_URL, {"release_group_mbids": mbids[i:i + LISTENBRAINZ_BATCH]}) or []
+        for row in rows:
+            count = row.get("total_user_count") if isinstance(row, dict) else None
+            if isinstance(count, int) and row.get("release_group_mbid"):
+                out[row["release_group_mbid"]] = count
+    return out
 
 
 def attach_listeners(
@@ -134,42 +120,64 @@ def attach_listeners(
     *,
     cache: dict[str, dict[str, Any]] | None = None,
     get_json=genres.http_get_json,
-    api_key: str | None = None,
+    post_json=http_post_json,
     today: date | None = None,
     pause=time.sleep,
 ) -> ClubData:
-    """A copy of ``data`` with Last.fm listener counts filled in.
+    """A copy of ``data`` with ListenBrainz listener counts filled in.
 
-    Cached counts younger than REFRESH_DAYS are reused. With an API key, new
-    albums are looked up, and up to MAX_REFRESHES stale ones. Albums Last.fm
-    doesn't know are remembered as checked; failed lookups are retried.
+    Each album is matched to its MusicBrainz release groups once, at most
+    MAX_MATCHES per run (albums with no match are retried after
+    REFRESH_DAYS). Then every album's count
+    is fetched fresh in one ListenBrainz request, keeping the matching
+    release group with the most listeners, so a same-named single or live
+    album can't stand in for the real thing. If ListenBrainz fails, the
+    previous counts are kept.
     """
     cache = cache or {}
     today = today or date.today()
     stale_before = (today - timedelta(days=REFRESH_DAYS)).isoformat()
-    can_look = bool(api_key) and get_json is not None
-    albums, looked_up, refreshed, failed = [], 0, 0, 0
+    mb_get = genres.with_retries(get_json, pause) if get_json is not None else None
+    found: dict[int, dict[str, Any]] = {}
+    matched, failed, mb_down = 0, 0, False
     for a in data.albums:
-        info = cache.get(genres.album_key(a.artist, a.album)) or {}
+        info = dict(cache.get(genres.album_key(a.artist, a.album)) or {})
         checked = info.get("listeners_checked")
-        stale = checked is not None and checked < stale_before
-        if stale and refreshed >= MAX_REFRESHES:
-            stale = False
-        if can_look and (checked is None or stale):
-            refreshed += stale
-            if looked_up:
-                pause(LASTFM_PAUSE)
-            looked_up += 1
+        retry = checked is None or (not info.get("release_groups") and checked < stale_before)
+        if mb_get is not None and retry and not mb_down and matched + failed < MAX_MATCHES:
+            if matched or failed:
+                pause(MB_PAUSE)
             try:
-                info = {"listeners": lastfm_listeners(a.artist, a.album, get_json, api_key), "listeners_checked": today.isoformat()}
-            except LastfmError as exc:
+                rgs = genres.musicbrainz_release_groups(a.artist, a.album, mb_get)
+                info = {"release_groups": [rg["id"] for rg in rgs if rg.get("id")], "listeners": None,
+                        "listeners_checked": today.isoformat()}
+                matched += 1
+            except Exception as exc:
                 failed += 1
-                print(f"warning: Last.fm ({a.artist!r}, {a.album!r}): {exc}", file=sys.stderr)
-        albums.append(replace(a, listeners=info.get("listeners"), listeners_checked=info.get("listeners_checked")))
-    if looked_up:
-        print(f"looked up Last.fm listeners for {looked_up} album(s), {failed} failed")
-    elif not api_key:
-        print("note: LASTFM_API_KEY is not set; keeping cached Last.fm listener counts")
+                print(f"warning: MusicBrainz ({a.artist!r}, {a.album!r}): {exc}", file=sys.stderr)
+                mb_down = failed >= MB_GIVE_UP_AFTER and not matched
+        found[a.album_id] = info
+
+    all_ids = sorted({rg for info in found.values() for rg in info.get("release_groups") or []})
+    counts = None
+    if post_json is not None and all_ids:
+        try:
+            counts = listenbrainz_listeners(all_ids, post_json)
+        except Exception as exc:
+            print(f"warning: ListenBrainz: {exc}; keeping the previous listener counts", file=sys.stderr)
+    albums = []
+    for a in data.albums:
+        info = found[a.album_id]
+        rgs = tuple(info.get("release_groups") or ())
+        listeners = info.get("listeners")
+        if counts is not None:
+            known = [counts[rg] for rg in rgs if rg in counts]
+            listeners = max(known) if known else None
+        albums.append(replace(a, listeners=listeners, listeners_checked=info.get("listeners_checked"), release_groups=rgs))
+    if matched or failed:
+        print(f"matched {matched} album(s) on MusicBrainz for ListenBrainz, {failed} failed")
+    if counts is not None:
+        print(f"ListenBrainz listener counts for {sum(1 for a in albums if a.listeners is not None)} of {len(albums)} albums")
     return replace(data, albums=albums)
 
 
@@ -189,13 +197,17 @@ def cache_from_payload(payload: dict | None) -> dict[str, dict[str, Any]]:
 
 
 def listeners_cache_from_payload(payload: dict | None) -> dict[str, dict[str, Any]]:
-    """Last.fm counts from the previous build, for :func:`attach_listeners`."""
+    """MusicBrainz matches and counts from the previous build, for
+    :func:`attach_listeners`. Rows from before ListenBrainz (no
+    ``release_groups`` key) are left out, so those albums get matched."""
     return {
         genres.album_key(row["artist"], row["album"]): {
             "listeners": row.get("listeners"), "listeners_checked": row["listeners_checked"],
+            "release_groups": list(row["release_groups"]),
         }
         for row in (payload or {}).get("albums") or []
         if isinstance(row, dict) and row.get("artist") and row.get("album") and row.get("listeners_checked")
+        and isinstance(row.get("release_groups"), list)
     }
 
 
