@@ -1,0 +1,46 @@
+# Genre tree: where each RateYourMusic genre sits, for the sheet's Genre column.
+#
+# One genre per line, indented under its parent (two spaces per level):
+#
+#   Hip Hop
+#     East Coast Hip Hop
+#     Boom Bap
+#
+# The site has a dozen-odd broad genres (Alternative, Rock, Rap/Hip Hop, ...).
+# Each name in the Genre column is placed among them by, in order:
+#   1. a pin on its own line ("Regional Music = World"), if it has one;
+#   2. its own name, if it is a site genre ("Rock", "Hip Hop");
+#   3. the same rules as MusicBrainz genres ("Shoegaze" -> Alternative);
+#   4. otherwise the same steps for its parent, then grandparent, up this tree.
+# So this file is only needed for names the rules don't place, or to show
+# where a genre sits ("Rock > Alternative Rock > Shoegaze") on album pages.
+# Names not listed here still work through steps 2-3.
+#
+# Pins name a site genre: Alternative, Rock, Metal, Pop, Rap/Hip Hop, R&B,
+# Soul & Funk, Country, Folk, Jazz, Blues, Electro, Reggae, Latin Music,
+# African Music, World, Classical, Singer & Songwriter.
+#
+# RYM's top-level genres, with pins where the rules can't tell:
+Ambient
+Blues
+Classical Music
+Country
+Dance
+Electronic
+Experimental = Alternative
+Folk
+Hip Hop
+Industrial & Noise = Electro
+Jazz
+Metal
+Musical Theatre and Entertainment = Pop
+New Age = Electro
+Pop
+Psychedelia = Rock
+Punk
+R&B
+Regional Music = World
+Rock
+Singer-Songwriter
+Ska
+Spoken Word

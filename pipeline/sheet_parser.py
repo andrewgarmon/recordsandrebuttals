@@ -25,7 +25,10 @@ from datetime import date, datetime
 from typing import Any, Mapping
 from urllib.parse import quote
 
-METADATA_COLUMNS = ("Date", "Requester", "Artist", "Album", "Release Year", "Decade")
+METADATA_COLUMNS = ("Date", "Requester", "Artist", "Album", "Release Year", "Decade", "Genre")
+# Headers read as the Genre column (any case): the album's genres as RateYourMusic names them.
+GENRE_HEADERS = {"genre", "genres", "rym genre", "rym genres"}
+_GENRE_SPLIT = re.compile(r"\s*[,;]\s*")
 AVERAGE_COLUMN = "Average"
 DEFAULT_SHEET_NAME = "Albums"
 
@@ -45,7 +48,8 @@ class Album:
     decade: str | None = None
     genres: tuple[str, ...] = ()  # primary first; filled by pipeline/genres.py
     genres_source: str | None = None  # musicbrainz, deezer, itunes or override
-    subgenres: tuple[str, ...] = ()  # styles as the Genres tab names them ("Shoegaze"); see genre_tab.py
+    genre_names: tuple[str, ...] = ()  # the sheet's Genre column, as written ("Shoegaze, Dream Pop")
+    subgenres: tuple[str, ...] = ()  # those names, less plain site genres; filled by pipeline/sheet_genres.py
     # Filled by pipeline/world.py: Deezer fans and length, MusicBrainz rating (0-100) and votes.
     fans: int | None = None
     duration: int | None = None  # seconds, from Deezer
@@ -123,6 +127,7 @@ def parse_csv(text: str) -> ClubData:
                 date=_parse_date(_cell(cells, layout.meta, "Date")),
                 release_year=release_year,
                 decade=decade,
+                genre_names=split_genres(_cell(cells, layout.meta, "Genre")),
             )
         )
 
@@ -148,8 +153,15 @@ def parse_csv(text: str) -> ClubData:
 # --------------------------------------------------------------------------
 
 
+def split_genres(cell: str | None) -> tuple[str, ...]:
+    """"Shoegaze, Dream Pop; Noise Pop" -> ("Shoegaze", "Dream Pop", "Noise Pop"), primary first."""
+    names = (" ".join(n.split()) for n in _GENRE_SPLIT.split(cell or ""))
+    return tuple(dict.fromkeys(n for n in names if n))
+
+
 def _normalize_header(header: list[str]) -> list[str]:
     cols = [h.strip() for h in header]
+    cols = ["Genre" if h.casefold() in GENRE_HEADERS else h for h in cols]
     if "Date" not in cols:
         for i, h in enumerate(cols):
             if h == "":
@@ -196,12 +208,13 @@ class _Layout:
         for i, c in enumerate(cols):
             if c in METADATA_COLUMNS and c not in meta:
                 meta[c] = i
-        start = max((i for i in meta.values() if i < avg_i), default=-1) + 1
+        # The Genre column may sit anywhere, even among the scores, so it doesn't mark where they start.
+        start = max((i for c, i in meta.items() if i < avg_i and c != "Genre"), default=-1) + 1
 
         names: list[str] = []
         for c in cols[start:avg_i]:
             base = _base_name(c)
-            if base and not base.lower().startswith("unnamed") and base not in names:
+            if base and base not in METADATA_COLUMNS and not base.lower().startswith("unnamed") and base not in names:
                 names.append(base)
 
         fav_marker = _first_index(cols, _FAVORITE_MARKERS)
@@ -209,7 +222,7 @@ class _Layout:
 
         listeners: dict[str, tuple[int, int | None, int | None]] = {}
         for name in names:
-            score_i = next(i for i in range(start, avg_i) if _base_name(cols[i]) == name)
+            score_i = next(i for i in range(start, avg_i) if _base_name(cols[i]) == name)  # names exclude metadata
             later = [i for i in range(score_i + 1, len(cols)) if _base_name(cols[i]) == name]
             fav = least = None
             unplaced: list[int] = []

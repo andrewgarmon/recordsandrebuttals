@@ -20,7 +20,7 @@ from datetime import date, timedelta
 from typing import Any
 
 import genres
-import genre_tab
+import sheet_genres
 import revisits
 import sheet_parser
 import spelling
@@ -97,13 +97,12 @@ def _edit_distance(a: str, b: str) -> int:
 
 def validate(master_csv: str, copies: dict[str, str] | None = None, today: date | None = None,
              spellings: dict[str, dict[str, Any]] | None = None,
-             genres_tab: genre_tab.GenreTab | None = None) -> dict[str, Any]:
-    """Every issue found, master tab first, then each copy in year order,
-    then the Genres tab.
+             tree: sheet_genres.Tree | None = None) -> dict[str, Any]:
+    """Every issue found, master tab first, then each copy in year order.
 
     ``spellings`` is Deezer's spelling of each album (``spelling.spellings``),
-    for catching misspelled artists, titles and track picks. ``genres_tab``
-    is the parsed Genres tab, if the sheet has one.
+    for catching misspelled artists, titles and track picks. ``tree`` is the
+    genre tree, for checking names in the Genre column.
     """
     today = today or date.today()
     issues: list[dict[str, Any]] = []
@@ -111,6 +110,7 @@ def validate(master_csv: str, copies: dict[str, str] | None = None, today: date 
     layout, rows, half = _album_rows(master_csv)
     issues += _check_master(layout, rows, half, today)
     issues += _check_spelling(layout, rows, spellings or {})
+    issues += _check_genres(rows, tree or sheet_genres.Tree())
     tabs.append({"tab": MASTER, "rows": len(rows), "status": "checked"})
 
     master = sheet_parser.parse_csv(master_csv)
@@ -127,13 +127,16 @@ def validate(master_csv: str, copies: dict[str, str] | None = None, today: date 
             continue
         issues += found["issues"]
         tabs.append({"tab": year.tab, "rows": found["rows"], "status": found["status"]})
-
-    if genres_tab is None:
-        tabs.append({"tab": genre_tab.TAB, "rows": 0, "status": "not set up"})
-    else:
-        issues += [{"tab": genre_tab.TAB, "kind": "check", **p} for p in genre_tab.problems(genres_tab, master)]
-        tabs.append({"tab": genre_tab.TAB, "rows": len(genres_tab.rows), "status": "checked"})
     return {"issues": issues, "tabs": tabs}
+
+
+def _check_genres(rows: list[_Row], tree: sheet_genres.Tree) -> list[dict[str, Any]]:
+    """Names in the Genre column that place in none of the site's genres."""
+    return [
+        _issue(MASTER, row, "check", "Genre", "The site can't place this genre: add it to pipeline/genre_tree.txt under its parent", name)
+        for row in rows
+        for name in sheet_genres.unplaced(sheet_parser.split_genres(row.meta("Genre")), tree)
+    ]
 
 
 def _check_master(layout: _Layout, rows: list[_Row], half: list[_Row], today: date) -> list[dict[str, Any]]:
