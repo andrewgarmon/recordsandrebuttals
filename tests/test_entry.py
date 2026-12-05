@@ -270,7 +270,7 @@ def test_album_lookup_returns_details_and_caches(entry, monkeypatch):
     assert body["details"] == {"genre": ["Alternative"], "decade": ["1990s"], "popularity": ["Massive"], "length": ["45–55 min"]}
     assert body["popularity"] == 100
     assert resp.headers["cache-control"] == f"public, max-age={entry.LOOKUP_TTL}"
-    assert "https://x.test/api/album-lookup/radiohead__ok-computer" in entry._test.cache.store
+    assert f"https://x.test/api/album-lookup/v{entry.LOOKUP_CACHE_VERSION}/radiohead__ok-computer" in entry._test.cache.store
     n = len(entry._test.calls)
     call(entry, url)
     assert len(entry._test.calls) == n
