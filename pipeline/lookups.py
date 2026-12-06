@@ -7,6 +7,7 @@ here: they come only from the sheet's Genre column (sheet_genres.py).
 """
 from __future__ import annotations
 
+import copy
 import json
 import sys
 import urllib.error
@@ -34,6 +35,24 @@ def http_get_json(url: str) -> Any:
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     with urllib.request.urlopen(req, timeout=20) as resp:
         return json.load(resp)
+
+
+def per_run_cache(get_json: GetJson) -> GetJson:
+    """get_json that answers a repeat of a URL from memory.
+
+    Several steps of one build search Deezer and MusicBrainz for the same
+    new album; with this, each URL goes out once. Make one per build: nothing
+    is kept between runs. A failed request raises before anything is stored,
+    so it's tried again next time it's asked for. Each caller gets its own
+    copy of the answer."""
+    answers: dict[str, Any] = {}
+
+    def get(url: str) -> Any:
+        if url not in answers:
+            answers[url] = get_json(url)
+        return copy.deepcopy(answers[url])
+
+    return get
 
 
 def http_post_json(url: str, body: Any) -> Any:

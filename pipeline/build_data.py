@@ -108,18 +108,16 @@ def build(csv_text: str, *, previous: dict | None = None, lookup: bool = True,
     today = today or datetime.now(timezone.utc).date()
     tree = genre_tree.load_tree()
     data = sheet_genres.attach_genres(master, tree)  # the sheet's Genre column, and nothing else
-    data = world.attach_world(
-        data,
-        cache=world.cache_from_payload(previous),
-        get_json=lookups.http_get_json if lookup else None,
-    )
-    data, scale = pop_sources.attach(data, previous, http=pop_sources.default_http() if lookup else None)
+    # One cache for this build, so steps that search for the same new album share the answer.
+    get_json = lookups.per_run_cache(lookups.http_get_json) if lookup else None
+    data = world.attach_world(data, cache=world.cache_from_payload(previous), get_json=get_json)
+    data, scale = pop_sources.attach(data, previous, http=pop_sources.default_http(get_json) if lookup else None)
     payload = analytics.build_payload(data)
     payload["revisits"] = revisits.revisits(master, parse_snapshots(master, snapshots or {}, today))
     # Deezer's spelling of each album, for the sheet check (kept so later builds only look up new albums).
     payload["spelling"] = spelling.spellings(
         master, cache=spelling.cache_from_payload(previous),
-        get_json=lookups.http_get_json if lookup else None, today=today,
+        get_json=get_json, today=today,
     )
     payload["subgenre_paths"] = sheet_genres.paths(data, tree)  # where each subgenre sits, for album pages
     payload["validation"] = validate.validate(csv_text, snapshots or {}, today, payload["spelling"], tree)  # shown at /validate
