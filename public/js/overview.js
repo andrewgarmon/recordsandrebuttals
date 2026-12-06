@@ -8,7 +8,7 @@ function renderUpNext() {
     $("#up-next").innerHTML = "";
     return;
   }
-  const bits = [esc(a.artist), a.release_year, a.requester ? `${esc(a.requester)}'s pick` : null, a.date ? `due ${fmtDate(a.date, { year: false })}` : null].filter(Boolean);
+  const bits = [esc(a.artist), a.release_year, a.requester ? `${esc(a.requester)}'s pick` : null].filter(Boolean);
   const preds = byListener(next.predictions);
   let guess = "";
   if (preds.length > 1) {
