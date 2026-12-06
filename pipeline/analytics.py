@@ -198,11 +198,9 @@ def leaderboards(rows: Iterable[dict[str, Any]]) -> dict[str, list[int]]:
 # --------------------------------------------------------------------------
 
 
-def overview(data: ClubData, rows: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+def overview(data: ClubData) -> dict[str, Any]:
     idx = _index(data)
-    rows = rows if rows is not None else album_stats(data)
     scores = [r.score for r in idx.reviews]
-    means = {str(r["album_id"]): r["mean"] for r in rows if r["count"] > 0}
     return {
         "album_count": len(data.albums),
         "review_count": len(scores),
@@ -212,9 +210,6 @@ def overview(data: ClubData, rows: list[dict[str, Any]] | None = None) -> dict[s
         "stdev": stdev(scores),
         "max_score_count": sum(1 for s in scores if s == SCORE_MAX),
         "zero_score_count": sum(1 for s in scores if s == SCORE_MIN),
-        "top_album_ids": [int(k) for k in _argbest(means, highest=True)],
-        "bottom_album_ids": [int(k) for k in _argbest(means, highest=False)],
-        "scores": scores,
     }
 
 
@@ -838,7 +833,7 @@ def build_payload(data: ClubData) -> dict[str, Any]:
         "inactive_listeners": idx.inactive,
         "active_window": core.ACTIVE_WINDOW,
         "requesters": idx.requesters,
-        "overview": overview(data, rows),
+        "overview": overview(data),
         "albums": rows,
         "leaderboards": leaderboards(rows),
         "tracks": track_counts(data),

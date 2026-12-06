@@ -8,7 +8,7 @@ function renderUpNext() {
     $("#up-next").innerHTML = "";
     return;
   }
-  const bits = [esc(a.artist), a.release_year, a.requester ? `${esc(a.requester)}'s pick` : null, a.date ? `due ${fmtDate(a.date, { year: false })}` : null].filter(Boolean);
+  const bits = [esc(a.artist), a.release_year, a.requester ? `${esc(a.requester)}'s pick` : null].filter(Boolean);
   const preds = byListener(next.predictions);
   let guess = "";
   if (preds.length > 1) {
@@ -45,28 +45,4 @@ function renderOverview() {
       <div class="cover-wrap">${cover(a)}<span class="score-badge ${scoreClass(a.mean)}">${fmt(a.mean)}</span></div>
       <figcaption><strong>${esc(a.album)}</strong><br><small>${esc(a.artist)}</small></figcaption>
     </figure></a>`).join("");
-
-  const showcase = (ids) =>
-    ids.map((id) => albumBlock(id, { size: "big", extra: `<span class="score ${scoreClass(ALBUMS.get(id).mean)}"><strong>${fmt(ALBUMS.get(id).mean)}</strong></span>` })).join("<hr>") || "—";
-  $("#top-album").innerHTML = showcase(o.top_album_ids);
-  $("#bottom-album").innerHTML = showcase(o.bottom_album_ids);
-
-  // Title the chart with what it shows: the 10-point band most scores fall in.
-  const bands = {};
-  o.scores.forEach((v) => { const b = Math.min(Math.floor(v / 10) * 10, SCALE.max - 10); bands[b] = (bands[b] || 0) + 1; });
-  const busiest = Object.entries(bands).sort((x, y) => y[1] - x[1])[0];
-  if (busiest) {
-    const share = Math.round((busiest[1] / o.scores.length) * 100);
-    $("#histogram-title").textContent = `${share}% of our scores land between ${busiest[0]} and ${+busiest[0] + 10}`;
-  }
-  const lo = o.scores.length ? Math.floor(Math.min(...o.scores) / 10) * 10 : SCALE.min;
-  const binSize = (SCALE.max - SCALE.min) / 50;
-  // Bars take the score color of their bin, like every other score on the site.
-  const binColors = [];
-  for (let x = lo; x <= SCALE.max; x += binSize) binColors.push(x + binSize / 2);
-  plot("chart-histogram", [{
-    type: "histogram", x: o.scores, xbins: { start: lo, end: SCALE.max + 1, size: binSize },
-    marker: { color: binColors, colorscale: RYG, cmin: CMIN, cmax: CMAX },
-    hovertemplate: "%{x}: %{y} scores<extra></extra>",
-  }], { xaxis: { range: [lo, SCALE.max + 1] }, yaxis: { title: "Scores" }, bargap: 0.05, margin: { t: 10, r: 10, b: 30, l: 60 } });
 }
