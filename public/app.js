@@ -500,13 +500,14 @@ function renderGenres() {
   }));
 
   // Stacked bars: one segment per genre, 2px surface gaps between them.
-  const stacked = (id, cats, counts, xTitle) =>
+  const stacked = (id, cats, counts, xTitle, shape = (v) => v) =>
     plot(id, cg.map((g) => ({
-      type: "bar", name: g, x: cats, y: cats.map((c) => counts[c]?.[g] ?? 0),
+      type: "bar", name: g, x: cats, y: cats.map((c) => shape(counts[c]?.[g] ?? 0)),
       marker: { color: GENRE_COLORS[g], line: gap },
       hovertemplate: `%{x}: %{y} ${esc(g)}<extra></extra>`,
     })), { barmode: "stack", xaxis: { title: xTitle }, yaxis: { title: "Albums" }, legend: { orientation: "h", y: -0.25 }, margin: { t: 10, r: 10, b: 90, l: 50 } });
-  stacked("chart-genre-requesters", people(DATA.requesters), G.by_requester, "");
+  // Slivers under one album (a quarter-Pop pick) are left out, so a bar can fall short of the person's picks.
+  stacked("chart-genre-requesters", people(DATA.requesters), G.by_requester, "", (v) => (v < 1 ? 0 : v));
   stacked("chart-genre-decades", Object.keys(G.by_decade), G.by_decade, "");
 
   const pickers = people(DATA.requesters).filter((r) => G.variety[r]).sort((a, b) => G.variety[a] - G.variety[b] || b.localeCompare(a));
