@@ -12,7 +12,7 @@
 #   - Other spellings go after the name, separated by |, e.g.
 #     "Hip Hop | Rap/Hip Hop | Rap". They're only for matching names from
 #     the sheet's Genre column and the Predict page's lookup (MusicBrainz
-#     and Deezer); the site shows the first name. Case, spaces and hyphens never matter
+#     and Deezer); the site shows the first name. Case, accents, spaces and hyphens never matter
 #     ("synth-pop" is "Synthpop"), so spellings only need adding when the
 #     words differ.
 #   - Lines starting with # are comments.
@@ -36,6 +36,7 @@ Rock
     Noise Rock
     Math Rock
     Post-Rock
+    Shimokita-kei
   Hard Rock
     Arena Rock
   Classic Rock
@@ -76,6 +77,7 @@ Rock
 Punk | Punk / Post-Punk / Hardcore
   Punk Rock
     Pop Punk
+    Skate Punk
     Ska Punk
     Alternative Punk
   Proto-Punk
@@ -103,6 +105,7 @@ Metal | Heavy Metal & Hard Rock
   Alternative Metal
     Nu Metal
     Funk Metal
+    Rap Metal
   Progressive Metal
   Avant-Garde Metal
 
@@ -110,6 +113,7 @@ Hip Hop | Rap/Hip Hop | Hip-Hop/Rap | Rap
   Boom Bap
   Hardcore Hip Hop
     Horrorcore
+    Mid-School Hip Hop
   Gangsta Rap
     G-Funk
     Mafioso Rap
@@ -135,7 +139,11 @@ Hip Hop | Rap/Hip Hop | Hip-Hop/Rap | Rap
   West Coast Hip Hop
   Midwest Hip Hop
   UK Hip Hop
+  Houston Sound
+  Latin Rap
+  Political Hip Hop
   Rap Rock
+    Rap Metal
 
 Pop
   Indie Pop
@@ -159,6 +167,9 @@ Pop
   Ballad
   Pop Soul
   Folk Pop
+  Traditional Pop
+    Standards
+  French Pop
 
 R&B / Soul / Funk | R&B | R&B/Soul | Soul & Funk | Rhythm & Blues | Rhythm and Blues
   Contemporary R&B
@@ -173,6 +184,7 @@ R&B / Soul / Funk | R&B | R&B/Soul | Soul & Funk | Rhythm & Blues | Rhythm and B
     Quiet Storm
     Southern Soul
     Motown
+    Progressive Soul
   Funk
     Synth Funk
     Funk Rock
@@ -194,14 +206,16 @@ Electronic | Electro | Electronica
 Dance
   Disco
     Nu-Disco
-  House
   Techno
   UK Garage
     2-Step
   Breaks | Breakbeat
   Alternative Dance
   Dance-Pop
-  EDM
+  Electronic Dance Music | EDM
+    House
+      Progressive House
+      Melodic House
 
 Ambient
 
@@ -218,6 +232,8 @@ Jazz
   Hard Bop
   Soul Jazz
   Jazz Rap
+  Vocal Jazz
+  West Coast Jazz
 
 Blues
   Chicago Blues
@@ -233,6 +249,7 @@ Country
   Alt-Country
   Outlaw Country
   Bluegrass
+  Progressive Country
   Americana
   Country Rock
 
@@ -263,7 +280,12 @@ Regional Music | World | Worldwide | International
     Bossa Nova
     Latin Rock
     Latin Jazz
-    Reggaeton
+  Hispanic Music
+    Hispanic American Music
+      Reggaeton
+  European Music
+    Chanson
+      Nouvelle chanson française
   African | African Music
     Afrobeat
     Jùjú | Juju
