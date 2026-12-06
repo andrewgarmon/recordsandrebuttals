@@ -48,6 +48,9 @@ a.album:hover strong, a.recent-album:hover strong, .hero h2 a:hover { text-decor
 .album-list .score { margin-left: auto; font-weight: 700; white-space: nowrap; }
 
 .table-wrap { overflow-x: auto; }
+/* Long tables scroll inside a frame; the column headings stay in view. */
+.scroll-frame { max-height: 34rem; overflow-y: auto; border-bottom: 1px solid var(--pico-muted-border-color); }
+.scroll-frame thead th { position: sticky; top: 0; z-index: 1; background: var(--pico-background-color); }
 table td.num, table th.num { text-align: right; font-variant-numeric: tabular-nums; }
 th[data-sort] { cursor: pointer; user-select: none; white-space: nowrap; }
 th[data-sort]::after { content: " ↕"; color: var(--pico-muted-color); font-size: 0.8em; visibility: hidden; }
