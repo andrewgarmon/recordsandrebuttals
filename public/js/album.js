@@ -1,9 +1,13 @@
 "use strict";
 // One album (/album/<slug>).
 
+// The album's own Spotify page when the pipeline found it (pipeline/listen_links.py), else a search.
+function spotifyHref(a) {
+  return a.spotify || `https://open.spotify.com/search/${encodeURIComponent(`${a.artist} ${a.album}`)}`;
+}
+
 function listenLinks(a) {
-  const q = encodeURIComponent(`${a.artist} ${a.album}`);
-  return `Listen on <a href="https://open.spotify.com/search/${q}" target="_blank" rel="noopener">Spotify</a>`;
+  return `Listen on <a href="${esc(spotifyHref(a))}" target="_blank" rel="noopener">Spotify</a>`;
 }
 
 function albumLede(a, P) {
