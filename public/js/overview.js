@@ -51,14 +51,6 @@ function renderOverview() {
   $("#top-album").innerHTML = showcase(o.top_album_ids);
   $("#bottom-album").innerHTML = showcase(o.bottom_album_ids);
 
-  // Title the chart with what it shows: the 10-point band most scores fall in.
-  const bands = {};
-  o.scores.forEach((v) => { const b = Math.min(Math.floor(v / 10) * 10, SCALE.max - 10); bands[b] = (bands[b] || 0) + 1; });
-  const busiest = Object.entries(bands).sort((x, y) => y[1] - x[1])[0];
-  if (busiest) {
-    const share = Math.round((busiest[1] / o.scores.length) * 100);
-    $("#histogram-title").textContent = `${share}% of our scores land between ${busiest[0]} and ${+busiest[0] + 10}`;
-  }
   const lo = o.scores.length ? Math.floor(Math.min(...o.scores) / 10) * 10 : SCALE.min;
   const binSize = (SCALE.max - SCALE.min) / 50;
   // Bars take the score color of their bin, like every other score on the site.
