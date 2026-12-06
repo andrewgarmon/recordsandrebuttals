@@ -438,7 +438,10 @@ function renderGenres() {
   if (sup.most_picked.genres.length) items.push(`Picked most: ${bold(sup.most_picked.genres)} (${plural(sup.most_picked.value, "album")})`);
   if (sup.most_loved.genres.length) items.push(`Loved most: ${bold(sup.most_loved.genres)} (${sc(sup.most_loved.value)} on average)`);
   if (sup.least_loved.genres.length) items.push(`Loved least: ${bold(sup.least_loved.genres)} (${sc(sup.least_loved.value)})`);
-  if (sup.most_divisive.genres.length) items.push(`Splits us most: ${bold(sup.most_divisive.genres)}`);
+  if (sup.most_divisive.genres.length) items.push(`Scores spread widest: ${bold(sup.most_divisive.genres)}`);
+  const split = sup.most_split;
+  if (split.genres.length)
+    items.push(`Splits us into camps: ${bold(split.genres)}${split.genres.length > 1 ? "" : ` (${split.more} of us like it more than usual, ${split.less} less)`}`);
   const varied = sup.most_varied_picker;
   if (varied.requesters.length) items.push(`Picks across the most genres: ${bold(varied.requesters)} (${varied.value}${varied.requesters.length > 1 ? " each" : ""})`);
   $("#genre-lede").innerHTML = items.length ? `<ul>${items.map((i) => `<li>${i}</li>`).join("")}</ul>` : "";
@@ -506,15 +509,27 @@ function renderGenres() {
   stacked("chart-genre-requesters", people(DATA.requesters), G.by_requester, "");
   stacked("chart-genre-decades", Object.keys(G.by_decade), G.by_decade, "");
 
+  const pickers = people(DATA.requesters).filter((r) => G.variety[r]).sort((a, b) => G.variety[a] - G.variety[b] || b.localeCompare(a));
+  plot("chart-genre-variety", [{
+    type: "bar", orientation: "h", y: pickers, x: pickers.map((r) => G.variety[r]),
+    text: pickers.map((r) => G.variety[r]), textposition: "auto",
+    marker: { color: "#257de0", line: gap },
+    hovertemplate: "%{y}: %{x} genres<extra></extra>",
+  }], { xaxis: { title: "Genres", dtick: 1 }, margin: { t: 10, r: 10, b: 50, l: 100 } });
+
   const titles = (ids) => ids.map((id) => esc(ALBUMS.get(id)?.album)).join(", ") || "—";
   renderTable($("#genre-table"), [
     { key: "genre", label: "Genre", html: (r) => genreTag(r.genre) },
     { key: "album_count", label: "Albums", num: true, html: (r) => fmtInt(r.album_count) },
     { key: "album_mean", label: "Average", num: true, html: (r) => `<span class="${scoreClass(r.album_mean)}">${fmt(r.album_mean)}</span>` },
-    { key: "avg_album_stdev", label: "How split", num: true, html: (r) => `<span title="How far apart our scores usually are on albums in this genre">${fmt(r.avg_album_stdev)}</span>` },
+    { key: "avg_album_stdev", label: "Spread", num: true, html: (r) => `<span title="How far apart our scores usually are on albums in this genre">${fmt(r.avg_album_stdev)}</span>` },
+    { key: "split", label: "More / less", num: true, html: (r) => (r.camp ? `<span title="Listeners who score it above / below their usual">${r.camp.more} / ${r.camp.less}</span>` : "—") },
     { key: "best", label: "Best", html: (r) => titles(r.best_album_ids) },
     { key: "worst", label: "Worst", html: (r) => titles(r.worst_album_ids) },
-  ], G.genres, { sortKey: "album_count" });
+  ], G.genres.map((g) => {
+    const camp = g.camps && (ACTIVE_ONLY ? g.camps.active : g.camps);
+    return { ...g, camp, split: camp ? Math.min(camp.more, camp.less) : null };
+  }), { sortKey: "album_count" });
 
   const other = G.genres.filter((g) => !cg.includes(g.genre)).map((g) => g.genre);
   $("#genre-note").textContent =

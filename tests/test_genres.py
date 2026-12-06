@@ -196,6 +196,23 @@ def test_a_fusion_counts_half_to_each_top_level():
     assert g["tastes"]["Z"]["counts"] == {"Pop": 4.5, "Other": 1.5}
 
 
+def test_camps_count_who_likes_a_genre_more_or_less_than_usual():
+    # Y picks three Rock and three Pop albums. W and X like Rock more than
+    # their usual and Pop less; Z the reverse. Rock and Pop split 2-1 each.
+    albums = [Album(i, f"a{i}", f"a{i}", "Y", **one("Rock" if i <= 3 else "Pop")) for i in range(1, 7)]
+    likes = {"W": (90, 60), "X": (80, 70), "Z": (50, 95)}
+    reviews = [Review(i, l, float(rock if i <= 3 else pop)) for l, (rock, pop) in likes.items() for i in range(1, 7)]
+    g = analytics.build_payload(ClubData(albums=albums, reviews=reviews, listeners=["W", "X", "Y", "Z"]))["genres"]
+    by = {x["genre"]: x for x in g["genres"]}
+    assert {k: by["Rock"]["camps"][k] for k in ("more", "less")} == {"more": 2, "less": 1}
+    assert {k: by["Pop"]["camps"][k] for k in ("more", "less")} == {"more": 1, "less": 2}
+    # An even 2-1 split both ways: the tie goes to the genre whose leanings sit
+    # furthest apart. Pop's run from -15 (W) to +22.5 (Z), Rock's from -22.5 to +15: a tie too.
+    split = g["superlatives"]["most_split"]
+    assert split["genres"] == ["Pop", "Rock"] and (split["more"], split["less"]) == (1, 2)
+    assert g["variety"] == {"Y": 2.0}
+
+
 def test_no_genres_at_all():
     g = analytics.build_payload(ClubData(albums=[Album(1, "a", "b", "A")], reviews=[], listeners=["A"]))["genres"]
     assert g["chart_genres"] == ["Other"] and g["unknown_count"] == 1
