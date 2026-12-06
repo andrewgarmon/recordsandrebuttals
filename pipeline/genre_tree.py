@@ -1,0 +1,127 @@
+"""The genre tree (genre_tree.txt, next to this file) and its top levels.
+
+The tree is an indented outline of genre names, shaped like RateYourMusic's.
+``[[Name]]`` marks a top level, and a genre with no parent is one too. Any
+genre name is placed by walking up the tree to the first top level, so the
+tree and the choice of top levels change without touching any code. See the
+comment at the top of genre_tree.txt for the format.
+
+``places()`` turns the tree into a flat {genre key: [top levels]} map. The
+pipeline places every album's genres with it, and the Worker gets the same
+map from KV for albums looked up live, so both always agree. Standard
+library only.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from albumfacts import genre_key
+
+TREE_PATH = Path(__file__).resolve().parent / "genre_tree.txt"
+_TOP = re.compile(r"^\[\[(.+)\]\]$")
+
+
+class TreeError(ValueError):
+    pass
+
+
+@dataclass
+class _Genre:
+    name: str  # as first written
+    parents: list[str] = field(default_factory=list)  # keys, in the order listed
+    top: bool = False
+
+
+@dataclass
+class Tree:
+    genres: dict[str, _Genre] = field(default_factory=dict)  # key -> genre
+    keys: dict[str, str] = field(default_factory=dict)  # any spelling's key -> genre key
+
+    def find(self, name: str) -> str | None:
+        """The genre key for a name or any of its spellings, or None."""
+        return self.keys.get(genre_key(name))
+
+    def name(self, name: str) -> str | None:
+        """The tree's own spelling of a name ("synth-pop" -> "Synthpop"), or None."""
+        k = self.find(name)
+        return self.genres[k].name if k else None
+
+    def is_top(self, name: str) -> bool:
+        k = self.find(name)
+        return bool(k) and self._is_top(k)
+
+    def _is_top(self, k: str) -> bool:
+        g = self.genres[k]
+        return g.top or not g.parents
+
+    def tops(self, name: str) -> list[str]:
+        """The top levels a name walks up to, first parent first; [] if the tree
+        doesn't list it. Two parents can lead to two top levels."""
+        k = self.find(name)
+        return self._tops(k, set()) if k else []
+
+    def _tops(self, k: str, seen: set[str]) -> list[str]:
+        if self._is_top(k):
+            return [self.genres[k].name]
+        seen = seen | {k}
+        out: list[str] = []
+        for p in self.genres[k].parents:
+            if p not in seen:
+                out += [t for t in self._tops(p, seen) if t not in out]
+        return out
+
+    def top_levels(self) -> list[str]:
+        return [g.name for k, g in self.genres.items() if self._is_top(k)]
+
+    def path(self, name: str) -> list[str]:
+        """Root first, by first parents: ["Rock", "Alternative Rock", "Shoegaze"]."""
+        k, out, seen = self.find(name), [], set()
+        while k and k not in seen:
+            seen.add(k)
+            out.append(self.genres[k].name)
+            k = (self.genres[k].parents or [None])[0]
+        return out[::-1]
+
+    def places(self) -> dict[str, list[str]]:
+        """{key of every name and spelling: its top levels}, for albumfacts.make_placer."""
+        return {key: self._tops(k, set()) for key, k in self.keys.items()}
+
+
+def parse_tree(text: str) -> Tree:
+    tree = Tree()
+    stack: list[tuple[int, str]] = []  # (indent, key) of the current branch
+    for n, line in enumerate(text.splitlines(), start=1):
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        line = line.replace("\t", "  ")
+        indent = len(line) - len(line.lstrip())
+        first, *others = [part.strip() for part in line.split("|")]
+        m = _TOP.match(first)
+        name = " ".join((m[1] if m else first).split())
+        if not name or "[[" in name or "]]" in name or not all(others):
+            raise TreeError(f"genre_tree.txt line {n}: can't read {line.strip()!r}")
+        key = genre_key(name)
+        if tree.keys.get(key, key) != key:
+            raise TreeError(f"genre_tree.txt line {n}: {name!r} is already another genre's spelling")
+        genre = tree.genres.setdefault(key, _Genre(name))
+        tree.keys[key] = key
+        genre.top = genre.top or bool(m)
+        for other in others:
+            okey = genre_key(other)
+            if tree.keys.get(okey, key) != key:
+                raise TreeError(f"genre_tree.txt line {n}: {other!r} is already another genre's name or spelling")
+            tree.keys[okey] = key
+        while stack and stack[-1][0] >= indent:
+            stack.pop()
+        if stack and stack[-1][1] != key and stack[-1][1] not in genre.parents:
+            genre.parents.append(stack[-1][1])
+        stack.append((indent, key))
+    return tree
+
+
+def load_tree(path: Path | None = None) -> Tree:
+    path = path or TREE_PATH
+    return parse_tree(path.read_text(encoding="utf-8")) if path.exists() else Tree()

@@ -8,7 +8,8 @@ serves the result from KV, so no stats are computed per request.
 
 SHEETS_DOC_ID / SHEETS_GID environment variables work in place of the flags.
 
-Album genres come from MusicBrainz, then Deezer/iTunes (pipeline/genres.py), and popularity
+Album genres come from MusicBrainz, then Deezer/iTunes (pipeline/genres.py), placed by the
+genre tree (pipeline/genre_tree.txt), and popularity
 and community ratings from Deezer/MusicBrainz (pipeline/world.py). Pass the
 last build with --previous to reuse what it looked up, or --no-genre-lookup
 to skip the network (genre overrides still apply).
@@ -28,6 +29,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))  # albumfacts, art
 
 import analytics  # noqa: E402
+import genre_tree  # noqa: E402
 import genres  # noqa: E402
 import pop_sources  # noqa: E402
 import revisits  # noqa: E402
@@ -104,15 +106,17 @@ def build(csv_text: str, *, previous: dict | None = None, lookup: bool = True,
           snapshots: dict[str, str] | None = None, today: date | None = None) -> dict:
     master = sheet_parser.parse_csv(csv_text)
     today = today or datetime.now(timezone.utc).date()
-    tree = sheet_genres.load_tree()
+    tree = genre_tree.load_tree()
+    places = tree.places()  # every genre name -> its top levels
     data = genres.attach_genres(
         master,
         cache=genres.cache_from_payload(previous),
         # The sheet's Genre column beats genre_overrides.json, which beats the lookups.
-        overrides={**genres.load_overrides(), **sheet_genres.overrides(master, tree)},
+        overrides=genres.load_overrides(),
         get_json=genres.http_get_json if lookup else None,
+        place=genres.make_placer(places),
     )
-    data = sheet_genres.attach_subgenres(data)
+    data = sheet_genres.attach_subgenres(data, tree)
     data = world.attach_world(
         data,
         cache=world.cache_from_payload(previous),
@@ -144,6 +148,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--gid", default=os.environ.get("SHEETS_GID") or None)
     parser.add_argument("--out", type=Path, default=Path("club-data.json"))
     parser.add_argument("--scale-out", type=Path, help="also write the popularity scale here (for the Worker's KV)")
+    parser.add_argument("--places-out", type=Path, help="also write the genre tree's placements here (for the Worker's KV)")
     parser.add_argument("--previous", type=Path, help="last build, to reuse its lookups")
     parser.add_argument("--snapshot", action="append", default=[], metavar="TAB=CSV",
                         help="a local CSV of an anniversary copy, e.g. 'Albums 24-25=old.csv' (with --csv)")
@@ -173,14 +178,18 @@ def main(argv: list[str] | None = None) -> int:
     args.out.write_text(json.dumps(payload, allow_nan=False, separators=(",", ":")), encoding="utf-8")
     if args.scale_out:
         args.scale_out.write_text(json.dumps(payload["popularity_scale"], allow_nan=False, separators=(",", ":")), encoding="utf-8")
+    if args.places_out:
+        # The genre tree's placements, so the Worker's live lookups land in the same top levels.
+        places = genre_tree.load_tree().places()
+        args.places_out.write_text(json.dumps(places, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     ov = payload["overview"]
     print(f"wrote {args.out}: {ov['album_count']} albums, {ov['review_count']} reviews, "
           f"{ov['listener_count']} listeners")
     issues = payload["validation"]["issues"]
     print(f"sheet check: {sum(i['kind'] == 'fix' for i in issues)} to fix, {sum(i['kind'] == 'check' for i in issues)} to check (see /validate)")
+    from_sheet = sum(a["genres_source"] == "sheet" for a in payload["albums"])
     overridden = sum(a["genres_source"] == "override" for a in payload["albums"])
-    from_sheet = sum(bool(a["genre_names"]) for a in payload["albums"])
-    print(f"genres set by hand: {overridden} album(s), {from_sheet} with a Genre in the sheet")
+    print(f"genres set by hand: {from_sheet} from the sheet's Genre column, {overridden} from genre_overrides.json")
     for snap in payload["revisits"]["snapshots"]:
         print(f"revisits from {snap['tab']!r}: {snap['album_count']} albums, "
               f"{snap['changed']} of {snap['compared']} scores changed, {snap['unmatched']} rows unmatched")

@@ -29,6 +29,7 @@ CLUB_DATA_KEY = "club-data"
 # than when the cached copy expires.
 CLUB_DATA_VERSION_KEY = "club-data-version"
 POPULARITY_SCALE_KEY = "popularity-scale"  # written next to club-data by the refresh Action
+GENRE_PLACES_KEY = "genre-places"  # the genre tree's map, from the same Action
 ART_TTL = 7 * 24 * 3600  # 7 days (edge cache, when R2 isn't bound)
 ART_MISS_TTL = 24 * 3600  # remember "no cover found" for a day
 R2_ART_CACHE_CONTROL = "public, max-age=31536000, immutable"
@@ -38,7 +39,7 @@ LOOKUP_RETRY_TTL = 300  # a source didn't answer: try again soon
 LOOKUP_MAX_CHARS = 200
 # Part of each lookup's edge-cache key: bump it when the answer's shape or
 # meaning changes, so week-old cached answers aren't served.
-LOOKUP_CACHE_VERSION = 2
+LOOKUP_CACHE_VERSION = 3
 
 
 def _env(env, name, default=None):
@@ -214,8 +215,9 @@ class Default(WorkerEntrypoint):
         key = f"{url.scheme}://{url.netloc}/api/album-lookup/v{LOOKUP_CACHE_VERSION}/{art.cache_key(artist, album)}"
 
         async def build():
-            scale = await self._popularity_scale()
-            info = await albumfacts.lookup(artist, album, WorkersHttp(), asyncio.sleep, scale=scale)
+            scale = await self._kv_json(POPULARITY_SCALE_KEY)
+            places = await self._kv_json(GENRE_PLACES_KEY)
+            info = await albumfacts.lookup(artist, album, WorkersHttp(), asyncio.sleep, scale=scale, places=places)
             if not info["complete"]:
                 ttl = LOOKUP_RETRY_TTL
             else:
@@ -224,14 +226,15 @@ class Default(WorkerEntrypoint):
 
         return await _cached(key, build)
 
-    async def _popularity_scale(self):
-        """The club's popularity scale from KV (small), or None: then
-        looked-up albums get no popularity score."""
+    async def _kv_json(self, key):
+        """A small JSON value the refresh Action keeps in KV, or None. Without
+        the popularity scale, looked-up albums get no popularity score;
+        without the genre places, their genres come from the rules alone."""
         kv = _env(self.env, "CLUB_DATA")
         if kv is None:
             return None
         try:
-            body = await kv.get(POPULARITY_SCALE_KEY)
+            body = await kv.get(key)
             if body is None or str(body) in ("", "undefined"):
                 return None
             return json.loads(str(body))
