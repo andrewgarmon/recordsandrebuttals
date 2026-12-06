@@ -33,7 +33,7 @@ function cover(a, size = "") {
   return `<img class="cover ${size}" loading="lazy" alt="" src="${artUrl(a)}" onerror="this.onerror=null;this.src=BLANK">`;
 }
 
-const albumHref = (id) => `#album/${id}`;
+const albumHref = (id) => `/album/${id}`;
 
 function albumBlock(id, { size = "", extra = "" } = {}) {
   const a = ALBUMS.get(id);
@@ -123,7 +123,7 @@ function plot(id, traces, layout = {}) {
     el.on("plotly_click", (ev) => {
       const pt = ev.points?.[0];
       const aid = pt?.data.albumIds?.[pt.pointIndex];
-      if (aid !== undefined) location.hash = albumHref(aid);
+      if (aid !== undefined) navigate(albumHref(aid));
     });
   }
 }
@@ -226,7 +226,7 @@ function renderUpNext() {
   let guess = "";
   if (preds.length > 1) {
     const top = preds[0], bottom = preds[preds.length - 1];
-    guess = `The model has <strong>${esc(top.listener)}</strong> liking it most (<span class="${scoreClass(top.predicted)}">${fmt(top.predicted)}</span>) and <strong>${esc(bottom.listener)}</strong> least (<span class="${scoreClass(bottom.predicted)}">${fmt(bottom.predicted)}</span>). <a href="#predict">Who'll like it?</a>`;
+    guess = `The model has <strong>${esc(top.listener)}</strong> liking it most (<span class="${scoreClass(top.predicted)}">${fmt(top.predicted)}</span>) and <strong>${esc(bottom.listener)}</strong> least (<span class="${scoreClass(bottom.predicted)}">${fmt(bottom.predicted)}</span>). <a href="/predict">Who'll like it?</a>`;
   }
   $("#up-next").innerHTML = `
     <div class="hero">
@@ -246,8 +246,8 @@ function renderOverview() {
   const dates = DATA.albums.map((a) => a.date).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d || "")).sort();
   const since = dates.length ? ` since ${MONTHS[+dates[0].slice(5, 7) - 1]} ${dates[0].slice(0, 4)}` : "";
   const reviewed = DATA.albums.filter((a) => a.count > 0).length;
-  const perfect = o.max_score_count ? `<a href="#albums/perfect"><strong>${o.max_score_count}</strong> perfect ${SCALE.max}${o.max_score_count === 1 ? "" : "s"}</a>` : `no perfect ${SCALE.max}s`;
-  const zeros = o.zero_score_count ? ` and <a href="#albums/zero"><strong>${o.zero_score_count}</strong> zero${o.zero_score_count === 1 ? "" : "s"}</a>` : "";
+  const perfect = o.max_score_count ? `<a href="/albums/perfect"><strong>${o.max_score_count}</strong> perfect ${SCALE.max}${o.max_score_count === 1 ? "" : "s"}</a>` : `no perfect ${SCALE.max}s`;
+  const zeros = o.zero_score_count ? ` and <a href="/albums/zero"><strong>${o.zero_score_count}</strong> zero${o.zero_score_count === 1 ? "" : "s"}</a>` : "";
   $("#overview-lede").innerHTML =
     `<strong>${o.listener_count}</strong> of us have reviewed <strong>${reviewed}</strong> albums${since}, ${plural(o.review_count, "score")} in all. ` +
     `The club averages <strong class="${scoreClass(o.mean)}">${fmt(o.mean)}</strong>, with ${perfect}${zeros}.`;
@@ -323,7 +323,7 @@ function renderAlbums() {
   drawAlbumTable();
 }
 
-// "#albums/perfect" and "#albums/zero" (linked from the Overview) narrow
+// "/albums/perfect" and "/albums/zero" (linked from the Overview) narrow
 // Every album to albums someone scored at the top or bottom of the scale.
 // One album can hold more than one, so both counts are said.
 const filterSays = (n, scores, what) =>
@@ -340,7 +340,7 @@ function setAlbumFilter(name) {
   const note = $("#album-filter");
   const f = ALBUM_FILTERS[albumFilter];
   note.hidden = !f;
-  if (f) note.innerHTML = `${f.says(DATA.albums.filter(f.test).length)} <a href="#albums">Show every album</a>`;
+  if (f) note.innerHTML = `${f.says(DATA.albums.filter(f.test).length)} <a href="/albums">Show every album</a>`;
   drawAlbumTable();
   if (f) note.closest("article").scrollIntoView({ block: "start" });
 }
@@ -783,7 +783,7 @@ function renderTrackLength() {
 }
 
 // "On this page" links to each article with a data-toc label. Buttons that
-// scroll, not #links: the hash is the page route.
+// scroll, not #links, so the address stays the page's.
 function renderToc(nav, page) {
   const articles = [...page.querySelectorAll("article[data-toc]")];
   nav.innerHTML = `<ul>${articles.map((_, i) => `<li><button type="button" data-i="${i}">${esc(articles[i].dataset.toc)}</button></li>`).join("")}</ul>`;
@@ -1341,16 +1341,54 @@ const PAGES = ["overview", "albums", "tracks", "predict", "listeners", "genres",
 const rendered = new Set();
 const RENDER = { overview: renderOverview, albums: renderAlbums, tracks: renderTracks, predict: renderPredict, listeners: renderListeners, genres: renderGenres, world: renderWorld, stats: renderStats, revisits: renderRevisits };
 
-// "#albums" is a page; "#album/12" is album 12's page (under the Albums tab).
+// Pages are paths: "/albums" is a page; "/album/12" is album 12's page
+// (under the Albums tab); "/" is the Overview. Cloudflare serves index.html
+// for any of them (wrangler.jsonc: not_found_handling).
+const pageHref = (page) => (page === "overview" ? "/" : `/${page}`);
+
 function route() {
-  const hash = location.hash.slice(1);
-  const m = /^album\/(\d+)$/.exec(hash);
-  if (m) return { key: hash, page: "album", tab: "albums", draw: () => renderAlbum(+m[1]) };
-  const f = /^albums(?:\/(\w+))?$/.exec(hash);
+  const path = location.pathname.replace(/^\/+|\/+$/g, "");
+  const m = /^album\/(\d+)$/.exec(path);
+  if (m) return { key: path, page: "album", tab: "albums", draw: () => renderAlbum(+m[1]) };
+  const f = /^albums(?:\/(\w+))?$/.exec(path);
   if (f) return { key: "albums", page: "albums", tab: "albums", draw: renderAlbums, after: () => setAlbumFilter(f[1] || null) };
-  const page = PAGES.includes(hash) ? hash : "overview";
+  const page = PAGES.includes(path) ? path : "overview";
   return { key: page, page, tab: page, draw: RENDER[page] };
 }
+
+// Same-page links change the address without a reload.
+function isAppPath(path) {
+  const m = /^\/(?:([a-z]+)(?:\/(\w+))?)?\/?$/.exec(path);
+  if (!m) return false;
+  if (!m[1]) return true;
+  if (m[1] === "album") return /^\d+$/.test(m[2] || "");
+  if (m[1] === "albums") return true;
+  return PAGES.includes(m[1]) && !m[2];
+}
+
+function navigate(href) {
+  if (current) scrollAt[current] = window.scrollY;
+  history.pushState(null, "", href);
+  show();
+}
+
+document.addEventListener("click", (ev) => {
+  const a = ev.target.closest("a[href]");
+  if (!a || ev.defaultPrevented || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey || a.target) return;
+  const url = new URL(a.href, location.href);
+  if (url.origin !== location.origin || !isAppPath(url.pathname) || url.hash) return;
+  ev.preventDefault();
+  if (url.pathname + url.search !== location.pathname + location.search) navigate(url.pathname + url.search);
+});
+
+// Links from before paths ("/#genres", "/#album/12") move to the path.
+function movePastHash() {
+  if (location.pathname !== "/" || !/^#(album\/\d+|albums(\/\w+)?|[a-z]+)$/.test(location.hash)) return false;
+  const old = location.hash.slice(1);
+  history.replaceState(null, "", old === "overview" ? "/" : `/${old}`);
+  return true;
+}
+movePastHash();
 
 // Coming back to a page returns to where you were on it.
 const scrollAt = {};
@@ -1358,10 +1396,9 @@ let current = null;
 
 function show() {
   const r = route();
-  if (current) scrollAt[current] = window.scrollY;
   [...PAGES, "album"].forEach((p) => ($(`#${p}`).hidden = p !== r.page));
   document.querySelectorAll("#tabs a").forEach((a) => {
-    if (a.getAttribute("href") === `#${r.tab}`) a.setAttribute("aria-current", "page");
+    if (a.getAttribute("href") === pageHref(r.tab)) a.setAttribute("aria-current", "page");
     else a.removeAttribute("aria-current");
   });
   if (r.page !== "album") document.title = "Records & Rebuttals";
@@ -1389,7 +1426,7 @@ async function boot() {
     ALBUMS = new Map(DATA.albums.map((a) => [a.album_id, a]));
     INACTIVE = new Set(DATA.inactive_listeners || []);
     setupActiveToggle();
-    $('#tabs a[href="#revisits"]').parentElement.hidden = !DATA.revisits?.snapshots?.length;
+    $('#tabs a[href="/revisits"]').parentElement.hidden = !DATA.revisits?.snapshots?.length;
     // Older payloads (before genres) still render; the Genres tab says so.
     DATA.genres = DATA.genres || null;
     if (DATA.genres) assignGenreColors(DATA.genres.chart_genres);
@@ -1455,5 +1492,6 @@ window.addEventListener("DOMContentLoaded", () => {
   new ResizeObserver(() => document.documentElement.style.setProperty("--header-h", `${header.offsetHeight}px`)).observe(header);
 });
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", updateThemeButton);
-window.addEventListener("hashchange", show);
+window.addEventListener("popstate", show);
+window.addEventListener("hashchange", () => movePastHash() && show());
 window.addEventListener("DOMContentLoaded", boot);
