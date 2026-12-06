@@ -40,6 +40,7 @@ PLACE = albumfacts.make_placer(genre_tree.load_tree().places())  # the repo's tr
     ("jùjú", ["Regional Music"]), ("afrobeat", ["Regional Music"]), ("reggaeton", ["Regional Music"]),
     ("new wave", ["Rock"]), ("Hip Hop", ["Hip Hop"]), ("R&B", ["R&B / Soul / Funk"]), ("Electro", ["Electronic"]),
     ("Alternative", ["Alternative Rock"]), ("Latin Music", ["Regional Music"]),
+    ("Reggaetón", ["Regional Music"]), ("juju", ["Regional Music"]),  # accents don't count
     # Names it doesn't list place nowhere: no guessing.
     ("phonk", []), ("goregrind", []), ("lo-fi indie", []), ("demo", []),
 ])

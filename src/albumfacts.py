@@ -13,6 +13,7 @@ from __future__ import annotations
 import asyncio
 import difflib
 import re
+import unicodedata
 from collections import defaultdict
 from typing import Any, Awaitable, Callable
 from urllib.parse import urlencode
@@ -41,9 +42,11 @@ def band(value: float, bands: tuple[tuple[float, str], ...]) -> str:
 # --------------------------------------------------------------------------
 
 def genre_key(name: str) -> str:
-    """How genre names are matched: case, spaces and hyphens don't count,
-    so "Synth-Pop", "synthpop" and "synth pop" are one genre."""
-    return re.sub(r"[\s\-‐‑–_]+", "", (name or "").casefold())
+    """How genre names are matched: case, accents, spaces and hyphens don't
+    count, so "Synth-Pop", "synthpop" and "synth pop" are one genre, and
+    "Reggaetón" is "Reggaeton"."""
+    plain = "".join(c for c in unicodedata.normalize("NFKD", (name or "").casefold()) if not unicodedata.combining(c))
+    return re.sub(r"[\s\-‐‑–_]+", "", plain)
 
 
 _BRACKETS = re.compile(r"\s*[\(\[][^\)\]]*[\)\]]")
