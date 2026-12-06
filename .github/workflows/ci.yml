@@ -35,3 +35,20 @@ jobs:
         run: |
           test -d python_modules/workers
           ! ls src | grep -q egg-info
+
+  smoke:
+    # Opens every page of the site in headless Chromium against a sample sheet
+    # (tests/smoke/sheet.csv) and fails on script errors or broken links.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm install --no-save playwright@1.63.0
+      - run: npx playwright install --with-deps chromium
+      - run: node tests/smoke/smoke.mjs
