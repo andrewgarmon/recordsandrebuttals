@@ -5,7 +5,7 @@ const PAGES = ["overview", "albums", "tracks", "predict", "listeners", "genres",
 const rendered = new Set();
 const RENDER = { overview: renderOverview, albums: renderAlbums, tracks: renderTracks, predict: renderPredict, listeners: renderListeners, genres: renderGenres, world: renderWorld, stats: renderStats, revisits: renderRevisits, validate: renderValidate };
 
-// Pages are paths: "/albums" is a page; "/album/12" is album 12's page
+// Pages are paths: "/albums" is a page; "/album/the-new-abnormal" is that album's page
 // (under the Albums tab); "/" is the Overview. Cloudflare serves index.html
 // for any of them (wrangler.jsonc: not_found_handling).
 const STATS_PAGES = ["genres", "tracks", "world", "revisits"];
@@ -13,8 +13,14 @@ const pageHref = (page) => (page === "overview" ? "/" : STATS_PAGES.includes(pag
 
 function route() {
   const path = location.pathname.replace(/^\/+|\/+$/g, "");
-  const m = /^album\/(\d+)$/.exec(path);
-  if (m) return { key: path, page: "album", tab: "albums", draw: () => renderAlbum(+m[1]) };
+  const m = /^album\/([a-z0-9-]+)$/.exec(path);
+  if (m) {
+    // The old address by number ("/album/12") moves to the album's name.
+    const id = ALBUM_SLUGS.get(m[1]) ?? (/^\d+$/.test(m[1]) ? +m[1] : null);
+    if (DATA && id !== null && `/${path}` !== albumHref(id)) history.replaceState(null, "", albumHref(id));
+    const a = ALBUMS.get(id);
+    return { key: location.pathname, page: "album", tab: "albums", title: a && `${a.album} · Records & Rebuttals`, draw: () => renderAlbum(id) };
+  }
   const who = /^listeners\/([^/]+)$/.exec(path);
   if (path === "listeners" || who) {
     const slug = who ? listenerSlug(decodeURIComponent(who[1])) : null;
@@ -39,7 +45,7 @@ function isAppPath(path) {
   const m = /^\/(?:([a-z]+)(?:\/([^/]+))?)?\/?$/.exec(path);
   if (!m) return false;
   if (!m[1]) return true;
-  if (m[1] === "album") return /^\d+$/.test(m[2] || "");
+  if (m[1] === "album") return /^[a-z0-9-]+$/.test(m[2] || "");
   if (m[1] === "albums") return !m[2] || /^\w+$/.test(m[2]);
   if (m[1] === "listeners") return true;
   if (m[1] === "stats") return !m[2] || STATS_PAGES.includes(m[2]);
@@ -63,7 +69,7 @@ document.addEventListener("click", (ev) => {
 
 // Links from before paths ("/#genres", "/#album/12") move to the path.
 function movePastHash() {
-  if (location.pathname !== "/" || !/^#(album\/\d+|albums(\/\w+)?|[a-z]+)$/.test(location.hash)) return false;
+  if (location.pathname !== "/" || !/^#(album\/[a-z0-9-]+|albums(\/\w+)?|[a-z]+)$/.test(location.hash)) return false;
   const old = location.hash.slice(1);
   history.replaceState(null, "", old === "overview" ? "/" : `/${old}`);
   return true;
@@ -84,7 +90,7 @@ function show() {
   mark(document.querySelectorAll("#tabs a"), pageHref(r.tab));
   $("#stats-nav").hidden = r.tab !== "stats";
   mark(document.querySelectorAll("#stats-nav a"), pageHref(r.page));
-  if (r.page !== "album") document.title = r.page === "validate" ? "Sheet check · Records & Rebuttals" : "Records & Rebuttals";
+  document.title = r.title || (r.page === "validate" ? "Sheet check · Records & Rebuttals" : "Records & Rebuttals");
   if (DATA && !rendered.has(r.key)) {
     rendered.add(r.key);
     r.draw();
@@ -107,6 +113,7 @@ async function boot() {
     DATA = body;
     SCALE = DATA.score_scale || SCALE;
     ALBUMS = new Map(DATA.albums.map((a) => [a.album_id, a]));
+    ALBUM_SLUGS = new Map(DATA.albums.filter((a) => a.slug).map((a) => [a.slug, a.album_id]));
     INACTIVE = new Set(DATA.inactive_listeners || []);
     setupActiveToggle();
     $('#stats-nav a[href="/stats/revisits"]').parentElement.hidden = !DATA.revisits?.snapshots?.length;

@@ -1,5 +1,5 @@
 "use strict";
-// One album (/album/<id>).
+// One album (/album/<slug>).
 
 function listenLinks(a) {
   const q = encodeURIComponent(`${a.artist} ${a.album}`);
@@ -66,7 +66,6 @@ function renderAlbum(id) {
     return;
   }
   parts.forEach((sel) => ($(sel).closest("article, nav").hidden = false));
-  document.title = `${a.album} · Records & Rebuttals`;
 
   const bits = [esc(a.artist), a.release_year, a.requester ? `${esc(a.requester)}'s pick` : null, a.date ? fmtDate(a.date) : null].filter(Boolean);
   $("#album-hero").innerHTML = `

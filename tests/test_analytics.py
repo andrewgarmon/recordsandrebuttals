@@ -35,6 +35,23 @@ def test_album_stats(club):
     assert rows[4]["median"] == approx(50)
 
 
+def test_album_slugs_are_titles_and_stay_put():
+    albums = [
+        Album(1, "Glass Harbor", "Tidewater"),
+        Album(2, "Moss Choir", "Tidewater"),  # title taken: artist in front
+        Album(3, "Paper Lanterns", "1989"),  # all digits: artist in front
+        Album(4, "Café Mirage", "Señales del Sur!"),
+        Album(5, "???", "!!!"),
+        Album(6, "Moss Choir", "Tidewater"),  # both taken: numbered
+    ]
+    assert analytics.album_slugs(albums) == {
+        1: "tidewater", 2: "moss-choir-tidewater", 3: "paper-lanterns-1989",
+        4: "senales-del-sur", 5: "album-5", 6: "moss-choir-tidewater-2",
+    }
+    # A later album never changes an earlier one's address.
+    assert analytics.album_slugs(albums[:2]) == {1: "tidewater", 2: "moss-choir-tidewater"}
+
+
 def test_album_with_no_reviews_has_none_stats():
     data = ClubData(albums=[Album(1, "A", "B")], reviews=[], listeners=["X"])
     row = analytics.album_stats(data)[0]

@@ -67,10 +67,10 @@ try {
     return shown();
   };
 
-  const album = data.albums.find((a) => a.count > 0).album_id;
+  const { album_id: album, slug } = data.albums.find((a) => a.count > 0);
   const listener = data.listeners[0];
   const links = new Set();
-  for (const path of [...PAGES, `/listeners/${listener.toUpperCase()}`, `/album/${album}`]) {
+  for (const path of [...PAGES, `/listeners/${listener.toUpperCase()}`, `/album/${slug}`]) {
     if (!(await open(path))) fail(`${path}: nothing rendered`);
     for (const href of await page.$$eval("a[href^='/']", (as) => as.map((a) => a.getAttribute("href")))) links.add(href.split("#")[0]);
   }
@@ -81,8 +81,8 @@ try {
     if (!(await open(href))) fail(`link ${href}: nothing rendered`);
   }
 
-  // Links from before paths move to the path.
-  for (const [old, path, id] of [["/#genres", "/stats/genres", "genres"], [`/#album/${album}`, `/album/${album}`, "album"]]) {
+  // Links from before paths, and album links by number, move to the path.
+  for (const [old, path, id] of [["/#genres", "/stats/genres", "genres"], [`/#album/${album}`, `/album/${slug}`, "album"], [`/album/${album}`, `/album/${slug}`, "album"]]) {
     const got = await open(old);
     if (new URL(page.url()).pathname !== path || got !== id) fail(`${old}: went to ${page.url()} showing "${got}", not ${path}`);
   }
@@ -95,7 +95,7 @@ try {
   await page.goBack();
   if ((await shown()) !== "overview") fail("Back from Albums didn't show the Overview");
 
-  console.log(`Checked ${PAGES.length + 3} pages and ${links.size} links.`);
+  console.log(`Checked ${PAGES.length + 4} pages and ${links.size} links.`);
 } catch (err) {
   fail(`smoke test crashed: ${err.stack || err}`);
 } finally {
