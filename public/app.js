@@ -717,6 +717,56 @@ function renderLength() {
   ], people(DATA.listeners).map((l) => ({ listener: l, ...L.listeners[l] })), { sortKey: "r" });
 }
 
+// Average track length: each album's running time over its track count.
+function renderTrackLength() {
+  const T = DATA.track_length;
+  const box = $("#track-lede").closest("article");
+  if (!T || !T.album_count) {
+    box.hidden = true;
+    return;
+  }
+  const perTrack = (a) => a.duration / a.track_count;
+  const sup = sups(T.superlatives);
+  const named = (ids) => ids.map((id) => esc(ALBUMS.get(id)?.album)).join(", ") || "—";
+  const len = (ids) => fmtMin(perTrack(ALBUMS.get(ids[0])));
+  $("#track-r").textContent = T.pearson_r === null ? "" : `Across the club, ${lean(T.pearson_r, "albums with longer tracks score higher", "albums with shorter tracks score higher")}.`;
+  let text = `A typical album's tracks run <strong>${fmtMin(T.median_minutes * 60)}</strong> each.`;
+  if (T.longest_ids.length && T.shortest_ids.length)
+    text += ` The longest are on <strong>${named(T.longest_ids)}</strong> (${len(T.longest_ids)} a track); the shortest, on <strong>${named(T.shortest_ids)}</strong> (${len(T.shortest_ids)}).`;
+  const long = sup.likes_them_long.listeners, short = sup.likes_them_short.listeners;
+  if (long.length) text += ` ${bold(long)} likes long tracks`;
+  if (short.length) text += `${long.length ? "; " : " "}${bold(short)} prefer${short.length > 1 ? "" : "s"} short ones`;
+  if (long.length || short.length) text += ".";
+  if (T.year_r !== null && Math.abs(T.year_r) >= 0.1)
+    text += ` Newer albums ${lean(T.year_r, "have longer tracks", "have shorter tracks")}.`;
+  $("#track-lede").innerHTML = text;
+
+  const pts = DATA.albums.filter((a) => a.duration && a.track_count && a.mean !== null);
+  const ring = { color: getComputedStyle(document.documentElement).getPropertyValue("--pico-card-background-color").trim() || "#fff", width: 2 };
+  plot("chart-track-scatter", [...trendTrace(T.trend), {
+    type: "scatter", mode: "markers",
+    x: pts.map((a) => perTrack(a) / 60), y: pts.map((a) => a.mean), albumIds: pts.map((a) => a.album_id),
+    text: pts.map((a) => `${esc(a.album)} — ${esc(a.artist)}`),
+    customdata: pts.map((a) => `${fmtMin(perTrack(a))} a track · ${a.track_count} tracks`),
+    hovertemplate: "%{text}<br>%{customdata} · %{y:.1f} from us<extra></extra>",
+    marker: { size: 9, color: "#257de0", line: ring },
+  }], { showlegend: false, xaxis: { title: "Average track length (minutes)" }, yaxis: { title: "Club average" } });
+
+  const bands = T.bands.filter((b) => b.album_count);
+  plot("chart-track-bands", [{
+    type: "bar", x: bands.map((b) => b.label), y: bands.map((b) => b.album_mean),
+    text: bands.map((b) => plural(b.album_count, "album")), textposition: "auto",
+    hovertemplate: "%{x}: %{y:.1f} average · %{text}<extra></extra>",
+    marker: { color: "#257de0", line: ring },
+  }], { yaxis: { title: "Average album score", range: tightRange(bands.map((b) => b.album_mean)) } });
+
+  renderTable($("#track-listeners"), [
+    { key: "listener", label: "Listener" },
+    { key: "r", label: "Score vs. track length", html: (r) => esc(lean(r.r, "likes longer tracks", "likes shorter tracks")) },
+    { key: "n", label: "Albums", num: true, html: (r) => fmtInt(r.n) },
+  ], people(DATA.listeners).map((l) => ({ listener: l, ...T.listeners[l] })), { sortKey: "r" });
+}
+
 // "On this page" links to each article with a data-toc label. Buttons that
 // scroll, not #links: the hash is the page route.
 function renderToc(nav, page) {
@@ -801,6 +851,7 @@ function renderStats() {
     { key: "delta", label: "Difference", num: true, html: (r) => `<span class="${r.delta < 0 ? "score-bad" : "score-good"}">${r.delta > 0 ? "+" : ""}${fmt(r.delta)}</span>` },
   ], byListener(s.hot_takes));
   renderLength();
+  renderTrackLength();
 }
 
 // ---------------------------------------------------------------------------

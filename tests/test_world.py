@@ -165,6 +165,22 @@ def test_length_breakdown():
     assert L["pearson_r"] is None or abs(L["pearson_r"]) < 1e-9  # X and Y cancel out
 
 
+def test_track_length_breakdown():
+    # 40 minutes each; 4..13 tracks, so tracks run 10 down to about 3 minutes.
+    # X prefers long tracks, Y short ones; newer albums have shorter tracks.
+    albums = [Album(i + 1, f"a{i}", f"b{i}", "Z", release_year=1970 + 5 * i, duration=40 * 60, track_count=4 + i)
+              for i in range(10)]
+    reviews = []
+    for i in range(10):
+        reviews += [Review(i + 1, "X", 90.0 - 4 * i), Review(i + 1, "Y", 50.0 + 4 * i)]
+    T = analytics.build_payload(ClubData(albums=albums + [Album(11, "x", "y", duration=600)], reviews=reviews, listeners=["X", "Y"]))["track_length"]
+    assert T["album_count"] == 10 and T["longest_ids"] == [1] and T["shortest_ids"] == [10]
+    assert [b["album_count"] for b in T["bands"]] == [0, 3, 2, 5]  # 3.1, 3.3, 3.6 | 4.0, 4.4 | 5.0 and up
+    assert T["superlatives"]["likes_them_long"]["listeners"] == ["X"]
+    assert T["superlatives"]["likes_them_short"]["listeners"] == ["Y"]
+    assert T["year_r"] < -0.9
+
+
 @pytest.mark.parametrize("candidates, expected", [
     # (title, record type) -> the one to pick
     ([("Breakfast In America (Deluxe Edition)", "album"), ("Breakfast In America (Remastered 2026)", "album")], 1),

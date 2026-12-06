@@ -905,26 +905,24 @@ def world_comparison(data: ClubData, rows: list[dict[str, Any]]) -> dict[str, An
     }
 
 
-def length_breakdown(data: ClubData, rows: list[dict[str, Any]]) -> dict[str, Any]:
-    """Album running times (from Deezer) against club scores."""
+# Average track length bands, in minutes.
+TRACK_LENGTH_BANDS = ((0, "Under 3 min"), (3, "3–4 min"), (4, "4–5 min"), (5, "Over 5 min"))
+
+
+def _minutes_breakdown(data: ClubData, rows: list[dict[str, Any]], minutes: dict[int, float],
+                       bands_of: tuple[tuple[float, str], ...]) -> dict[str, Any]:
+    """Scores against a length in minutes per album: bands, the club's lean,
+    each listener's, and the extremes. Shared by album and track length."""
     idx = _index(data)
-    timed = [r for r in rows if r["duration"]]
-    minutes = {r["album_id"]: r["duration"] / 60 for r in timed}
-    scored = [r for r in timed if r["mean"] is not None]
+    scored = [r for r in rows if r["album_id"] in minutes and r["mean"] is not None]
 
     def band_of(m: float) -> str:
-        return [label for low, label in LENGTH_BANDS if m >= low][-1]
+        return [label for low, label in bands_of if m >= low][-1]
 
     bands = []
-    for low, label in LENGTH_BANDS:
+    for low, label in bands_of:
         members = [r for r in scored if band_of(minutes[r["album_id"]]) == label]
-        bands.append(
-            {
-                "label": label,
-                "album_count": len(members),
-                "album_mean": mean([r["mean"] for r in members]),
-            }
-        )
+        bands.append({"label": label, "album_count": len(members), "album_mean": mean([r["mean"] for r in members])})
 
     listeners = {}
     for lst in idx.listeners:
@@ -939,21 +937,42 @@ def length_breakdown(data: ClubData, rows: list[dict[str, Any]]) -> dict[str, An
     def pick(highest: bool) -> dict[str, Any]:
         return _pick(by_r, highest=highest, inactive=idx.inactive)
 
-    lengths = {str(aid): m for aid, m in minutes.items()}
-    tracks = [r["track_count"] for r in timed if r["track_count"]]
+    keyed = {str(aid): m for aid, m in minutes.items()}
     return {
-        "album_count": len(timed),
-        "total_hours": sum(minutes.values()) / 60,
+        "album_count": len(minutes),
         "median_minutes": median(list(minutes.values())),
-        "avg_tracks": mean([float(t) for t in tracks]),
-        "longest_ids": [int(k) for k in _argbest(lengths, highest=True)],
-        "shortest_ids": [int(k) for k in _argbest(lengths, highest=False)],
+        "longest_ids": [int(k) for k in _argbest(keyed, highest=True)],
+        "shortest_ids": [int(k) for k in _argbest(keyed, highest=False)],
         "pearson_r": pearson([r["mean"] for r in scored], [minutes[r["album_id"]] for r in scored])
         if len(scored) >= WORLD_MIN_SHARED else None,
         "trend": trend_line([minutes[r["album_id"]] for r in scored], [r["mean"] for r in scored]),
         "bands": bands,
         "listeners": listeners,
         "superlatives": {"likes_them_long": pick(True), "likes_them_short": pick(False)},
+    }
+
+
+def length_breakdown(data: ClubData, rows: list[dict[str, Any]]) -> dict[str, Any]:
+    """Album running times (from Deezer) against club scores."""
+    timed = [r for r in rows if r["duration"]]
+    minutes = {r["album_id"]: r["duration"] / 60 for r in timed}
+    tracks = [r["track_count"] for r in timed if r["track_count"]]
+    return {
+        **_minutes_breakdown(data, rows, minutes, LENGTH_BANDS),
+        "total_hours": sum(minutes.values()) / 60,
+        "avg_tracks": mean([float(t) for t in tracks]),
+    }
+
+
+def track_length_breakdown(data: ClubData, rows: list[dict[str, Any]]) -> dict[str, Any]:
+    """Average track length (running time over track count) against club
+    scores, and whether newer albums have shorter tracks."""
+    minutes = {r["album_id"]: r["duration"] / 60 / r["track_count"] for r in rows if r["duration"] and r["track_count"]}
+    dated = [r for r in rows if r["album_id"] in minutes and r["release_year"]]
+    years, lengths = [r["release_year"] for r in dated], [minutes[r["album_id"]] for r in dated]
+    return {
+        **_minutes_breakdown(data, rows, minutes, TRACK_LENGTH_BANDS),
+        "year_r": pearson(years, lengths) if len(dated) >= WORLD_MIN_SHARED else None,
     }
 
 
@@ -1055,6 +1074,7 @@ def build_payload(data: ClubData) -> dict[str, Any]:
         "genres": genre_breakdown(data, rows),
         "world": world_comparison(data, rows),
         "length": length_breakdown(data, rows),
+        "track_length": track_length_breakdown(data, rows),
         "predictions": preds,
         "album_pages": album_pages(data, guesses),
     }
