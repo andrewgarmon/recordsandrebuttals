@@ -15,13 +15,13 @@ Rock
   Pop Rock
     Jangle Pop
 Pop
-  Pop Rock
+  @Pop Rock
 Punk
   Punk Rock
     Ska Punk
 Reggae
   Ska
-    Ska Punk
+    @ska punk
 """)
 
 
@@ -36,6 +36,14 @@ def test_walks_up_to_the_first_top_level():
 def test_two_parents_give_two_top_levels():
     assert TREE.tops("Ska Punk") == ["Punk", "Reggae"]
     assert TREE.tops("Jangle Pop") == ["Rock", "Pop"]
+
+
+def test_a_pointer_can_come_before_the_definition_and_uses_any_spelling():
+    tree = genre_tree.parse_tree("Pop\n  @poprock\nRock\n  [[Pop Rock]] | Pop/Rock\n    Jangle Pop\n")
+    assert tree.tops("Jangle Pop") == ["Pop Rock"]
+    # Its own line's parent comes first, then the pointers'.
+    assert [tree.genres[p].name for p in tree.genres[tree.find("Pop Rock")].parents] == ["Rock", "Pop"]
+    assert tree.path("Jangle Pop") == ["Rock", "Pop Rock", "Jangle Pop"]  # through its own line
 
 
 def test_spellings_and_case_spaces_hyphens_match():
@@ -65,6 +73,14 @@ def test_top_levels_paths_and_places():
     ("Rock | \n", "can't read"),
     ("Rock\nPop | Rock\n", "another genre's name or spelling"),
     ("Pop | Rock\nRock\n", "another genre's spelling"),
+    # Each genre is written once; a second parent is an @ pointer.
+    ("Rock\n  Pop Rock\nPop\n  Pop Rock\n", 'already on line 2; write "@Pop Rock"'),
+    ("Rock\n  @Polka\n", "isn't defined anywhere"),
+    ("@Rock\n", "needs to sit under a genre"),
+    ("Rock\nPop\n  @Rock | Rok\n", "an @ pointer is just a name"),
+    ("Rock\n  @[[Pop]]\nPop\n", "an @ pointer is just a name"),
+    ("Rock\nPop\n  @Rock\n    Jangle Pop\n", "nothing can go under an @ pointer"),
+    ("Rock\n  @Rock\n", "sits under itself"),
 ])
 def test_bad_trees(text, problem):
     with pytest.raises(genre_tree.TreeError, match=problem):
