@@ -79,9 +79,11 @@ movePastHash();
 // Coming back to a page returns to where you were on it.
 const scrollAt = {};
 let current = null;
+let shownPath = null; // the path show() last drew, to tell page changes from in-page jumps
 
 function show() {
   const r = route();
+  shownPath = location.pathname;
   [...PAGES, "album"].forEach((p) => ($(`#${p}`).hidden = p !== r.page));
   const mark = (links, href) => links.forEach((a) => {
     if (a.getAttribute("href") === href) a.setAttribute("aria-current", "page");
@@ -96,7 +98,10 @@ function show() {
     r.draw();
   }
   if (DATA) {
-    window.scrollTo(0, scrollAt[r.key] ?? 0);
+    // A link to a spot on the page ("/validate#check-typos") opens at that spot.
+    const spot = location.hash.length > 1 && document.getElementById(location.hash.slice(1));
+    if (spot && !spot.closest("[hidden]")) spot.scrollIntoView();
+    else window.scrollTo(0, scrollAt[r.key] ?? 0);
     current = r.key;
     r.after?.();
   }
@@ -181,6 +186,8 @@ window.addEventListener("DOMContentLoaded", () => {
   $("#theme-toggle").addEventListener("click", toggleTheme);
 });
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", updateThemeButton);
-window.addEventListener("popstate", show);
+// A jump within the page ("Jump to typos") also fires popstate, before or after
+// the browser scrolls depending on the browser: leave those to the browser.
+window.addEventListener("popstate", () => location.pathname !== shownPath && show());
 window.addEventListener("hashchange", () => movePastHash() && show());
 window.addEventListener("DOMContentLoaded", boot);
