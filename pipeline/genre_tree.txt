@@ -254,25 +254,24 @@ Blues
   @Blues Rock
   @Punk Blues
 
-Country
-  Neo-Traditional Country
-  Alt-Country
-  Outlaw Country
-  Bluegrass
-  Progressive Country
-  Country Folk
-  Americana
-  @Country Rock
-
 Folk
   Contemporary Folk
     Indie Folk
     @Country Folk
   @Folk Rock
   @Folk Pop
-  @Americana
 
 Regional Music | World | Worldwide | International
+  Northern American Music
+    Americana
+    [[Country]]
+      Neo-Traditional Country
+      Alt-Country
+      Outlaw Country
+      Bluegrass
+      Progressive Country
+      Country Folk
+      @Country Rock
   Latin | Latin Music
     Salsa
     Son Cubano
