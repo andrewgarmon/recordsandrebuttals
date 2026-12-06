@@ -28,10 +28,7 @@
         <li><a href="/tracks">Tracks</a></li>
         <li><a href="/predict">Predict</a></li>
         <li><a href="/listeners">Listeners</a></li>
-        <li><a href="/genres">Genres</a></li>
-        <li><a href="/world">World</a></li>
         <li><a href="/stats">Stats</a></li>
-        <li hidden><a href="/revisits">Revisits</a></li>
         <li><a href="/validate">Validate</a></li>
       </ul>
     </nav>
@@ -39,6 +36,16 @@
 
   <main class="container">
     <p id="status" aria-busy="true">Loading the latest scores…</p>
+
+    <!-- Stats holds several pages; this switches between them. -->
+    <nav id="stats-nav" class="subnav" aria-label="Stats pages" hidden>
+      <ul>
+        <li><a href="/stats">Club</a></li>
+        <li><a href="/stats/genres">Genres</a></li>
+        <li><a href="/stats/world">World</a></li>
+        <li hidden><a href="/stats/revisits">Revisits</a></li>
+      </ul>
+    </nav>
 
     <section id="overview" class="page" hidden>
       <div id="up-next"></div>

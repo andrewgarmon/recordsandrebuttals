@@ -1363,7 +1363,8 @@ const RENDER = { overview: renderOverview, albums: renderAlbums, tracks: renderT
 // Pages are paths: "/albums" is a page; "/album/12" is album 12's page
 // (under the Albums tab); "/" is the Overview. Cloudflare serves index.html
 // for any of them (wrangler.jsonc: not_found_handling).
-const pageHref = (page) => (page === "overview" ? "/" : `/${page}`);
+const STATS_PAGES = ["genres", "world", "revisits"];
+const pageHref = (page) => (page === "overview" ? "/" : STATS_PAGES.includes(page) ? `/stats/${page}` : `/${page}`);
 
 function route() {
   const path = location.pathname.replace(/^\/+|\/+$/g, "");
@@ -1376,6 +1377,14 @@ function route() {
   }
   const f = /^albums(?:\/(\w+))?$/.exec(path);
   if (f) return { key: "albums", page: "albums", tab: "albums", draw: renderAlbums, after: () => setAlbumFilter(f[1] || null) };
+  // Stats holds the club stats ("/stats") and the pages in STATS_PAGES
+  // ("/stats/genres"). Their old addresses ("/genres") move under it.
+  const s = /^stats(?:\/(\w+))?$/.exec(path);
+  if (s || STATS_PAGES.includes(path)) {
+    const page = s ? (STATS_PAGES.includes(s[1]) ? s[1] : "stats") : path;
+    if (`/${path}` !== pageHref(page)) history.replaceState(null, "", pageHref(page));
+    return { key: page, page, tab: "stats", draw: RENDER[page] };
+  }
   const page = PAGES.includes(path) ? path : "overview";
   return { key: page, page, tab: page, draw: RENDER[page] };
 }
@@ -1388,6 +1397,7 @@ function isAppPath(path) {
   if (m[1] === "album") return /^\d+$/.test(m[2] || "");
   if (m[1] === "albums") return !m[2] || /^\w+$/.test(m[2]);
   if (m[1] === "listeners") return true;
+  if (m[1] === "stats") return !m[2] || STATS_PAGES.includes(m[2]);
   return PAGES.includes(m[1]) && !m[2];
 }
 
@@ -1422,10 +1432,13 @@ let current = null;
 function show() {
   const r = route();
   [...PAGES, "album"].forEach((p) => ($(`#${p}`).hidden = p !== r.page));
-  document.querySelectorAll("#tabs a").forEach((a) => {
-    if (a.getAttribute("href") === pageHref(r.tab)) a.setAttribute("aria-current", "page");
+  const mark = (links, href) => links.forEach((a) => {
+    if (a.getAttribute("href") === href) a.setAttribute("aria-current", "page");
     else a.removeAttribute("aria-current");
   });
+  mark(document.querySelectorAll("#tabs a"), pageHref(r.tab));
+  $("#stats-nav").hidden = r.tab !== "stats";
+  mark(document.querySelectorAll("#stats-nav a"), pageHref(r.page));
   if (r.page !== "album") document.title = "Records & Rebuttals";
   if (DATA && !rendered.has(r.key)) {
     rendered.add(r.key);
@@ -1451,8 +1464,8 @@ async function boot() {
     ALBUMS = new Map(DATA.albums.map((a) => [a.album_id, a]));
     INACTIVE = new Set(DATA.inactive_listeners || []);
     setupActiveToggle();
-    $('#tabs a[href="/revisits"]').parentElement.hidden = !DATA.revisits?.snapshots?.length;
-    // Older payloads (before genres) still render; the Genres tab says so.
+    $('#stats-nav a[href="/stats/revisits"]').parentElement.hidden = !DATA.revisits?.snapshots?.length;
+    // Older payloads (before genres) still render; Stats › Genres says so.
     DATA.genres = DATA.genres || null;
     if (DATA.genres) assignGenreColors(DATA.genres.chart_genres);
     const { mean, stdev } = DATA.overview;
