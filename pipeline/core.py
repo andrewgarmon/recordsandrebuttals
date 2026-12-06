@@ -1,8 +1,8 @@
 """What every stats module shares: the score scale, the small numeric
 helpers, and the index of albums and reviews.
 
-Kept apart from :mod:`analytics` so other stats modules (:mod:`predict`
-and the like) can import it at the top without an import loop.
+Kept apart from :mod:`analytics` so other stats modules (:mod:`predict`,
+:mod:`genre_stats`) can import it at the top without an import loop.
 Standard library only.
 """
 
@@ -11,7 +11,8 @@ from __future__ import annotations
 import math
 import statistics
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
+from typing import Any
 
 from sheet_parser import Album, ClubData, Review
 
@@ -56,6 +57,24 @@ def pearson(xs: Sequence[float], ys: Sequence[float]) -> float | None:
     sxy = sum((x - mx) * (y - my) for x, y in zip(xs, ys))
     return sxy / math.sqrt(sxx * syy)
 
+
+
+def _argbest(items: dict[str, float], *, highest: bool) -> list[str]:
+    """All keys tied for the highest (or lowest) value."""
+    if not items:
+        return []
+    best = max(items.values()) if highest else min(items.values())
+    return sorted(k for k, v in items.items() if v == best)
+
+
+def _pick(values: dict[str, float], *, highest: bool, key: str = "listeners", inactive: Iterable[str] | None = None) -> dict[str, Any]:
+    """The names tied for best and their value. With `inactive`, also the
+    winner among everyone else under "active", for the site's active-only view."""
+    names = _argbest(values, highest=highest)
+    out: dict[str, Any] = {key: names, "value": values[names[0]] if names else None}
+    if inactive is not None:
+        out["active"] = _pick({k: v for k, v in values.items() if k not in set(inactive)}, highest=highest, key=key)
+    return out
 
 
 def _index(data: ClubData) -> "_Index":

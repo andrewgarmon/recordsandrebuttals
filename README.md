@@ -22,8 +22,10 @@ stored JSON.
 | --- | --- |
 | `pipeline/sheet_parser.py` | All the sheet's quirks: blank date header, score block plus Favorite/Worst blocks that repeat listener names, `Decade` after the track blocks, stray whitespace, blank rows, integer `album_id`s. |
 | `pipeline/analytics.py` | Every stat on the site, in one payload, including each album's own page (`album_pages`: every score and track pick, plus the backtest guess for it). Standard library only. |
+| `pipeline/core.py` | What the stats modules share: the score scale, `mean`/`median`/`stdev`/`pearson`, tie-keeping picks, and the index of albums and reviews. |
+| `pipeline/genre_stats.py` | Stats › Genres: each genre's albums and scores, listener tastes, camps, picker variety and the genre superlatives. |
 | `pipeline/predict.py` | The "Predict" page: one ridge regression for the club (genre, requester, own pick, popularity, record age, trend) with a personal adjustment per listener, recent albums weighted more; backtests itself by hiding one album at a time. |
-| `pipeline/lookups.py` | Shared MusicBrainz and Deezer helpers (search matching, retries when MusicBrainz is busy) for length, ratings, popularity and spelling checks. |
+| `pipeline/lookups.py` | Shared MusicBrainz and Deezer helpers (search matching, retries when MusicBrainz is busy, and a per-build cache so no URL is asked twice in one run) for length, ratings, popularity and spelling checks. |
 | `pipeline/sheet_genres.py` | Album genres, from the **Genre** column on the master tab (header "Genre", anywhere) and nowhere else: each album's RateYourMusic genres, primary first, comma-separated. The tree places each name (Shoegaze → Alternative Rock), and the names show on the album page as subgenres. Stats and predictions count each album by its first genre, split evenly at each fork: a Pop Rock album is half Pop, half Rock. /validate lists albums with no genre and names the tree doesn't list; both are left out. |
 | `pipeline/genre_tree.txt` | The genre tree, shaped like RYM's: an indented outline where `[[Name]]` marks a top level (a genre with no parent is one too) and `@Name` gives a genre a second parent. Names are RYM's. Every genre name walks up to its first top level, so editing this file re-sorts every album on the next refresh. Read by `pipeline/genre_tree.py`; the Worker gets the same placements from the `genre-places` KV key. |
 | `pipeline/world.py` | Album length and track count (Deezer; Stats divides them for average track length) and community ratings (MusicBrainz stars × 20) for Stats › World. Reused between runs, re-checked monthly (25 albums per run at most). Albums whose lookup failed are retried on the next run. |
@@ -40,7 +42,7 @@ stored JSON.
 | `src/entry.py` | The Worker: routing, edge cache, KV read. |
 | `public/` | The site. No build step. |
 
-Scores are on a 0–100 scale (`SCORE_MAX` in `pipeline/analytics.py`).
+Scores are on a 0–100 scale (`SCORE_MAX` in `pipeline/core.py`).
 
 ## Deploying
 
