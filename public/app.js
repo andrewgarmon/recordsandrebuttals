@@ -171,7 +171,7 @@ const SERIES = {
   light: ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"],
   dark: ["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#0aac23", "#9887ef", "#eb6263"],
 };
-const GENRE_SLOT = { "Alternative Rock": 0, "Hip Hop": 1, "Rock": 2, "Pop": 3, "R&B / Soul / Funk": 4, "Metal": 5, "Indie Rock": 6, "Punk": 7 };
+const GENRE_SLOT = { "Alternative Rock": 0, "Hip Hop": 1, "Rock": 2, "Pop": 3, "R&B / Soul / Funk": 4, "Metal": 5, "Indie Rock": 6, "Punk / Post-Punk / Hardcore": 7 };
 // An explicit choice (the toggle, saved in localStorage) wins over the system setting.
 const isDark = () => {
   const t = document.documentElement.dataset.theme;

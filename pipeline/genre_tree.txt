@@ -7,28 +7,26 @@
 #   - An album's genre walks up the tree and stops at the first top level,
 #     so with [[Indie Rock]] marked, Slacker Rock -> Indie Rock. Remove the
 #     brackets and it walks on to Alternative Rock.
-#   - Each genre is written out once: its brackets, spellings and
-#     children go on that line and under it. A genre with a second parent
-#     (a fusion, like Ska Punk) gets a pointer there instead: "@Ska Punk"
-#     under Third Wave Ska means Ska Punk also sits there. A pointer is
-#     just @ and the name, with nothing under it. The site shows the path
-#     through the genre's own line.
-#   - Other spellings go after the name, separated by |, e.g.
-#     "Hip Hop | Rap/Hip Hop | Rap". They're only for matching names from
-#     the sheet's Genre column and the Predict page's lookup (MusicBrainz
-#     and Deezer); the site shows the first name. Case, accents, spaces
-#     and hyphens never matter ("synth-pop" is "Synthpop"), so spellings
-#     only need adding when the words differ.
+#   - Each genre is written out once: its brackets and children go on
+#     that line and under it. A genre with a second parent (a fusion,
+#     like Ska Punk) gets a pointer there instead: "@Ska Punk" under
+#     Third Wave Ska means Ska Punk also sits there. A pointer is just @
+#     and the name, with nothing under it. The genre's own line goes under
+#     the parent RYM lists first; the site shows the path through it.
+#   - Names are RYM's, exactly. Case, accents, spaces and hyphens never
+#     matter when matching ("Neo Soul" is "Neo-Soul"). The parser also
+#     takes other spellings after a | ("Name | Other Name"), but the tree
+#     uses none, so only RYM names match.
 #   - Lines starting with # are comments.
 #
 # Names not listed here count for nothing: /validate lists any the sheet's
 # Genre column uses, so they can be added. Changes show on the next refresh.
 
 Rock
-  [[Alternative Rock]] | Alternative | Alt Rock | Alt-Rock | Alternative & Punk
-    [[Indie Rock]] | Indie
+  [[Alternative Rock]]
+    [[Indie Rock]]
       Slacker Rock
-      Post-Punk Revival
+      @Post-Punk Revival
       Indie Surf
       Midwest Emo
       @Garage Rock Revival
@@ -40,7 +38,7 @@ Rock
   Garage Rock
     Garage Psych
     Garage Rock Revival
-  Surf Music | Surf Rock | Surf
+  Surf Music
     Surf Punk
     @Indie Surf
   Rap Rock
@@ -48,7 +46,7 @@ Rock
   New Wave
   Psychedelic Rock
     @Garage Psych
-  Punk Blues
+  @Punk Blues
   Hard Rock
   Reggae Rock
   Art Rock
@@ -62,25 +60,25 @@ Rock
     @Emo-Pop
   Jazz-Rock
   Post-Punk
-    @Post-Punk Revival
+    Post-Punk Revival
     Gothic Rock
-  [[Metal]] | Heavy Metal & Hard Rock
+  [[Metal]]
     Alternative Metal
       @Rap Metal
     Heavy Metal
     Thrash Metal
-  [[Punk]] | Punk / Post-Punk / Hardcore
+  [[Punk / Post-Punk / Hardcore]]
     Punk Rock
       Pop Punk
       Skate Punk
       @Surf Punk
       Ska Punk
     Proto-Punk
-    @Punk Blues
+    Punk Blues
     @Post-Punk
     @Emo
 
-Hip Hop | Rap/Hip Hop | Hip-Hop/Rap | Rap
+Hip Hop
   Boom Bap
   Conscious Hip Hop
   Experimental Hip Hop
@@ -125,7 +123,7 @@ Pop
   Progressive Pop
   Pop Reggae
 
-R&B / Soul / Funk | R&B | R&B/Soul | Soul & Funk | Rhythm & Blues | Rhythm and Blues
+R&B / Soul / Funk
   Contemporary R&B
     Alternative R&B
     @Trap Soul
@@ -138,7 +136,7 @@ R&B / Soul / Funk | R&B | R&B/Soul | Soul & Funk | Rhythm & Blues | Rhythm and B
 Dance
   Disco
   @Dance-Pop
-  Electronic Dance Music | EDM
+  Electronic Dance Music
     House
       Progressive House
       Melodic House
@@ -159,7 +157,7 @@ Folk
     Indie Folk
     @Folk Pop
 
-Regional Music | World | Worldwide | International
+Regional Music
   Northern American Music
     Americana
     @Roots Rock
@@ -199,4 +197,4 @@ Electronic
   Indietronica
   @Electropop
 
-Singer-Songwriter | Singer & Songwriter | Singer/Songwriter
+Singer-Songwriter
