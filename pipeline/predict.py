@@ -25,7 +25,7 @@ are left out; own pick, genre, record age, popularity and trend did.
 
 The backtest hides one album at a time (every listener's score on it), fits
 on the rest, and predicts the hidden scores. Pure standard library, like
-:mod:`analytics`.
+:mod:`analytics`, which calls it; shared helpers come from :mod:`core`.
 """
 
 from __future__ import annotations
@@ -33,8 +33,8 @@ from __future__ import annotations
 from collections import defaultdict
 from typing import Any, Iterable
 
-from albumfacts import GENRES_PER_ALBUM
-from popularity import POPULARITY_BANDS, band as popularity_band
+from albumfacts import GENRES_PER_ALBUM, POPULARITY_BANDS, band
+from core import SCORE_MAX, SCORE_MIN, _index, pearson
 from sheet_parser import Album, ClubData
 
 FACTORS = ("genre", "requester", "own", "popularity", "age", "trend")
@@ -279,8 +279,6 @@ def backtest(data: ClubData, full: Model | None = None) -> list[dict[str, Any]]:
 
 
 def _clamp(v: float) -> float:
-    from analytics import SCORE_MAX, SCORE_MIN
-
     return max(SCORE_MIN, min(SCORE_MAX, v))
 
 
@@ -289,8 +287,6 @@ def _mae(pairs: list[tuple[float, float]]) -> float | None:
 
 
 def _accuracy(results: list[dict[str, Any]], listeners: list[str]) -> dict[str, Any]:
-    from analytics import pearson
-
     def summary(rs: list[dict[str, Any]]) -> dict[str, Any]:
         return {
             "count": len(rs),
@@ -315,7 +311,7 @@ def _level_text(factor: str, inputs: dict[str, Any], feats: list[Feature]) -> li
     if factor == "own":
         return [OWN_PICK]
     if factor == "popularity":
-        return [popularity_band(inputs["popularity"])]
+        return [band(inputs["popularity"], POPULARITY_BANDS)]
     if factor == "age":
         return [str(inputs["age"])]
     return []
@@ -333,8 +329,6 @@ def _reasons(parts: dict[str, float], inputs: dict[str, Any], feats: list[Featur
 
 def predictions(data: ClubData) -> dict[str, Any]:
     """Everything the "Who'll like it?" page needs."""
-    from analytics import _index
-
     idx = _index(data)
     eligible = [lst for lst in idx.listeners if len(idx.by_listener.get(lst, [])) >= MIN_REVIEWS]
     sc = scales(data.albums)

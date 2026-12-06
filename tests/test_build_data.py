@@ -60,7 +60,7 @@ def test_reuses_lookups_from_previous_build(tmp_path, raw_csv, monkeypatch):
 
     def row(artist, album, rg, deezer):
         return {
-            "artist": artist, "album": album, "fans": 10, "world_checked": TODAY,
+            "artist": artist, "album": album, "duration": 10, "world_checked": TODAY,
             "popularity_sources": {
                 "listenbrainz": {"value": None, "checked": TODAY, "release_groups": [rg]},
                 "deezer": {"value": deezer, "checked": TODAY},
@@ -71,11 +71,7 @@ def test_reuses_lookups_from_previous_build(tmp_path, raw_csv, monkeypatch):
         row("The Beatles", "Abbey Road", "rg-1", 800_000),
         row("The Rolling Stones", "Let It Bleed", "rg-2", 600_000),
         row("Led Zeppelin", "IV", "rg-3", None),
-        # ListenBrainz in the old top-level fields (before popularity had
-        # sources): its match carries over.
-        {"artist": "Radiohead", "album": "OK Computer", "fans": 10,
-         "world_checked": TODAY, "listeners": 1, "listeners_checked": TODAY, "release_groups": ["rg-4"],
-         "popularity_sources": {"deezer": {"value": 700_000, "checked": TODAY}}},
+        row("Radiohead", "OK Computer", "rg-4", 700_000),
     ]
     # Deezer spellings (for the sheet check) are reused too.
     spelled = {lookups.album_key(r["artist"], r["album"]): {"artist": r["artist"], "album": r["album"], "tracks": [], "checked": TODAY}
@@ -90,7 +86,7 @@ def test_reuses_lookups_from_previous_build(tmp_path, raw_csv, monkeypatch):
     assert payload["albums"][3]["subgenres"] == ["Art Rock"]
     assert json.loads(places_out.read_text())["indierock"] == {"Indie Rock": 1.0}
     assert payload["genres"]["chart_genres"] == ["Rock", "Other"]
-    assert [a["fans"] for a in payload["albums"]] == [10, 10, 10, 10]
+    assert [a["duration"] for a in payload["albums"]] == [10, 10, 10, 10]
     assert posts == [{"release_group_mbids": ["rg-1", "rg-2", "rg-3", "rg-4"]}]
     lb = [a["popularity_sources"]["listenbrainz"]["value"] for a in payload["albums"]]
     assert lb == [5000, None, None, 9000]

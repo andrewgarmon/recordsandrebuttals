@@ -52,8 +52,7 @@ class Album:
     genre_shares: tuple[tuple[str, float], ...] = ()
     genre_names: tuple[str, ...] = ()  # the sheet's Genre column, as written ("Shoegaze, Dream Pop")
     subgenres: tuple[str, ...] = ()  # those names, less top levels; filled by pipeline/sheet_genres.py
-    # Filled by pipeline/world.py: Deezer fans and length, MusicBrainz rating (0-100) and votes.
-    fans: int | None = None
+    # Filled by pipeline/world.py: Deezer length, MusicBrainz rating (0-100) and votes.
     duration: int | None = None  # seconds, from Deezer
     track_count: int | None = None
     community: float | None = None
