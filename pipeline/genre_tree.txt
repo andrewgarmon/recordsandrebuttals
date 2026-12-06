@@ -28,59 +28,21 @@ Rock
   [[Alternative Rock]] | Alternative | Alt Rock | Alt-Rock | Alternative & Punk
     [[Indie Rock]] | Indie
       Slacker Rock
-      Noise Pop
       Post-Punk Revival
-      Garage Rock Revival
       Indie Surf
     Britpop
-      Post-Britpop
-    Grunge
-    Post-Grunge
-    Shoegaze
-    Madchester
-    Noise Rock
-    Math Rock
-    Post-Rock
     Shimokita-kei
-  Hard Rock
-    Arena Rock
-  Classic Rock
   [[Pop Rock]]
-    Jangle Pop
-    Power Pop
-    Soft Rock
-    Piano Rock
-  Art Rock
-    Progressive Rock | Progressive | Prog | Prog Rock
-  Experimental Rock
-    Krautrock
-  Blues Rock
-    Boogie Rock
-  Southern Rock
-  Roots Rock
-  Folk Rock
-  Country Rock
+    @Britpop
   Garage Rock
-    @Garage Rock Revival
     Garage Psych
   Surf Music | Surf Rock | Surf
     Surf Punk
     @Indie Surf
-  Jazz Rock
-  Latin Rock
-  Reggae Rock
-  Funk Rock
   Rap Rock
     Rap Metal
-  Comedy Rock
-  Dance-Rock
-  Acoustic Rock
   New Wave
-  Rock & Roll | Rock and Roll | Rock 'n' Roll
-  Beat Music
   Psychedelic Rock
-    Space Rock
-      Space Rock Revival
     @Garage Psych
   Punk Blues
 
@@ -90,197 +52,57 @@ Punk | Punk / Post-Punk / Hardcore
     Skate Punk
     @Surf Punk
     Ska Punk
-    Alternative Punk
   Proto-Punk
   @Punk Blues
   Post-Punk
     @Post-Punk Revival
-    Gothic Rock
-    Art Punk
-  Hardcore Punk | Hardcore
-    Post-Hardcore
-      Emo
-        Midwest Emo
-        Emo-Pop
 
 Metal | Heavy Metal & Hard Rock
-  Heavy Metal
-    NWOBHM | New Wave of British Heavy Metal
-    Speed Metal
-    Glam Metal
-    Doom Metal
-      Traditional Doom Metal
-  Thrash Metal
-    Crossover Thrash
-    Technical Thrash Metal
   Alternative Metal
-    Nu Metal
-    Funk Metal
     @Rap Metal
-  Progressive Metal
-  Avant-Garde Metal
 
 Hip Hop | Rap/Hip Hop | Hip-Hop/Rap | Rap
-  Boom Bap
   Hardcore Hip Hop
-    Horrorcore
     Mid-School Hip Hop
-  Gangsta Rap
-    G-Funk
-    Mafioso Rap
-    Coke Rap
-  Conscious Hip Hop
-  Alternative Hip Hop
-  Abstract Hip Hop
-  Experimental Hip Hop
-    Industrial Hip Hop
-  Instrumental Hip Hop
-    Drumless | Drumless Hip Hop
-  Jazz Rap
-  Pop Rap
-  Cloud Rap
-  Trap
-    Trap Soul
-  Comedy Hip Hop | Comedy Rap
-  Underground Hip Hop
-  Chipmunk Soul
-  Southern Hip Hop
-    Dirty South
-  East Coast Hip Hop
-  West Coast Hip Hop
-  Midwest Hip Hop
-  UK Hip Hop
   Houston Sound
   Latin Rap
   Political Hip Hop
 
 Pop
   Indie Pop
-    Bedroom Pop
-    Chamber Pop
-      Baroque Pop
-    Twee Pop
-    Dream Pop
-  Art Pop
-  Synthpop
-  Electropop
-  Dance-Pop
   @Pop Rock
-  Teen Pop
-  Sunshine Pop
-  Psychedelic Pop
-  Progressive Pop
-  Sophisti-Pop
-  Alternative Pop
-  City Pop
-  Ballad
-  Pop Soul
-  Folk Pop
   Traditional Pop
     Standards
   French Pop
   Pop Reggae
 
 R&B / Soul / Funk | R&B | R&B/Soul | Soul & Funk | Rhythm & Blues | Rhythm and Blues
-  Contemporary R&B
-    Alternative R&B
-    @Trap Soul
-    New Jack Swing
   Soul
-    Neo Soul
-    @Pop Soul
-    Psychedelic Soul
-    Smooth Soul
-    Quiet Storm
-    Southern Soul
-    Motown
     Progressive Soul
-  Funk
-    Synth Funk
-    @Funk Rock
-    Jazz-Funk
-    Minneapolis Sound
-  Doo-Wop
-  Gospel
-
-Electronic | Electro | Electronica
-  Downtempo
-    Trip Hop
-  Indietronica
-  Leftfield
-  IDM
-  @Synthpop
-  @Electropop
-  Synthwave
 
 Dance
-  Disco
-    Nu-Disco
-  Techno
-  UK Garage
-    2-Step
-  Breaks | Breakbeat
-  Alternative Dance
-  @Dance-Pop
   Electronic Dance Music | EDM
     House
       Progressive House
       Melodic House
 
-Ambient
-
 Jazz
-  Cool Jazz
-  Smooth Jazz
-  @Jazz-Funk
-  Gypsy Jazz
-  Latin Jazz
-    Afro-Cuban Jazz
-  @Jazz Rock
-  Jazz Fusion | Fusion
-  Bebop
-  Hard Bop
-  Soul Jazz
-  @Jazz Rap
   Vocal Jazz
   West Coast Jazz
 
 Blues
-  Chicago Blues
-  Delta Blues
-  Electric Blues
-  Acoustic Blues
-  Country Blues
-  @Blues Rock
   @Punk Blues
-
-Country
-  Neo-Traditional Country
-  Alt-Country
-  Outlaw Country
-  Bluegrass
-  Progressive Country
-  Country Folk
-  Americana
-  @Country Rock
 
 Folk
   Contemporary Folk
-    Indie Folk
     @Country Folk
-  @Folk Rock
-  @Folk Pop
-  @Americana
 
 Regional Music | World | Worldwide | International
-  Latin | Latin Music
-    Salsa
-    Son Cubano
-    Bolero
-    Danzón
-    Bossa Nova
-    @Latin Rock
-    @Latin Jazz
+  Northern American Music
+    Americana
+    [[Country]]
+      Progressive Country
+      Country Folk
   Hispanic Music
     Hispanic American Music
       Reggaeton
@@ -292,41 +114,10 @@ Regional Music | World | Worldwide | International
       [[Reggae / Ska / Dancehall]]
         Reggae
           @Pop Reggae
-          Roots Reggae
-          Lovers Rock
-          Dub
-          @Reggae Rock
         Ska
           Third Wave Ska
             @Ska Punk
-          2 Tone
-        Dancehall
-  African | African Music
-    Afrobeat
-    Jùjú | Juju
-    Highlife
-    Soukous
-  Asian | Asian Music
-    J-Pop
-    K-Pop
 
 Psychedelia
   @Psychedelic Rock
-  @Psychedelic Pop
-  @Psychedelic Soul
-  Neo-Psychedelia
 
-Singer-Songwriter | Singer & Songwriter | Singer/Songwriter
-
-Experimental | Avant-Garde
-  @Experimental Rock
-
-Spoken Word
-  Interview
-  Comedy
-
-Classical | Western Classical
-Easy Listening
-Industrial & Noise
-Musical Theatre
-New Age

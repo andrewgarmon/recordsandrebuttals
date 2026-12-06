@@ -75,7 +75,7 @@ HEADER = "Date,Requester,Artist,Album,Release Year,Genre,Alice,Bob,Average,Media
 
 
 def test_sheet_check_flags_misspellings():
-    sheet = HEADER + "4/1/2024,Alice,Led Zepplin,Houses of The Holy,1973,Hard Rock,80,80,80,80,,The Rain Sung,Dyer Maker,,The Ocean,The Ocean Outro\n"
+    sheet = HEADER + "4/1/2024,Alice,Led Zepplin,Houses of The Holy,1973,Rock,80,80,80,80,,The Rain Sung,Dyer Maker,,The Ocean,The Ocean Outro\n"
     entry = {"artist": "Led Zeppelin", "album": "Houses of the Holy (Remaster)",
              "tracks": ["The Rain Song (Remaster)", "D'yer Mak'er", "The Ocean / Outro"], "checked": "2026-12-05"}
     import lookups

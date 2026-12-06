@@ -39,7 +39,11 @@ def test_needs_a_source(monkeypatch):
 
 
 def test_reuses_lookups_from_previous_build(tmp_path, raw_csv, monkeypatch):
+    import genre_tree
     import lookups
+
+    tree = genre_tree.parse_tree("Rock\n  [[Alternative Rock]]\n    [[Indie Rock]]\n  Hard Rock\n  Art Rock\n")
+    monkeypatch.setattr(genre_tree, "load_tree", lambda path=None: tree)
 
     monkeypatch.setattr(lookups, "http_get_json", lambda url: pytest.fail(f"network call: {url}"))
     # Matches and Deezer values are reused; only the one ListenBrainz request goes out.
