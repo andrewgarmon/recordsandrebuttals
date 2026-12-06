@@ -30,10 +30,13 @@ Rock
       Slacker Rock
       Post-Punk Revival
       Indie Surf
+      Midwest Emo
     Britpop
     Shimokita-kei
   [[Pop Rock]]
     @Britpop
+    Soft Rock
+    Piano Rock
   Garage Rock
     Garage Psych
   Surf Music | Surf Rock | Surf
@@ -47,6 +50,14 @@ Rock
   Punk Blues
   Hard Rock
   Reggae Rock
+  Art Rock
+  Progressive Rock
+  Southern Rock
+  Roots Rock
+  Blues Rock
+  Folk Rock
+  Emo
+    @Midwest Emo
   Post-Punk
     @Post-Punk Revival
     Gothic Rock
@@ -65,19 +76,32 @@ Punk | Punk / Post-Punk / Hardcore
   Proto-Punk
   @Punk Blues
   @Post-Punk
-
+  @Emo
 
 Hip Hop | Rap/Hip Hop | Hip-Hop/Rap | Rap
   Boom Bap
+  Conscious Hip Hop
+  Experimental Hip Hop
+  Instrumental Hip Hop
+  Pop Rap
+  Dirty South
   Hardcore Hip Hop
     Mid-School Hip Hop
+    Horrorcore
     Gangsta Rap
+      Mafioso Rap
   Houston Sound
   Latin Rap
   Political Hip Hop
 
 Pop
+  Art Pop
   Indie Pop
+    Bedroom Pop
+  Psychedelic Pop
+  Pop Soul
+  @Dance-Pop
+  Folk Pop
   @Pop Rock
   Traditional Pop
     Standards
@@ -87,11 +111,15 @@ Pop
 
 R&B / Soul / Funk | R&B | R&B/Soul | Soul & Funk | Rhythm & Blues | Rhythm and Blues
   Contemporary R&B
+    Alternative R&B
   Soul
     Progressive Soul
+    @Psychedelic Soul
+    @Pop Soul
 
 Dance
   Disco
+  Dance-Pop
   Electronic Dance Music | EDM
     House
       Progressive House
@@ -99,6 +127,7 @@ Dance
 
 Jazz
   Vocal Jazz
+  Cool Jazz
   West Coast Jazz
 
 Blues
@@ -107,10 +136,12 @@ Blues
 Folk
   Contemporary Folk
     @Country Folk
+    @Folk Pop
 
 Regional Music | World | Worldwide | International
   Northern American Music
     Americana
+    @Roots Rock
     [[Country]]
       Progressive Country
       Country Folk
@@ -139,6 +170,8 @@ Regional Music | World | Worldwide | International
 
 Psychedelia
   @Psychedelic Rock
+  Psychedelic Soul
+  @Psychedelic Pop
   Neo-Psychedelia
 
 Electronic
