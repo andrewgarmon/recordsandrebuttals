@@ -36,11 +36,7 @@ Rock
     Jangle Pop
     Emo-Pop
     Shimokita-kei
-  [[Pop Rock]]
-    @Britpop
-    Soft Rock
-    Piano Rock
-    @Jangle Pop
+  @Pop Rock
   Garage Rock
     Garage Psych
     Garage Rock Revival
@@ -73,17 +69,16 @@ Rock
       @Rap Metal
     Heavy Metal
     Thrash Metal
-
-Punk | Punk / Post-Punk / Hardcore
-  Punk Rock
-    Pop Punk
-    Skate Punk
-    @Surf Punk
-    Ska Punk
-  Proto-Punk
-  @Punk Blues
-  @Post-Punk
-  @Emo
+  [[Punk]] | Punk / Post-Punk / Hardcore
+    Punk Rock
+      Pop Punk
+      Skate Punk
+      @Surf Punk
+      Ska Punk
+    Proto-Punk
+    @Punk Blues
+    @Post-Punk
+    @Emo
 
 Hip Hop | Rap/Hip Hop | Hip-Hop/Rap | Rap
   Boom Bap
@@ -95,6 +90,8 @@ Hip Hop | Rap/Hip Hop | Hip-Hop/Rap | Rap
   Jazz Rap
   Abstract Hip Hop
   G-Funk
+  Trap
+    Trap Soul
   Hardcore Hip Hop
     Mid-School Hip Hop
     Horrorcore
@@ -114,10 +111,14 @@ Pop
   City Pop
   Electropop
   Psychedelic Pop
-  Pop Soul
-  @Dance-Pop
+  @Pop Soul
+  Dance-Pop
   Folk Pop
-  @Pop Rock
+  [[Pop Rock]]
+    @Britpop
+    Soft Rock
+    Piano Rock
+    @Jangle Pop
   Traditional Pop
     Standards
   French Pop
@@ -127,16 +128,16 @@ Pop
 R&B / Soul / Funk | R&B | R&B/Soul | Soul & Funk | Rhythm & Blues | Rhythm and Blues
   Contemporary R&B
     Alternative R&B
-    Trap Soul
+    @Trap Soul
   Soul
     Progressive Soul
     Neo-Soul
-    @Psychedelic Soul
-    @Pop Soul
+    Psychedelic Soul
+    Pop Soul
 
 Dance
   Disco
-  Dance-Pop
+  @Dance-Pop
   Electronic Dance Music | EDM
     House
       Progressive House
@@ -149,7 +150,6 @@ Jazz
   West Coast Jazz
 
 Blues
-  @Punk Blues
   Electric Blues
     Chicago Blues
 
@@ -170,8 +170,7 @@ Regional Music | World | Worldwide | International
     Hispanic American Music
       Reggaeton
       Bolero
-      Cuban Music
-        Son cubano
+      @Caribbean Music
   African Music
     West African Music
       Yoruba Music
@@ -180,7 +179,8 @@ Regional Music | World | Worldwide | International
     Chanson
       Nouvelle chanson française
   Caribbean Music
-    @Cuban Music
+    Cuban Music
+      Son cubano
     Jamaican Music
       [[Reggae / Ska / Dancehall]]
         Reggae
@@ -191,7 +191,7 @@ Regional Music | World | Worldwide | International
 
 Psychedelia
   @Psychedelic Rock
-  Psychedelic Soul
+  @Psychedelic Soul
   @Psychedelic Pop
   Neo-Psychedelia
 
