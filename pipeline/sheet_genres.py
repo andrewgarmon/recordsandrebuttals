@@ -8,6 +8,10 @@ to its top levels; the first is the album's primary genre. A name the tree
 doesn't list is left out, and an empty cell leaves the album with no
 genre: /validate lists both (validate.py).
 
+Stats count each album by its first listed genre's shares of the top
+levels (genre_tree.Tree.weights): a Pop Rock album is half a Pop album and
+half a Rock album, since Pop Rock sits under both.
+
 The names as written, less any that are top levels themselves, are the
 album's subgenres, each shown with its path up the tree on album pages.
 Standard library only.
@@ -27,13 +31,21 @@ def album_genres(names: tuple[str, ...], tree: Tree) -> tuple[str, ...]:
     return tuple(dict.fromkeys(t for n in names for t in tree.tops(n)))[:MAX_GENRES]
 
 
+def genre_shares(names: tuple[str, ...], tree: Tree) -> tuple[tuple[str, float], ...]:
+    """The first name the tree lists, as shares of its top levels; () for none."""
+    first = next((n for n in names if tree.find(n)), None)
+    return tuple(tree.weights(first).items()) if first else ()
+
+
 def attach_genres(data: ClubData, tree: Tree) -> ClubData:
-    """Each album's genres (top levels) and subgenres (its Genre column
-    names, less top levels, in the tree's spelling) from its Genre column."""
+    """Each album's genres (top levels), its primary genre's shares of them,
+    and subgenres (its Genre column names, less top levels, in the tree's
+    spelling) from its Genre column."""
     return replace(data, albums=[
         replace(
             a,
             genres=album_genres(a.genre_names, tree),
+            genre_shares=genre_shares(a.genre_names, tree),
             subgenres=tuple(dict.fromkeys(tree.name(n) or n for n in a.genre_names if not tree.is_top(n))),
         )
         for a in data.albums

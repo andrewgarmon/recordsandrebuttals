@@ -4,7 +4,7 @@ One regression for the whole club, with a personal adjustment on top::
 
     predicted = club average
               + listener's anchor        (their usual, pulled toward the club's)
-              + genre                    (average over the album's first two genres)
+              + genre                    (by the primary genre's shares: Pop Rock is half Pop, half Rock)
               + requester                (whose pick it is: others' picks only)
               + own pick                 (when they picked it themselves)
               + popularity               (0-100 among our picks, src/popularity.py)
@@ -106,7 +106,7 @@ def scales(albums: list[Album]) -> dict[str, list[float]]:
 def album_inputs(album: Album) -> dict[str, Any]:
     """What the model needs to know about an album, before anyone scores it."""
     return {
-        "genre": list(album.genres[:GENRES_PER_ALBUM]),
+        "genre": dict(album.genre_shares),
         "requester": album.requester,
         "popularity": album.popularity,
         "age": _age(album),
@@ -117,8 +117,10 @@ def album_inputs(album: Album) -> dict[str, Any]:
 def features(inputs: dict[str, Any], listener: str, sc: dict[str, list[float]]) -> list[Feature]:
     """The (factor, level, value) features of an album for one listener."""
     out: list[Feature] = []
+    # {top level: share}, or a list of top levels sharing evenly (the form's).
     genres = inputs.get("genre") or []
-    out += [("genre", g, 1 / len(genres)) for g in genres]
+    shares = genres if isinstance(genres, dict) else {g: 1 / len(genres) for g in genres}
+    out += [("genre", g, w) for g, w in shares.items()]
     req = inputs.get("requester")
     if req == listener:
         out.append(("own", OWN_PICK, 1.0))
@@ -356,7 +358,7 @@ def predictions(data: ClubData) -> dict[str, Any]:
             })
         preds.sort(key=lambda p: (-p["predicted"], p["listener"]))
         # ``details`` is what the "Try an album" form fills itself from.
-        details = {"genre": inputs["genre"], "year": a.release_year, "popularity": a.popularity}
+        details = {"genre": list(inputs["genre"])[:GENRES_PER_ALBUM], "year": a.release_year, "popularity": a.popularity}
         upcoming.append({"album_id": a.album_id, "requester": a.requester, "details": details, "predictions": preds})
 
     surprises = sorted(results, key=lambda r: (-abs(r["score"] - r["predicted"]), r["album_id"], r["listener"]))
@@ -364,7 +366,7 @@ def predictions(data: ClubData) -> dict[str, Any]:
     # so a model that just guessed everyone's usual can't score well here.
     swung = [r for r in results if abs(r["score"] - r["baseline"]) >= CLOSEST_MIN_SWING]
     closest = sorted(swung, key=lambda r: (abs(r["score"] - r["predicted"]), -abs(r["score"] - r["baseline"]), r["album_id"], r["listener"]))
-    scored_genres = sorted({g for a in data.albums if idx.by_album.get(a.album_id) for g in a.genres[:GENRES_PER_ALBUM]})
+    scored_genres = sorted({g for a in data.albums if idx.by_album.get(a.album_id) for g, _ in a.genre_shares})
     latest = max((a.album_id for a in data.albums), default=0)
 
     return {

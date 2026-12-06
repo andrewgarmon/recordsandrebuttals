@@ -82,18 +82,24 @@ _LUCENE_SPECIAL = re.compile(r'[+\-&|!(){}\[\]^"~*?:\\/]')
 
 
 # Genres are placed by the genre tree (pipeline/genre_tree.txt): its
-# places() map gives every name it lists (and its other spellings) the top
-# levels it walks up to. The pipeline builds that map and the Worker reads
-# it from KV. A name the tree doesn't list places nowhere: there's no
-# guessing, so add it to the tree to have it count.
-Placer = Callable[[str], list]
+# places() map gives every name it lists the top levels it walks up to, with
+# each one's share (a fusion like Pop Rock is half Pop, half Rock). The
+# pipeline builds that map and the Worker reads it from KV. A name the tree
+# doesn't list places nowhere: there's no guessing, so add it to the tree to
+# have it count.
+Placer = Callable[[str], dict]
 
 
-def make_placer(places: dict[str, list[str]] | None) -> Placer:
-    """name -> its top levels from the genre tree's places() map; [] for a
-    name the tree doesn't list (and for every name without a map)."""
+def make_placer(places: dict[str, dict[str, float] | list[str]] | None) -> Placer:
+    """name -> {top level: share} from the genre tree's places() map; {} for
+    a name the tree doesn't list (and for every name without a map). A plain
+    list of top levels (an older map) shares evenly."""
     places = places or {}
-    return lambda name: list(places.get(genre_key(name)) or [])
+
+    def place(name: str) -> dict[str, float]:
+        tops = places.get(genre_key(name)) or {}
+        return dict(tops) if isinstance(tops, dict) else {t: 1 / len(tops) for t in tops}
+    return place
 
 
 _NOWHERE = make_placer(None)
@@ -101,7 +107,7 @@ _NOWHERE = make_placer(None)
 
 def vote_shares(tags: list[dict], place: Placer | None = None) -> tuple[dict[str, float], int]:
     """({top level: share of the votes}, total votes) for MusicBrainz genres.
-    A genre under two top levels splits its votes between them."""
+    A fusion splits its votes between its top levels, by their shares."""
     place = place or _NOWHERE
     scores: dict[str, float] = defaultdict(float)
     votes = 0
@@ -110,9 +116,9 @@ def vote_shares(tags: list[dict], place: Placer | None = None) -> tuple[dict[str
         name = tag.get("name") or ""
         tops = place(name)
         if tops and count > 0:
-            weight = count * UMBRELLA.get(name.lower().strip(), 1.0) / len(tops)
-            for top in tops:
-                scores[top] += weight
+            weight = count * UMBRELLA.get(name.lower().strip(), 1.0)
+            for top, share in tops.items():
+                scores[top] += weight * share
             votes += count
     total = sum(scores.values())
     return ({g: s / total for g, s in scores.items()} if total else {}), votes
@@ -319,7 +325,7 @@ async def _deezer(artist: str, album: str, http) -> dict[str, Any] | None:
 
 async def lookup(
     artist: str, album: str, http, pause: Callable[[float], Awaitable[Any]] = asyncio.sleep,
-    scale: popularity.Scale | None = None, places: dict[str, list[str]] | None = None,
+    scale: popularity.Scale | None = None, places: dict[str, dict[str, float] | list[str]] | None = None,
 ) -> dict[str, Any]:
     """Everything the Predict form needs about any album.
 

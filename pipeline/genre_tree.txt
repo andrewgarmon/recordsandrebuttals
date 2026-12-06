@@ -13,6 +13,8 @@
 #     Third Wave Ska means Ska Punk also sits there. A pointer is just @
 #     and the name, with nothing under it. The genre's own line goes under
 #     the parent RYM lists first; the site shows the path through it.
+#   - Stats count an album by its first genre, split evenly between two
+#     parents all the way up: Pop Rock is half Pop, half Rock.
 #   - Names are RYM's, exactly. Case, accents, spaces and hyphens never
 #     matter when matching ("Neo Soul" is "Neo-Soul"). The parser also
 #     takes other spellings after a | ("Name | Other Name"), but the tree
@@ -112,7 +114,7 @@ Pop
   @Pop Soul
   Dance-Pop
   Folk Pop
-  [[Pop Rock]]
+  Pop Rock
     @Britpop
     Soft Rock
     Piano Rock

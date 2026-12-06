@@ -46,6 +46,13 @@ def test_a_pointer_can_come_before_the_definition_and_uses_any_spelling():
     assert tree.path("Jangle Pop") == ["Rock", "Pop Rock", "Jangle Pop"]  # through its own line
 
 
+def test_weights_split_evenly_at_each_fork():
+    tree = genre_tree.parse_tree("Rock\n  [[Alternative Rock]]\n    Britpop\n  Pop Rock\n    @Britpop\nPop\n  @Pop Rock\n")
+    assert tree.weights("Pop Rock") == {"Rock": 0.5, "Pop": 0.5}
+    assert tree.weights("Britpop") == {"Alternative Rock": 0.5, "Rock": 0.25, "Pop": 0.25}
+    assert tree.weights("Rock") == {"Rock": 1.0} and tree.weights("Polka") == {}
+
+
 def test_spellings_and_case_spaces_hyphens_match():
     assert TREE.tops("alternative") == ["Alternative Rock"]
     assert TREE.tops("ALT ROCK") == ["Alternative Rock"]
@@ -64,7 +71,7 @@ def test_top_levels_paths_and_places():
     assert TREE.top_levels() == ["Rock", "Alternative Rock", "Indie Rock", "Pop", "Punk", "Reggae"]
     assert TREE.path("Slacker Rock") == ["Rock", "Alternative Rock", "Indie Rock", "Slacker Rock"]
     places = TREE.places()
-    assert places["altrock"] == ["Alternative Rock"] and places["skapunk"] == ["Punk", "Reggae"]
+    assert places["altrock"] == {"Alternative Rock": 1.0} and places["skapunk"] == {"Punk": 0.5, "Reggae": 0.5}
     json.dumps(places)
 
 
@@ -91,3 +98,4 @@ def test_repo_tree():
     tree = genre_tree.load_tree()
     assert {"Rock", "Alternative Rock", "Indie Rock", "Punk / Post-Punk / Hardcore", "Hip Hop", "Metal", "Pop", "R&B / Soul / Funk"} <= set(tree.top_levels())
     assert tree.tops("Slacker Rock") == ["Indie Rock"]
+    assert tree.weights("Pop Rock") == {"Pop": 0.5, "Rock": 0.5}

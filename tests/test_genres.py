@@ -72,7 +72,7 @@ PLACE = albumfacts.make_placer(TREE.places())
     ("phonk", []), ("goregrind", []), ("lo-fi indie", []), ("demo", []),
 ])
 def test_place(name, expected):
-    assert PLACE(name) == expected
+    assert list(PLACE(name)) == expected
 
 
 def test_every_genre_in_the_repo_tree_places():
@@ -80,8 +80,13 @@ def test_every_genre_in_the_repo_tree_places():
     assert tree.genres and all(tree.tops(g.name) for g in tree.genres.values())
 
 
+def test_an_older_map_of_plain_lists_shares_evenly():
+    # The Worker's KV holds a list map until the next refresh writes shares.
+    assert albumfacts.make_placer({"skapunk": ["Punk", "Reggae"]})("Ska Punk") == {"Punk": 0.5, "Reggae": 0.5}
+
+
 def test_without_a_tree_nothing_places():
-    assert albumfacts.make_placer(None)("thrash metal") == []
+    assert albumfacts.make_placer(None)("thrash metal") == {}
 
 
 def test_musicbrainz_rejects_a_shorter_namesake():
@@ -103,16 +108,21 @@ def test_rank_genres_weighs_votes():
     assert albumfacts.vote_shares(tags(ska_punk=4, phonk=9), PLACE) == ({"Punk": 0.5, "Reggae / Ska / Dancehall": 0.5}, 4)
 
 
+def one(genre):
+    """An album wholly in one top level."""
+    return {"genres": (genre,), "genre_shares": ((genre, 1.0),)}
+
+
 def genre_club():
     # Rock x3 (picked by A, A, B), Rap x3 (B, C, C), Jazz x1 (C), one unknown (A).
     albums = [
-        Album(1, "r1", "r1", "A", genres=("Rock",)),
-        Album(2, "r2", "r2", "A", genres=("Rock", "Metal")),
-        Album(3, "r3", "r3", "B", genres=("Rock",)),
-        Album(4, "h1", "h1", "B", genres=("Hip Hop",)),
-        Album(5, "h2", "h2", "C", genres=("Hip Hop",)),
-        Album(6, "h3", "h3", "C", genres=("Hip Hop",)),
-        Album(7, "j1", "j1", "C", genres=("Jazz",)),
+        Album(1, "r1", "r1", "A", **one("Rock")),
+        Album(2, "r2", "r2", "A", genres=("Rock", "Metal"), genre_shares=(("Rock", 1.0),)),
+        Album(3, "r3", "r3", "B", **one("Rock")),
+        Album(4, "h1", "h1", "B", **one("Hip Hop")),
+        Album(5, "h2", "h2", "C", **one("Hip Hop")),
+        Album(6, "h3", "h3", "C", **one("Hip Hop")),
+        Album(7, "j1", "j1", "C", **one("Jazz")),
         Album(8, "u1", "u1", "A"),
     ]
     # A loves rock, hates rap. B and C the reverse. Everyone gives 50 to the rest.
@@ -162,11 +172,28 @@ def test_tastes_exclude_self_scores():
 
 def test_favorite_and_least_favorite_genre():
     # Z (picks nothing) scores three rock and three rap albums picked by Y.
-    albums = [Album(i, f"a{i}", f"a{i}", "Y", genres=("Rock",) if i <= 3 else ("Pop",)) for i in range(1, 7)]
+    albums = [Album(i, f"a{i}", f"a{i}", "Y", **one("Rock" if i <= 3 else "Pop")) for i in range(1, 7)]
     reviews = [Review(i, "Z", 90.0 if i <= 3 else 60.0) for i in range(1, 7)]
     t = analytics.build_payload(ClubData(albums=albums, reviews=reviews, listeners=["Y", "Z"]))["genres"]["tastes"]["Z"]
     assert t["favorite"] == ["Rock"] and t["least_favorite"] == ["Pop"]
     assert t["affinity"] == {"Rock": 15.0, "Pop": -15.0}
+
+
+def test_a_fusion_counts_half_to_each_top_level():
+    # Three Pop Rock albums (half Pop, half Rock) and three Pop albums.
+    pr = {"genres": ("Pop", "Rock"), "genre_shares": (("Pop", 0.5), ("Rock", 0.5))}
+    albums = [Album(i, f"a{i}", f"a{i}", "Y", **(pr if i <= 3 else one("Pop"))) for i in range(1, 7)]
+    reviews = [Review(i, "Z", 90.0 if i <= 3 else 60.0) for i in range(1, 7)]
+    g = analytics.build_payload(ClubData(albums=albums, reviews=reviews, listeners=["Y", "Z"]))["genres"]
+    by = {x["genre"]: x for x in g["genres"]}
+    assert by["Pop"]["album_count"] == 4.5 and by["Rock"]["album_count"] == 1.5
+    assert by["Pop"]["album_mean"] == pytest.approx((1.5 * 90 + 3 * 60) / 4.5)  # each album weighed by its share
+    assert by["Rock"]["album_mean"] == 90 and by["Pop"]["requesters"] == {"Y": 4.5}
+    assert g["chart_genres"] == ["Pop", "Other"]  # 1.5 Rock albums fold into Other
+    assert g["other"]["album_count"] == 1.5
+    assert g["album_shares"]["1"] == {"Pop": 0.5, "Other": 0.5} and g["album_genre"]["1"] == "Pop"  # first on a tie
+    assert g["by_requester"]["Y"] == {"Pop": 4.5, "Other": 1.5}
+    assert g["tastes"]["Z"]["counts"] == {"Pop": 4.5, "Other": 1.5}
 
 
 def test_no_genres_at_all():
