@@ -449,17 +449,8 @@ function renderGenres() {
   const gap = { color: surface, width: 2 };
   const cg = G.chart_genres;
   const stats = Object.fromEntries(G.genres.map((g) => [g.genre, g]));
-  // "Other" as one row: totals over the folded-in genres.
-  const bucketAlbums = (g) => DATA.albums.filter((a) => G.album_genre[a.album_id] === g);
-  const rowFor = (g) => {
-    if (stats[g]) return stats[g];
-    const albums = bucketAlbums(g);
-    const scores = albums.filter((a) => a.mean !== null);
-    return {
-      genre: g, album_count: albums.length, share: albums.length / DATA.albums.length,
-      album_mean: scores.length ? scores.reduce((t, a) => t + a.mean, 0) / scores.length : null,
-    };
-  };
+  // "Other" is one row: the pipeline's totals over the folded-in genres.
+  const rowFor = (g) => (g === "Other" ? G.other : stats[g]);
   const rows = cg.map(rowFor);
 
   // Ranked bars, biggest at the top. Share labels sit on the bars.
@@ -529,7 +520,7 @@ function renderGenres() {
   const other = G.genres.filter((g) => !cg.includes(g.genre)).map((g) => g.genre);
   $("#genre-note").textContent =
     "Genres are RateYourMusic's, from the sheet, grouped into the club's top-level genres." +
-    " Charts use each album's main genre." +
+    " Each album counts by its main genre, split evenly where a genre has two parents: a Pop Rock album is half Pop, half Rock." +
     (other.length ? ` Other = ${other.join(", ")}.` : "");
 }
 

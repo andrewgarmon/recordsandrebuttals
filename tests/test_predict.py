@@ -15,13 +15,13 @@ def club(seed=0, upcoming=True, n=40):
     for i in range(1, n + 1):
         genre = "Jazz" if i % 2 else "Rock"
         req = LISTENERS[i % 3]
-        albums.append(Album(i, f"Artist {i}", f"Album {i}", req, decade="1990s", genres=(genre,)))
+        albums.append(Album(i, f"Artist {i}", f"Album {i}", req, decade="1990s", genres=(genre,), genre_shares=((genre, 1.0),)))
         for lst in LISTENERS:
             taste = {"X": 15, "Y": -15, "Z": 0}[lst] if genre == "Jazz" else 0
             own = 10 if lst == req else 0
             reviews.append(Review(i, lst, 70 + taste + own + rng.gauss(0, 3)))
     if upcoming:
-        albums.append(Album(n + 1, "Next", "Pick", "Y", decade="1990s", genres=("Jazz",)))
+        albums.append(Album(n + 1, "Next", "Pick", "Y", decade="1990s", genres=("Jazz",), genre_shares=(("Jazz", 1.0),)))
     return ClubData(albums, reviews, list(LISTENERS))
 
 
@@ -31,17 +31,19 @@ def fitted(data):
 
 
 def test_features_mark_own_picks_and_scale_numbers():
-    albums = [Album(1, "A", "B", "X", date="2024-01-01", release_year=1974, genres=("Rock", "Pop", "Jazz"), popularity=75.0),
+    albums = [Album(1, "A", "B", "X", date="2024-01-01", release_year=1974, genres=("Rock", "Pop", "Jazz"), genre_shares=(("Rock", 0.5), ("Pop", 0.5)), popularity=75.0),
               Album(2, "A", "C", "Y", date="2024-02-01", release_year=2024)]
     sc = predict.scales(albums)
     assert sc["age"] == [25.0, 25.0] and sc["trend"] == [1.5, 0.5]
     inputs = predict.album_inputs(albums[0])
-    assert inputs == {"genre": ["Rock", "Pop"], "requester": "X", "popularity": 75.0, "age": 50, "trend": 1}
+    assert inputs == {"genre": {"Rock": 0.5, "Pop": 0.5}, "requester": "X", "popularity": 75.0, "age": 50, "trend": 1}
     mine = predict.features(inputs, "X", sc)
     assert ("own", predict.OWN_PICK, 1.0) in mine and not any(f == "requester" for f, _, _ in mine)
     theirs = dict(((f, lv), x) for f, lv, x in predict.features(inputs, "Y", sc))
     assert theirs[("requester", "X")] == 1.0
     assert theirs[("genre", "Rock")] == theirs[("genre", "Pop")] == 0.5
+    # The form's plain list of genres shares evenly.
+    assert [x for f, _, x in predict.features({"genre": ["Rock", "Jazz"]}, "Y", sc) if f == "genre"] == [0.5, 0.5]
     assert theirs[("popularity", "popularity")] == approx(0.5)
     assert theirs[("age", "age")] == approx(1.0) and theirs[("trend", "trend")] == approx(-1.0)
     # Unknown details just leave their feature out.
@@ -96,8 +98,8 @@ def test_warm_start_reaches_the_same_answer():
 
 
 def test_backtest_never_sees_the_hidden_album():
-    albums = [Album(i, "A", str(i), "Y", genres=("Rock",)) for i in range(1, 6)]
-    albums.append(Album(6, "A", "6", "Y", genres=("Weird",)))
+    albums = [Album(i, "A", str(i), "Y", genres=("Rock",), genre_shares=(("Rock", 1.0),)) for i in range(1, 6)]
+    albums.append(Album(6, "A", "6", "Y", genres=("Weird",), genre_shares=(("Weird", 1.0),)))
     reviews = [Review(i, "X", 50) for i in range(1, 6)] + [Review(6, "X", 100)]
     results = predict.backtest(ClubData(albums, reviews, ["X"]))
     hidden = next(r for r in results if r["album_id"] == 6)
@@ -124,7 +126,7 @@ def test_predictions_cover_the_upcoming_album_and_beat_the_average():
 
 def test_reasons_name_levels():
     data = club(upcoming=False)
-    data.albums.append(Album(41, "N", "P", "X", date="2025-01-01", release_year=1975, genres=("Rock",), popularity=80.0))
+    data.albums.append(Album(41, "N", "P", "X", date="2025-01-01", release_year=1975, genres=("Rock",), genre_shares=(("Rock", 1.0),), popularity=80.0))
     p = predict.predictions(data)
     assert p["upcoming"][0]["details"] == {"genre": ["Rock"], "year": 1975, "popularity": 80.0}
     reasons = {r["factor"]: r["levels"] for r in p["upcoming"][0]["predictions"][0]["reasons"]}

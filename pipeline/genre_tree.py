@@ -6,7 +6,7 @@ genre name is placed by walking up the tree to the first top level, so the
 tree and the choice of top levels change without touching any code. See the
 comment at the top of genre_tree.txt for the format.
 
-``places()`` turns the tree into a flat {genre key: [top levels]} map. The
+``places()`` turns the tree into a flat {genre key: {top level: share}} map. The
 pipeline places every album's genres with it, and the Worker gets the same
 map from KV for albums looked up live, so both always agree. Standard
 library only.
@@ -73,6 +73,24 @@ class Tree:
                 out += [t for t in self._tops(p, seen) if t not in out]
         return out
 
+    def weights(self, name: str) -> dict[str, float]:
+        """{top level: share} for a name, summing to 1: a genre with two
+        parents gives each half, all the way up ("Britpop" -> Alternative Rock
+        1/2, Pop 1/4, Rock 1/4). In tops() order; {} if the tree doesn't list it."""
+        k = self.find(name)
+        return self._weights(k, set()) if k else {}
+
+    def _weights(self, k: str, seen: set[str]) -> dict[str, float]:
+        if self._is_top(k):
+            return {self.genres[k].name: 1.0}
+        seen = seen | {k}
+        parents = [p for p in self.genres[k].parents if p not in seen]
+        out: dict[str, float] = {}
+        for p in parents:
+            for top, w in self._weights(p, seen).items():
+                out[top] = out.get(top, 0.0) + w / len(parents)
+        return out
+
     def top_levels(self) -> list[str]:
         return [g.name for k, g in self.genres.items() if self._is_top(k)]
 
@@ -85,9 +103,9 @@ class Tree:
             k = (self.genres[k].parents or [None])[0]
         return out[::-1]
 
-    def places(self) -> dict[str, list[str]]:
-        """{key of every name and spelling: its top levels}, for albumfacts.make_placer."""
-        return {key: self._tops(k, set()) for key, k in self.keys.items()}
+    def places(self) -> dict[str, dict[str, float]]:
+        """{key of every name and spelling: {top level: share}}, for albumfacts.make_placer."""
+        return {key: self._weights(k, set()) for key, k in self.keys.items()}
 
 
 def parse_tree(text: str) -> Tree:
