@@ -3,7 +3,7 @@
 
 function listenLinks(a) {
   const q = encodeURIComponent(`${a.artist} ${a.album}`);
-  return `Listen on <a href="https://open.spotify.com/search/${q}" target="_blank" rel="noopener">Spotify</a> or <a href="https://www.deezer.com/search/${q}" target="_blank" rel="noopener">Deezer</a>`;
+  return `Listen on <a href="https://open.spotify.com/search/${q}" target="_blank" rel="noopener">Spotify</a>`;
 }
 
 function albumLede(a, P) {
