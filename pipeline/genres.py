@@ -1,20 +1,18 @@
 """Album genres: MusicBrainz first, then Deezer, then iTunes.
 
-The sheet has no genre column, so build_data.py fills each album's genres
-from here. Lookups run in the GitHub Action (regular Python), never in the
-Worker. To keep the Action quick and polite to the APIs, genres already in
-the previous build are reused, so only new albums are looked up.
+Lookups run in the GitHub Action (regular Python), never in the Worker, and
+keep the *raw* genres each source gave: MusicBrainz's voted tags ("indie
+rock" x12, "afrobeat" x1), or Deezer's and iTunes' names. Those are kept in
+the payload and reused, so only new albums are looked up, and every build
+places them afresh with the genre tree (genre_tree.py): editing the tree or
+its top levels re-sorts every album on the next refresh, with no lookups.
 
-The matching rules and the genre mapping live in src/albumfacts.py, shared
-with the Worker's live lookup. MusicBrainz genres are voted on by its
-users, so they're the most accurate source, but they're fine-grained ("post-grunge", "chicago blues"). Each is
-folded into one of the site's genres by GENRE_RULES, and the votes are
-added up per site genre. Albums with few votes lean on the artist's genres
-too. Deezer (broadest first, often just "Pop" or "Rock") and iTunes (one
-genre) fill in for albums MusicBrainz doesn't know. The first genre is the
-album's primary genre, used for most stats. genre_overrides.json (next to
-this file) beats all of them, for albums the lookups miss or get wrong, and
-the sheet's Genre column (sheet_genres.py) beats that.
+MusicBrainz votes are the most accurate source. Albums with few votes lean
+on the artist's genres too; Deezer and iTunes fill in for albums
+MusicBrainz doesn't know. The first genre is the album's primary genre,
+used for most stats. Hand-set genres beat all of them: the sheet's Genre
+column first, then genre_overrides.json (next to this file), both placed
+by the same tree.
 """
 
 from __future__ import annotations
@@ -32,9 +30,9 @@ from urllib.parse import urlencode
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from albumfacts import (  # noqa: E402,F401  (re-exported: tests and world.py use genres.*)
-    ALIASES, ENOUGH_VOTES, GENRE_EXACT, GENRE_RULES, MAX_GENRES, MIN_SHARE, UMBRELLA,
-    candidate_rank, canonical, deezer_search_url, is_special_edition, matching_deezer_album,
-    matching_release_groups, rank_genres, release_group_search_url, same_artist, site_genre, vote_shares,
+    ENOUGH_VOTES, GENRE_RULES, MAX_GENRES, MIN_SHARE, UMBRELLA, Placer,
+    candidate_rank, deezer_search_url, is_special_edition, make_placer, matching_deezer_album,
+    matching_release_groups, place_names, rank_genres, release_group_search_url, rule_genre, same_artist, vote_shares,
 )
 from art import USER_AGENT, names_match, normalize  # noqa: E402
 from sheet_parser import ClubData  # noqa: E402
@@ -71,9 +69,10 @@ def deezer_album(artist: str, album: str, get_json: GetJson) -> dict | None:
 
 
 def deezer_genres(artist: str, album: str, get_json: GetJson) -> list[str]:
+    """Deezer's genre names for the album, broadest first, as Deezer spells them."""
     detail = deezer_album(artist, album, get_json) or {}
     names = [g.get("name") for g in (detail.get("genres") or {}).get("data") or []]
-    return _dedupe(canonical(n) for n in names if n)
+    return _dedupe(n for n in names if n)
 
 
 def itunes_genres(artist: str, album: str, get_json: GetJson) -> list[str]:
@@ -83,7 +82,7 @@ def itunes_genres(artist: str, album: str, get_json: GetJson) -> list[str]:
             album, item.get("collectionName")
         ):
             name = item.get("primaryGenreName")
-            return [canonical(name)] if name else []
+            return [name] if name else []
     return []
 
 
@@ -127,24 +126,39 @@ def musicbrainz_release_groups(artist: str, album: str, get_json: GetJson) -> li
     return matching_release_groups(get_json(release_group_search_url(artist, album)), artist, album)
 
 
-def musicbrainz_genres(
+def musicbrainz_tags(
     artist: str, album: str, get_json: GetJson, pause: Callable[[float], Any] = time.sleep
-) -> list[str]:
-    """Site genres from MusicBrainz votes on the album (and, when the album
-    has few, on its artist). [] when MusicBrainz doesn't know the album."""
+) -> dict | None:
+    """MusicBrainz's genre votes for the album, and for its artist when the
+    album has few: {"album": [[name, votes], ...], "artist": [...] or None}.
+    None when MusicBrainz doesn't know the album or nobody has tagged it."""
     get_json = with_retries(get_json, pause)
     rg = musicbrainz_release_group(artist, album, get_json)
     if rg is None:
-        return []
+        return None
     pause(MB_PAUSE)
     detail = get_json(f"https://musicbrainz.org/ws/2/release-group/{rg['id']}?inc=genres&fmt=json") or {}
     album_tags = detail.get("genres") or []
     artist_tags = None
     artist_id = ((rg.get("artist-credit") or [{}])[0].get("artist") or {}).get("id")
-    if vote_shares(album_tags)[1] < ENOUGH_VOTES and artist_id:
+    if sum(t.get("count") or 0 for t in album_tags) < ENOUGH_VOTES and artist_id:
         pause(MB_PAUSE)
         artist_tags = (get_json(f"https://musicbrainz.org/ws/2/artist/{artist_id}?inc=genres&fmt=json") or {}).get("genres")
-    return rank_genres(album_tags, artist_tags)
+    if not album_tags and not artist_tags:
+        return None
+    pairs = lambda tags: [[t["name"], t.get("count") or 0] for t in tags or [] if t.get("name")]  # noqa: E731
+    return {"album": pairs(album_tags), "artist": pairs(artist_tags) if artist_tags is not None else None}
+
+
+def place_tags(tags: dict | None, place: Placer | None = None) -> list[str]:
+    """An album's top levels from its raw genres (see lookup), primary first."""
+    if not tags:
+        return []
+    if tags.get("source") == "musicbrainz":
+        as_dicts = lambda pairs: [{"name": n, "count": c} for n, c in pairs or []]  # noqa: E731
+        artist = tags.get("artist")
+        return rank_genres(as_dicts(tags.get("album")), as_dicts(artist) if artist is not None else None, place)
+    return place_names(tags.get("names") or [], place)
 
 
 # --------------------------------------------------------------------------
@@ -154,49 +168,49 @@ def musicbrainz_genres(
 def lookup(
     artist: str, album: str, get_json: GetJson = http_get_json, pause: Callable[[float], Any] = time.sleep,
     *, musicbrainz: bool = True,
-) -> tuple[list[str], str | None, bool]:
-    """(genres, source, MusicBrainz failed) for one album, primary first;
-    ([], None, ...) when no source knows it. The source is None when
-    MusicBrainz failed or was skipped, so the album is looked up again next run."""
-    sources = [("deezer", deezer_genres), ("itunes", itunes_genres)]
+) -> tuple[dict | None, bool]:
+    """(raw genres, final) for one album; (None, ...) when no source knows it.
+
+    Raw genres are {"source": "musicbrainz", "album": [[name, votes], ...],
+    "artist": [...] or None} or {"source": "deezer" | "itunes", "names": [...]}.
+    ``final`` is False when MusicBrainz failed or was skipped, so the album
+    is looked up again next run instead of being kept."""
     mb_ok = musicbrainz
     if musicbrainz:
         try:
-            found = musicbrainz_genres(artist, album, get_json, pause)
+            found = musicbrainz_tags(artist, album, get_json, pause)
             if found:
-                return found, "musicbrainz", False
+                return {"source": "musicbrainz", **found}, True
         except Exception as exc:  # fall back to Deezer, and retry MusicBrainz next run
             mb_ok = False
             print(f"warning: MusicBrainz genres ({artist!r}, {album!r}): {exc}", file=sys.stderr)
-    for name, source in sources:
+    for name, source in (("deezer", deezer_genres), ("itunes", itunes_genres)):
         try:
-            found = source(artist, album, get_json)
+            names = source(artist, album, get_json)
         except Exception as exc:  # one flaky source shouldn't sink the build
             print(f"warning: {source.__name__}({artist!r}, {album!r}): {exc}", file=sys.stderr)
             continue
-        if found:
-            return found, (name if mb_ok else None), musicbrainz and not mb_ok
-    return [], None, musicbrainz and not mb_ok
+        if names:
+            return {"source": name, "names": names}, mb_ok
+    return None, mb_ok
 
 
-def cache_from_payload(payload: dict | None) -> dict[str, tuple[list[str], str]]:
-    """(genres, source) per album from a previous club-data payload.
+def cache_from_payload(payload: dict | None) -> dict[str, dict]:
+    """Raw genres per album from a previous club-data payload.
 
-    Only rows with a ``genres_source`` count: builds from before MusicBrainz
-    have none (so every album is looked up again once), and neither do
+    Only rows with ``genre_tags`` count: builds from before raw genres were
+    kept have none (so every album is looked up again once), and neither do
     albums whose MusicBrainz lookup failed or that nobody knew."""
-    cache: dict[str, tuple[list[str], str]] = {}
+    cache: dict[str, dict] = {}
     for row in (payload or {}).get("albums") or []:
-        if (
-            isinstance(row, dict) and row.get("genres") and row.get("genres_source")
-            and row["genres_source"] != "override" and row.get("artist") and row.get("album")
-        ):
-            cache[album_key(row["artist"], row["album"])] = (list(row["genres"]), row["genres_source"])
+        if isinstance(row, dict) and isinstance(row.get("genre_tags"), dict) and row.get("artist") and row.get("album"):
+            cache[album_key(row["artist"], row["album"])] = row["genre_tags"]
     return cache
 
 
 def load_overrides(path: Path | None = None) -> dict[str, list[str]]:
-    """``{"Artist - Album": "Genre" | ["Genre", ...]}`` keyed like album_key."""
+    """``{"Artist - Album": "Genre" | ["Genre", ...]}`` keyed like album_key.
+    Genre names as written; the genre tree places them, like the sheet's."""
     path = path or OVERRIDES_PATH
     if not path.exists():
         return {}
@@ -209,24 +223,28 @@ def load_overrides(path: Path | None = None) -> dict[str, list[str]]:
         if not sep:
             raise ValueError(f"{path.name}: {title!r} should look like 'Artist - Album'")
         genres = [genres] if isinstance(genres, str) else genres
-        out[album_key(artist, album)] = [canonical(g) for g in genres]
+        out[album_key(artist, album)] = list(genres)
     return out
 
 
 def attach_genres(
     data: ClubData,
     *,
-    cache: dict[str, tuple[list[str], str]] | None = None,
+    cache: dict[str, dict] | None = None,
     overrides: dict[str, list[str]] | None = None,
     get_json: GetJson | None = http_get_json,
     pause: Callable[[float], Any] = time.sleep,
+    place: Placer | None = None,
 ) -> ClubData:
     """A copy of ``data`` with every album's genres (and their source) filled in.
 
-    Order of precedence: overrides, then the cache, then a live lookup (only
-    when ``get_json`` is given). Albums nobody knows keep ``()``. If
-    MusicBrainz fails for MB_GIVE_UP_AFTER albums in a row, the rest of the
-    run uses Deezer/iTunes only, and those albums are retried next run.
+    Order of precedence: the sheet's Genre column ("sheet"), then
+    ``overrides`` ("override"), then the album's raw genres from the cache
+    or a live lookup (only when ``get_json`` is given), all placed with
+    ``place``. Names that place nowhere fall through to the next source.
+    Albums nobody knows keep ``()``. If MusicBrainz fails for
+    MB_GIVE_UP_AFTER albums in a row, the rest of the run uses Deezer/iTunes
+    only, and those albums are retried next run.
     """
     cache = cache or {}
     overrides = overrides or {}
@@ -234,23 +252,28 @@ def attach_genres(
     looked_up = mb_fails = 0
     for a in data.albums:
         key = album_key(a.artist, a.album)
-        if key in overrides:
-            genres, source = overrides[key], "override"
-        elif key in cache:
-            genres, source = cache[key]
-        elif get_json is not None:
-            use_mb = mb_fails < MB_GIVE_UP_AFTER
-            if looked_up:
-                pause(MB_PAUSE if use_mb else 0.15)  # MusicBrainz allows 1 request/s
-            genres, source, mb_failed = lookup(a.artist, a.album, get_json, pause, musicbrainz=use_mb)
-            looked_up += 1
-            if use_mb:
-                mb_fails = mb_fails + 1 if mb_failed else 0
-                if mb_fails == MB_GIVE_UP_AFTER:
-                    print("warning: MusicBrainz keeps failing; using Deezer/iTunes genres for the rest of this run", file=sys.stderr)
-        else:
-            genres, source = [], None
-        albums.append(replace(a, genres=tuple(genres), genres_source=source if genres else None))
+        tags = cache.get(key)
+        genres, source = place_names(list(a.genre_names), place), "sheet"
+        if not genres and key in overrides:
+            genres, source = place_names(overrides[key], place), "override"
+        if not genres:
+            if tags is None and get_json is not None:
+                use_mb = mb_fails < MB_GIVE_UP_AFTER
+                if looked_up:
+                    pause(MB_PAUSE if use_mb else 0.15)  # MusicBrainz allows 1 request/s
+                found, final = lookup(a.artist, a.album, get_json, pause, musicbrainz=use_mb)
+                looked_up += 1
+                if use_mb:
+                    mb_fails = 0 if final else mb_fails + 1
+                    if mb_fails == MB_GIVE_UP_AFTER:
+                        print("warning: MusicBrainz keeps failing; using Deezer/iTunes genres for the rest of this run", file=sys.stderr)
+                genres = place_tags(found, place)
+                source = found["source"] if found and genres else None
+                tags = found if final else None  # not kept: looked up again next run
+            else:
+                genres = place_tags(tags, place)
+                source = tags["source"] if tags and genres else None
+        albums.append(replace(a, genres=tuple(genres), genres_source=source if genres else None, genre_tags=tags))
     if looked_up:
         print(f"looked up genres for {looked_up} album(s)")
     return replace(data, albums=albums)

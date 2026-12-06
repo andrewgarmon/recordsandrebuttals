@@ -51,8 +51,8 @@ SCALE = popularity.build_scale(
 )
 
 
-def run(artist, album, http, scale=SCALE):
-    return asyncio.run(albumfacts.lookup(artist, album, http, no_pause, scale=scale))
+def run(artist, album, http, scale=SCALE, places=None):
+    return asyncio.run(albumfacts.lookup(artist, album, http, no_pause, scale=scale, places=places))
 
 
 def songs_routes(**over):
@@ -73,7 +73,7 @@ def test_lookup_combines_musicbrainz_listenbrainz_and_deezer():
     assert out["found"] and out["complete"]
     assert out["album"] == "Songs in the Key of Life"
     assert out["year"] == 1976  # MusicBrainz's original release, not Deezer's reissue
-    assert out["genres"] == ["Soul & Funk"]  # MusicBrainz votes beat Deezer's "R&B"
+    assert out["genres"] == ["R&B / Soul / Funk"]  # no tree map given: the rules place "soul" and "funk"
     # ListenBrainz: the matching group with the most listeners. Deezer: its top three tracks.
     assert out["popularity_sources"] == {"listenbrainz": 11_000, "deezer": 500_000}
     assert out["popularity"] == pytest.approx(200 / 3)  # above two of the club's three albums on both
@@ -87,11 +87,17 @@ def test_deezer_fills_in_when_musicbrainz_does_not_know_it():
     http = FakeHttp(songs_routes(**{RG_SEARCH: {"release-groups": []}}))
     out = run("Stevie Wonder", "Songs in the Key of Life", http)
     assert out["found"] and out["complete"]
-    assert out["genres"] == ["R&B"]
+    assert out["genres"] == ["R&B / Soul / Funk"]  # Deezer's "R&B", placed by the rules
     assert out["year"] is None  # Deezer's year is often a remaster's
     assert out["popularity_sources"] == {"deezer": 500_000}  # scored on Deezer alone
     assert out["popularity"] is not None
     assert out["seconds"] == 6301
+
+
+def test_genres_are_placed_with_the_trees_map():
+    places = {"soul": ["Soul Music"], "funk": ["Funk Music"]}
+    out = run("Stevie Wonder", "Songs in the Key of Life", FakeHttp(songs_routes()), places=places)
+    assert out["genres"] == ["Soul Music", "Funk Music"]  # MusicBrainz's votes, in the map's top levels
 
 
 def test_no_scale_means_no_popularity():

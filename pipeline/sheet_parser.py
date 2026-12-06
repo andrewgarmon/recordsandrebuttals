@@ -47,9 +47,10 @@ class Album:
     release_year: int | None = None
     decade: str | None = None
     genres: tuple[str, ...] = ()  # primary first; filled by pipeline/genres.py
-    genres_source: str | None = None  # musicbrainz, deezer, itunes or override
+    genres_source: str | None = None  # sheet, override, musicbrainz, deezer or itunes
+    genre_tags: dict | None = None  # the raw genres the lookup found, kept for later builds (pipeline/genres.py)
     genre_names: tuple[str, ...] = ()  # the sheet's Genre column, as written ("Shoegaze, Dream Pop")
-    subgenres: tuple[str, ...] = ()  # those names, less plain site genres; filled by pipeline/sheet_genres.py
+    subgenres: tuple[str, ...] = ()  # those names, less top levels; filled by pipeline/sheet_genres.py
     # Filled by pipeline/world.py: Deezer fans and length, MusicBrainz rating (0-100) and votes.
     fans: int | None = None
     duration: int | None = None  # seconds, from Deezer

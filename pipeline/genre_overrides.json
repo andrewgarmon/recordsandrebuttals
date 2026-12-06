@@ -1,11 +1,20 @@
 {
-  "_comment": "Genres that beat the MusicBrainz/Deezer/iTunes lookup. Key: 'Artist - Album' exactly as in the sheet (case and punctuation don't matter). Value: a genre or a list, broadest first. Use the site's names: Alternative, Rock, Metal, Pop, Rap/Hip Hop, R&B, Soul & Funk, Country, Folk, Jazz, Blues, Electro, Reggae, Latin Music, African Music, World, Classical, Singer & Songwriter.",
+  "_comment": "Genres that beat the MusicBrainz/Deezer/iTunes lookup (the sheet's Genre column beats these). Key: 'Artist - Album' exactly as in the sheet (case and punctuation don't matter). Value: a genre or a list, primary first, named as in pipeline/genre_tree.txt (any genre or spelling it lists); the tree places them like the lookups.",
   "Paul & Linda McCartney - Ram": "Rock",
-  "Rhyme Asylum - State of Lunacy": "Rap/Hip Hop",
+  "Rhyme Asylum - State of Lunacy": "Hip Hop",
   "Frank Ocean - Channel Orange": "R&B",
-  "Ms. Lauryn Hill - The Miseducation of Lauryn Hill": ["R&B", "Rap/Hip Hop"],
-  "Rage Against The Machine - Rage Against The Machine": ["Rock", "Metal"],
-  "Judas Priest - Sad Wings Of Destiny": ["Metal", "Rock"],
-  "Black Star - Mos Def & Talib Kweli Are Black Star": "Rap/Hip Hop",
-  "Little Brother - The Minstrel Show": "Rap/Hip Hop"
+  "Ms. Lauryn Hill - The Miseducation of Lauryn Hill": [
+    "R&B",
+    "Hip Hop"
+  ],
+  "Rage Against The Machine - Rage Against The Machine": [
+    "Rock",
+    "Metal"
+  ],
+  "Judas Priest - Sad Wings Of Destiny": [
+    "Metal",
+    "Rock"
+  ],
+  "Black Star - Mos Def & Talib Kweli Are Black Star": "Hip Hop",
+  "Little Brother - The Minstrel Show": "Hip Hop"
 }

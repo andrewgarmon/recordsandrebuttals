@@ -278,12 +278,13 @@ def test_album_lookup_returns_details_and_caches(entry, monkeypatch):
     lookup_routes(entry)
     url = "https://x.test/api/album-lookup?artist=Radiohead&album=OK%20Computer"
     scale = {"weights": {"listenbrainz": 1.0}, "sources": {"listenbrainz": [100, 1000, 5000]}, "combined": [16.0, 50.0, 83.0]}
-    kv = FakeKV({"popularity-scale": json.dumps(scale)})
+    places = {"alternativerock": ["Alt"]}  # the genre tree's map, from KV
+    kv = FakeKV({"popularity-scale": json.dumps(scale), "genre-places": json.dumps(places)})
     resp = call(entry, url, CLUB_DATA=kv)
     assert resp.status == 200
     body = json.loads(resp.body)
     # 20,000 listeners tops the club's scale.
-    assert body["genres"] == ["Alternative"] and body["year"] == 1997
+    assert body["genres"] == ["Alt"] and body["year"] == 1997
     assert body["popularity"] == 100
     assert resp.headers["cache-control"] == f"public, max-age={entry.LOOKUP_TTL}"
     assert f"https://x.test/api/album-lookup/v{entry.LOOKUP_CACHE_VERSION}/radiohead__ok-computer" in entry._test.cache.store

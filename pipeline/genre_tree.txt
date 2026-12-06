@@ -1,52 +1,296 @@
-# Genre tree: where each RateYourMusic genre sits, for the sheet's Genre column.
+# The genre tree: every genre the site knows, shaped like RateYourMusic's.
 #
-# One genre per line, indented under its parent (two spaces per level):
+# How it reads
+#   - Two spaces of indent per level; a genre sits under its parent.
+#   - [[Name]] marks a top level: the genres the site sorts albums into.
+#     A genre with no parent is a top level too, brackets or not.
+#   - An album's genre walks up the tree and stops at the first top level,
+#     so with [[Indie Rock]] marked, Slacker Rock -> Indie Rock. Remove the
+#     brackets and it walks on to Alternative Rock.
+#   - A genre with two parents is listed under both (Ska Punk is Punk and
+#     Reggae). Mark it [[...]] once and it's a top level everywhere.
+#   - Other spellings go after the name, separated by |, e.g.
+#     "Hip Hop | Rap/Hip Hop | Rap". They're only for matching names from
+#     MusicBrainz, Deezer, iTunes and the sheet's Genre column; the site
+#     shows the first name. Case, spaces and hyphens never matter
+#     ("synth-pop" is "Synthpop"), so spellings only need adding when the
+#     words differ.
+#   - Lines starting with # are comments.
 #
-#   Hip Hop
-#     East Coast Hip Hop
-#     Boom Bap
-#
-# The site has a dozen-odd broad genres (Alternative, Rock, Rap/Hip Hop, ...).
-# Each name in the Genre column is placed among them by, in order:
-#   1. a pin on its own line ("Regional Music = World"), if it has one;
-#   2. its own name, if it is a site genre ("Rock", "Hip Hop");
-#   3. the same rules as MusicBrainz genres ("Shoegaze" -> Alternative);
-#   4. otherwise the same steps for its parent, then grandparent, up this tree.
-# So this file is only needed for names the rules don't place, or to show
-# where a genre sits ("Rock > Alternative Rock > Shoegaze") on album pages.
-# Names not listed here still work through steps 2-3, so list only genres
-# the club actually uses: /validate names any it can't place.
-#
-# Pins name a site genre: Alternative, Rock, Metal, Pop, Rap/Hip Hop, R&B,
-# Soul & Funk, Country, Folk, Jazz, Blues, Electro, Reggae, Latin Music,
-# African Music, World, Classical, Singer & Songwriter.
-#
-# RYM's top-level genres (rateyourmusic.com/genres), some renamed shorter,
-# as parents for the genres we use. Add a genre under its parent when needed.
-Ambient
-Blues
-Classical
-Country
-Dance
-Easy Listening
-Electronic
-Experimental = Alternative
-Folk
-Hip Hop
-Industrial & Noise = Electro
-Jazz
-Metal
-Musical Theatre = Pop
-New Age = Electro
-Pop
-Psychedelia = Rock
-Punk
-R&B / Soul / Funk
-Reggae
-Regional Music = World
+# Names not listed here are placed by the rough rules in src/albumfacts.py,
+# and /validate lists any the sheet's Genre column uses, so they can be added.
+# Changes show on the next refresh; nothing has to be looked up again.
+
 Rock
-# Regional scenes (East Coast Hip Hop, Madchester, ...): no pin, since each
-# scene's own name usually says which genre it belongs to.
-Scenes
-Singer-Songwriter
+  [[Alternative Rock]] | Alternative | Alt Rock | Alt-Rock | Alternative & Punk
+    [[Indie Rock]] | Indie
+      Slacker Rock
+      Noise Pop
+      Post-Punk Revival
+      Garage Rock Revival
+    Britpop
+      Post-Britpop
+    Grunge
+    Post-Grunge
+    Shoegaze
+    Madchester
+    Noise Rock
+    Math Rock
+    Post-Rock
+  Hard Rock
+    Arena Rock
+  Classic Rock
+  Pop Rock
+    Jangle Pop
+    Power Pop
+    Soft Rock
+    Piano Rock
+  Art Rock
+    Progressive Rock | Progressive | Prog | Prog Rock
+  Experimental Rock
+    Krautrock
+  Blues Rock
+    Boogie Rock
+  Southern Rock
+  Roots Rock
+  Folk Rock
+  Country Rock
+  Garage Rock
+    Garage Rock Revival
+  Surf Rock | Surf
+  Jazz Rock
+  Latin Rock
+  Reggae Rock
+  Funk Rock
+  Rap Rock
+  Comedy Rock
+  Dance-Rock
+  Acoustic Rock
+  New Wave
+  Rock & Roll | Rock and Roll | Rock 'n' Roll
+  Beat Music
+  Psychedelic Rock
+    Space Rock
+      Space Rock Revival
+  Punk Blues
+
+Punk | Punk / Post-Punk / Hardcore
+  Punk Rock
+    Pop Punk
+    Ska Punk
+    Alternative Punk
+  Proto-Punk
+  Punk Blues
+  Post-Punk
+    Post-Punk Revival
+    Gothic Rock
+    Art Punk
+  Hardcore Punk | Hardcore
+    Post-Hardcore
+      Emo
+        Midwest Emo
+        Emo-Pop
+
+Metal | Heavy Metal & Hard Rock
+  Heavy Metal
+    NWOBHM | New Wave of British Heavy Metal
+    Speed Metal
+    Glam Metal
+    Doom Metal
+      Traditional Doom Metal
+  Thrash Metal
+    Crossover Thrash
+    Technical Thrash Metal
+  Alternative Metal
+    Nu Metal
+    Funk Metal
+  Progressive Metal
+  Avant-Garde Metal
+
+Hip Hop | Rap/Hip Hop | Hip-Hop/Rap | Rap
+  Boom Bap
+  Hardcore Hip Hop
+    Horrorcore
+  Gangsta Rap
+    G-Funk
+    Mafioso Rap
+    Coke Rap
+  Conscious Hip Hop
+  Alternative Hip Hop
+  Abstract Hip Hop
+  Experimental Hip Hop
+    Industrial Hip Hop
+  Instrumental Hip Hop
+    Drumless | Drumless Hip Hop
+  Jazz Rap
+  Pop Rap
+  Cloud Rap
+  Trap
+    Trap Soul
+  Comedy Hip Hop | Comedy Rap
+  Underground Hip Hop
+  Chipmunk Soul
+  Southern Hip Hop
+    Dirty South
+  East Coast Hip Hop
+  West Coast Hip Hop
+  Midwest Hip Hop
+  UK Hip Hop
+  Rap Rock
+
+Pop
+  Indie Pop
+    Bedroom Pop
+    Chamber Pop
+      Baroque Pop
+    Twee Pop
+    Dream Pop
+  Art Pop
+  Synthpop
+  Electropop
+  Dance-Pop
+  Pop Rock
+  Teen Pop
+  Sunshine Pop
+  Psychedelic Pop
+  Progressive Pop
+  Sophisti-Pop
+  Alternative Pop
+  City Pop
+  Ballad
+  Pop Soul
+  Folk Pop
+
+R&B / Soul / Funk | R&B | R&B/Soul | Soul & Funk | Rhythm & Blues | Rhythm and Blues
+  Contemporary R&B
+    Alternative R&B
+    Trap Soul
+    New Jack Swing
+  Soul
+    Neo Soul
+    Pop Soul
+    Psychedelic Soul
+    Smooth Soul
+    Quiet Storm
+    Southern Soul
+    Motown
+  Funk
+    Synth Funk
+    Funk Rock
+    Jazz-Funk
+    Minneapolis Sound
+  Doo-Wop
+  Gospel
+
+Electronic | Electro | Electronica
+  Downtempo
+    Trip Hop
+  Indietronica
+  Leftfield
+  IDM
+  Synthpop
+  Electropop
+  Synthwave
+
+Dance
+  Disco
+    Nu-Disco
+  House
+  Techno
+  UK Garage
+    2-Step
+  Breaks | Breakbeat
+  Alternative Dance
+  Dance-Pop
+  EDM
+
+Ambient
+
+Jazz
+  Cool Jazz
+  Smooth Jazz
+  Jazz-Funk
+  Gypsy Jazz
+  Latin Jazz
+    Afro-Cuban Jazz
+  Jazz Rock
+  Jazz Fusion | Fusion
+  Bebop
+  Hard Bop
+  Soul Jazz
+  Jazz Rap
+
+Blues
+  Chicago Blues
+  Delta Blues
+  Electric Blues
+  Acoustic Blues
+  Country Blues
+  Blues Rock
+  Punk Blues
+
+Country
+  Neo-Traditional Country
+  Alt-Country
+  Outlaw Country
+  Bluegrass
+  Americana
+  Country Rock
+
+Folk
+  Contemporary Folk
+    Indie Folk
+  Folk Rock
+  Folk Pop
+  Americana
+
+Reggae | Reggae / Ska / Dancehall
+  Ska
+    Third Wave Ska
+      Ska Punk
+    2 Tone
+  Dub
+  Dancehall
+  Roots Reggae
+  Lovers Rock
+  Reggae Rock
+
+Regional Music | World | Worldwide | International
+  Latin | Latin Music
+    Salsa
+    Son Cubano
+    Bolero
+    Danzón
+    Bossa Nova
+    Latin Rock
+    Latin Jazz
+    Reggaeton
+  African | African Music
+    Afrobeat
+    Jùjú | Juju
+    Highlife
+    Soukous
+  Asian | Asian Music
+    J-Pop
+    K-Pop
+
+Psychedelia
+  Psychedelic Rock
+  Psychedelic Pop
+  Psychedelic Soul
+  Neo-Psychedelia
+
+Singer-Songwriter | Singer & Songwriter | Singer/Songwriter
+
+Experimental | Avant-Garde
+  Experimental Rock
+
 Spoken Word
+  Interview
+  Comedy
+
+Classical | Western Classical
+Easy Listening
+Industrial & Noise
+Musical Theatre
+New Age

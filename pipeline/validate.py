@@ -20,7 +20,9 @@ from datetime import date, timedelta
 from typing import Any
 
 import genres
+import genre_tree
 import sheet_genres
+from albumfacts import make_placer
 import revisits
 import sheet_parser
 import spelling
@@ -97,7 +99,7 @@ def _edit_distance(a: str, b: str) -> int:
 
 def validate(master_csv: str, copies: dict[str, str] | None = None, today: date | None = None,
              spellings: dict[str, dict[str, Any]] | None = None,
-             tree: sheet_genres.Tree | None = None) -> dict[str, Any]:
+             tree: genre_tree.Tree | None = None) -> dict[str, Any]:
     """Every issue found, master tab first, then each copy in year order.
 
     ``spellings`` is Deezer's spelling of each album (``spelling.spellings``),
@@ -110,7 +112,7 @@ def validate(master_csv: str, copies: dict[str, str] | None = None, today: date 
     layout, rows, half = _album_rows(master_csv)
     issues += _check_master(layout, rows, half, today)
     issues += _check_spelling(layout, rows, spellings or {})
-    issues += _check_genres(rows, tree or sheet_genres.Tree())
+    issues += _check_genres(rows, tree or genre_tree.Tree())
     tabs.append({"tab": MASTER, "rows": len(rows), "status": "checked"})
 
     master = sheet_parser.parse_csv(master_csv)
@@ -130,13 +132,20 @@ def validate(master_csv: str, copies: dict[str, str] | None = None, today: date 
     return {"issues": issues, "tabs": tabs}
 
 
-def _check_genres(rows: list[_Row], tree: sheet_genres.Tree) -> list[dict[str, Any]]:
-    """Names in the Genre column that place in none of the site's genres."""
-    return [
-        _issue(MASTER, row, "check", "Genre", "The site can't place this genre: add it to pipeline/genre_tree.txt under its parent", name)
-        for row in rows
-        for name in sheet_genres.unplaced(sheet_parser.split_genres(row.meta("Genre")), tree)
-    ]
+def _check_genres(rows: list[_Row], tree: genre_tree.Tree) -> list[dict[str, Any]]:
+    """Names in the Genre column that the genre tree doesn't list."""
+    place = make_placer(tree.places())
+    out = []
+    for row in rows:
+        for name in sheet_genres.not_in_tree(sheet_parser.split_genres(row.meta("Genre")), tree):
+            guess = place(name)
+            if guess:
+                problem = (f"Not in pipeline/genre_tree.txt, so the rough rules put it in {' and '.join(guess)}: "
+                           "add it to the tree under its parent")
+            else:
+                problem = "The site can't place this genre: add it to pipeline/genre_tree.txt under its parent"
+            out.append(_issue(MASTER, row, "check", "Genre", problem, name))
+    return out
 
 
 def _check_master(layout: _Layout, rows: list[_Row], half: list[_Row], today: date) -> list[dict[str, Any]]:

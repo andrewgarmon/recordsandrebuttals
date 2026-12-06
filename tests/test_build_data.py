@@ -55,7 +55,7 @@ def test_reuses_lookups_from_previous_build(tmp_path, raw_csv, monkeypatch):
 
     def row(artist, album, genre, rg, deezer):
         return {
-            "artist": artist, "album": album, "genres": genre, "genres_source": "musicbrainz", "fans": 10, "world_checked": TODAY,
+            "artist": artist, "album": album, "genre_tags": {"source": "deezer", "names": genre}, "fans": 10, "world_checked": TODAY,
             "popularity_sources": {
                 "listenbrainz": {"value": None, "checked": TODAY, "release_groups": [rg]},
                 "deezer": {"value": deezer, "checked": TODAY},
@@ -68,7 +68,8 @@ def test_reuses_lookups_from_previous_build(tmp_path, raw_csv, monkeypatch):
         row("Led Zeppelin", "IV", ["Rock", "Hard Rock"], "rg-3", None),
         # ListenBrainz in the old top-level fields (before popularity had
         # sources): its match carries over.
-        {"artist": "Radiohead", "album": "OK Computer", "genres": ["Alternative"], "genres_source": "musicbrainz", "fans": 10,
+        {"artist": "Radiohead", "album": "OK Computer", "fans": 10,
+         "genre_tags": {"source": "musicbrainz", "album": [["alternative rock", 9], ["art rock", 6]], "artist": None},
          "world_checked": TODAY, "listeners": 1, "listeners_checked": TODAY, "release_groups": ["rg-4"],
          "popularity_sources": {"deezer": {"value": 700_000, "checked": TODAY}}},
     ]
@@ -76,10 +77,15 @@ def test_reuses_lookups_from_previous_build(tmp_path, raw_csv, monkeypatch):
     spelled = {genres.album_key(r["artist"], r["album"]): {"artist": r["artist"], "album": r["album"], "tracks": [], "checked": TODAY}
                for r in rows}
     prev.write_text(json.dumps({"albums": rows, "spelling": spelled}))
-    out, scale_out = tmp_path / "club-data.json", tmp_path / "scale.json"
-    assert build_data.main(["--csv", str(src), "--out", str(out), "--scale-out", str(scale_out), "--previous", str(prev)]) == 0
+    out, scale_out, places_out = tmp_path / "club-data.json", tmp_path / "scale.json", tmp_path / "places.json"
+    assert build_data.main(["--csv", str(src), "--out", str(out), "--scale-out", str(scale_out),
+                            "--places-out", str(places_out), "--previous", str(prev)]) == 0
     payload = json.loads(out.read_text())
-    assert [a["genre"] for a in payload["albums"]] == ["Rock", "Rock", "Rock", "Alternative"]
+    # Placed afresh from the raw genres kept in the last build: no lookups.
+    assert [a["genre"] for a in payload["albums"]] == ["Rock", "Rock", "Rock", "Alternative Rock"]
+    assert payload["albums"][3]["genres"] == ["Alternative Rock", "Rock"]
+    assert payload["albums"][3]["genre_tags"]["album"][0] == ["alternative rock", 9]  # kept for the next build
+    assert json.loads(places_out.read_text())["indierock"] == ["Indie Rock"]
     assert payload["genres"]["chart_genres"] == ["Rock", "Other"]
     assert [a["fans"] for a in payload["albums"]] == [10, 10, 10, 10]
     assert posts == [{"release_group_mbids": ["rg-1", "rg-2", "rg-3", "rg-4"]}]
