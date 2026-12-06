@@ -1,9 +1,9 @@
 "use strict";
 // Routing and boot. Loads last: every page's render function is defined by now.
 
-const PAGES = ["overview", "albums", "tracks", "predict", "listeners", "genres", "world", "stats", "revisits"];
+const PAGES = ["overview", "albums", "tracks", "predict", "listeners", "genres", "world", "stats", "revisits", "validate"];
 const rendered = new Set();
-const RENDER = { overview: renderOverview, albums: renderAlbums, tracks: renderTracks, predict: renderPredict, listeners: renderListeners, genres: renderGenres, world: renderWorld, stats: renderStats, revisits: renderRevisits };
+const RENDER = { overview: renderOverview, albums: renderAlbums, tracks: renderTracks, predict: renderPredict, listeners: renderListeners, genres: renderGenres, world: renderWorld, stats: renderStats, revisits: renderRevisits, validate: renderValidate };
 
 // Pages are paths: "/albums" is a page; "/album/12" is album 12's page
 // (under the Albums tab); "/" is the Overview. Cloudflare serves index.html
@@ -84,7 +84,7 @@ function show() {
   mark(document.querySelectorAll("#tabs a"), pageHref(r.tab));
   $("#stats-nav").hidden = r.tab !== "stats";
   mark(document.querySelectorAll("#stats-nav a"), pageHref(r.page));
-  if (r.page !== "album") document.title = "Records & Rebuttals";
+  if (r.page !== "album") document.title = r.page === "validate" ? "Sheet check · Records & Rebuttals" : "Records & Rebuttals";
   if (DATA && !rendered.has(r.key)) {
     rendered.add(r.key);
     r.draw();

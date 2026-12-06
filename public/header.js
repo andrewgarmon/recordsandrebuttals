@@ -1,5 +1,5 @@
-// The site header, shared by index.html and validate.html. It stays pinned at
-// the top; on phones its tabs are one row that scrolls sideways.
+// The site header. It stays pinned at the top; on phones its tabs are one row
+// that scrolls sideways.
 window.addEventListener("DOMContentLoaded", () => {
   const root = document.documentElement;
   const header = document.querySelector("body > header");

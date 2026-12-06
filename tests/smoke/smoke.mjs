@@ -13,7 +13,7 @@ import { chromium } from "playwright";
 
 const PORT = 8765;
 const BASE = `http://127.0.0.1:${PORT}`;
-const PAGES = ["/", "/albums", "/predict", "/listeners", "/stats", "/stats/genres", "/stats/tracks", "/stats/world", "/stats/revisits"];
+const PAGES = ["/", "/albums", "/predict", "/listeners", "/stats", "/stats/genres", "/stats/tracks", "/stats/world", "/stats/revisits", "/validate"];
 
 const server = spawn("python", ["scripts/preview.py", "tests/smoke/sheet.csv", "--port", String(PORT)], { stdio: "ignore" });
 const failures = [];
@@ -75,14 +75,9 @@ try {
     for (const href of await page.$$eval("a[href^='/']", (as) => as.map((a) => a.getAttribute("href")))) links.add(href.split("#")[0]);
   }
 
-  at = "/validate";
-  await page.goto(BASE + "/validate");
-  await page.waitForFunction(() => !document.querySelector("[aria-busy=true]"), null, { timeout: 15000 }).catch(() => {});
-  if (!(await page.evaluate(() => document.querySelector("main")?.innerText.trim().length > 20))) fail("/validate: nothing rendered");
-
   // Every in-app link renders a page when opened directly.
   for (const href of links) {
-    if (href === "/validate" || href.startsWith("/api/")) continue;
+    if (href.startsWith("/api/")) continue;
     if (!(await open(href))) fail(`link ${href}: nothing rendered`);
   }
 
