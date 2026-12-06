@@ -45,6 +45,11 @@ Rock
   Psychedelic Rock
     @Garage Psych
   Punk Blues
+  [[Metal]] | Heavy Metal & Hard Rock
+    Alternative Metal
+      @Rap Metal
+    Heavy Metal
+    Thrash Metal
 
 Punk | Punk / Post-Punk / Hardcore
   Punk Rock
@@ -57,9 +62,6 @@ Punk | Punk / Post-Punk / Hardcore
   Post-Punk
     @Post-Punk Revival
 
-Metal | Heavy Metal & Hard Rock
-  Alternative Metal
-    @Rap Metal
 
 Hip Hop | Rap/Hip Hop | Hip-Hop/Rap | Rap
   Hardcore Hip Hop
@@ -81,6 +83,7 @@ R&B / Soul / Funk | R&B | R&B/Soul | Soul & Funk | Rhythm & Blues | Rhythm and B
     Progressive Soul
 
 Dance
+  Disco
   Electronic Dance Music | EDM
     House
       Progressive House
@@ -106,10 +109,18 @@ Regional Music | World | Worldwide | International
   Hispanic Music
     Hispanic American Music
       Reggaeton
+      Bolero
+      Cuban Music
+        Son cubano
+  African Music
+    West African Music
+      Yoruba Music
+        Jùjú
   European Music
     Chanson
       Nouvelle chanson française
   Caribbean Music
+    @Cuban Music
     Jamaican Music
       [[Reggae / Ska / Dancehall]]
         Reggae
@@ -120,4 +131,8 @@ Regional Music | World | Worldwide | International
 
 Psychedelia
   @Psychedelic Rock
+  Neo-Psychedelia
+
+Electronic
+  Indietronica
 
