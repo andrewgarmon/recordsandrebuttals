@@ -1363,7 +1363,7 @@ const RENDER = { overview: renderOverview, albums: renderAlbums, tracks: renderT
 // Pages are paths: "/albums" is a page; "/album/12" is album 12's page
 // (under the Albums tab); "/" is the Overview. Cloudflare serves index.html
 // for any of them (wrangler.jsonc: not_found_handling).
-const STATS_PAGES = ["genres", "world", "revisits"];
+const STATS_PAGES = ["genres", "tracks", "world", "revisits"];
 const pageHref = (page) => (page === "overview" ? "/" : STATS_PAGES.includes(page) ? `/stats/${page}` : `/${page}`);
 
 function route() {
