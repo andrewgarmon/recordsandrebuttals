@@ -12,16 +12,19 @@ def sheet(*rows, genre="Rock"):
     return HEADER + "".join(",".join(r.split(",")[:5] + [genre] + r.split(",")[5:]) + "\n" for r in rows)
 
 
-GOOD = [f"{m}/1/2024,Alice,Artist {m},Album {m},1990,80,80,80,80,80,,,," for m in range(4, 10)]
+GOOD = [f"{m}/1/2024,Alice,Artist {m},Album {m},1990,80,80,80,80,80,,Song,Song,Song" for m in range(4, 10)]
 
 
-def problems(result, tab="master tab"):
-    return {(i["row"], i["column"], i["problem"].split(":")[0].split(" (")[0]) for i in result["issues"] if i["tab"] == tab}
+def problems(result, tab="master tab", category=None):
+    """(row, column, problem) of each issue; missing track picks only when asked for."""
+    return {(i["row"], i["column"], i["problem"].split(":")[0].split(" (")[0]) for i in result["issues"]
+            if i["tab"] == tab and (i["category"] == category if category else i["category"] != "tracks")}
 
 
 def test_clean_sheet_has_no_issues():
     out = validate.validate(sheet(*GOOD), {}, TODAY)
     assert out["issues"] == []
+    assert validate.validate(sheet(*GOOD, genre=""), {}, TODAY)["issues"][0]["category"] == "genres"
     assert out["tabs"][0] == {"tab": "master tab", "rows": 6, "status": "checked"}
 
 
@@ -54,7 +57,7 @@ def test_master_checks():
 
 
 def test_group_picks_are_fine():
-    out = validate.validate(sheet(*GOOD, "10/1/2024,GROUP,Artist G,Album G,1990,80,80,80,80,80,,,,"), {}, TODAY)
+    out = validate.validate(sheet(*GOOD, "10/1/2024,GROUP,Artist G,Album G,1990,80,80,80,80,80,,Song,Song,Song"), {}, TODAY)
     assert out["issues"] == []
 
 
@@ -85,7 +88,7 @@ def test_wrong_tab_is_reported():
     late = sheet(*[f"11/{d}/2026,Bob,A{d},B{d},1990,80,80,80,,,,,," for d in range(1, 6)])
     out = validate.validate(master, {"Albums 24-25": late}, TODAY)
     assert out["tabs"][1]["status"] == "skipped"
-    assert "Not used for revisits" in out["issues"][0]["problem"]
+    assert any("Not used for revisits" in i["problem"] for i in out["issues"])
 
 
 def test_unreadable_copy():
@@ -107,12 +110,20 @@ def test_a_stray_date_flags_only_its_own_row():
 def test_genre_checks():
     rows = GOOD[:2]
     assert problems(validate.validate(sheet(*rows, genre='"Indie Rock, Bogus Core"'), {}, TODAY)) == {
-        (2, "Genre", "Not in pipeline/genre_tree.txt, so it's left out"),
-        (3, "Genre", "Not in pipeline/genre_tree.txt, so it's left out"),
+        (2, "Genre", "Not in the genre tree, so it's left out"),
+        (3, "Genre", "Not in the genre tree, so it's left out"),
     }
     assert problems(validate.validate(sheet(*rows, genre=""), {}, TODAY)) == {
-        (2, "Genre", "No genre, so this album is left out of the genre stats and predictions"),
-        (3, "Genre", "No genre, so this album is left out of the genre stats and predictions"),
+        (2, "Genre", "No genre, so the album is left out of genre stats and predictions"),
+        (3, "Genre", "No genre, so the album is left out of genre stats and predictions"),
     }
     no_column = HEADER.replace("Genre,", "") + "".join(r + "\n" for r in rows)
     assert problems(validate.validate(no_column, {}, TODAY)) == {(None, "Genre", "No Genre column, so no album has a genre")}
+
+
+def test_scores_need_their_track_picks():
+    rows = [GOOD[0], "5/1/2024,Bob,Artist B,Album B,1990,80,,80,80,80,,Song,,", "6/1/2024,Bob,Artist C,Album C,1990,,,,,,,,,"]
+    out = validate.validate(sheet(*rows), {}, TODAY)
+    # Carol scored without a favorite; Bob left no score, so nothing's owed; the empty row is the upcoming pick.
+    assert problems(out, category="tracks") == {(3, "Carol", "Scored but no favorite track")}
+    assert {i["category"] for i in out["issues"]} == {"tracks"}

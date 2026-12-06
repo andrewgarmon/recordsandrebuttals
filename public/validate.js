@@ -21,26 +21,37 @@ function lede(issues, tabs) {
   return s;
 }
 
+// One section per kind of problem, in this order (the pipeline tags each issue).
+const CATEGORIES = [
+  ["typos", "Typos", "Names and track picks spelled differently from Deezer, and requesters who look like someone else."],
+  ["tracks", "Missing favorite or least favorite tracks", "Scores with no track picked."],
+  ["scores", "Missing or broken scores", "Track picks with no score, scores that aren't numbers or are off the scale, and anniversary copies that disagree."],
+  ["genres", "Missing or unknown genres", "Albums with no genre, and genres to fix the spelling of or add to pipeline/genre_tree.txt under their parent."],
+  ["other", "Everything else", "Dates, release years, repeats and anniversary copies."],
+];
+
 // One list item per sheet row, its problems under it: reads on a phone, unlike a wide table.
-function section(tab, issues) {
+function section([key, title, about], issues) {
   const byRow = new Map();
   for (const i of issues) {
-    const key = i.row ?? 0;
-    if (!byRow.has(key)) byRow.set(key, []);
-    byRow.get(key).push(i);
+    const k = `${i.tab}\u0000${i.row ?? 0}`;
+    if (!byRow.has(k)) byRow.set(k, []);
+    byRow.get(k).push(i);
   }
   const order = { fix: 0, check: 1 };
+  const tabOrder = (t) => (t === "master tab" ? "" : t);
   const item = (i) =>
     `<li>${i.kind === "fix" ? "<strong>Fix:</strong> " : ""}${i.column ? `${esc(i.column)}: ` : ""}${esc(i.problem)}${i.value ? ` <small class="muted">(${esc(i.value)})</small>` : ""}</li>`;
-  const rows = [...byRow.entries()]
-    .sort(([a], [b]) => a - b)
-    .map(([row, list]) => {
-      const head = row ? `<strong>Row ${row}</strong>${list[0].album ? ` · ${esc(list[0].album)}` : ""}` : "<strong>The whole tab</strong>";
-      return `<li>${head}<ul>${[...list].sort((a, b) => order[a.kind] - order[b.kind]).map(item).join("")}</ul></li>`;
+  const rows = [...byRow.values()]
+    .sort((a, b) => tabOrder(a[0].tab).localeCompare(tabOrder(b[0].tab)) || (a[0].row ?? 0) - (b[0].row ?? 0))
+    .map((list) => {
+      const { tab, row, album } = list[0];
+      const where = tab === "master tab" ? "" : ` <small class="muted">on ${tabName(tab)}</small>`;
+      const head = row ? `<strong>Row ${row}</strong>${album ? ` · ${esc(album)}` : ""}${where}` : `<strong>The whole tab</strong>${where}`;
+      return `<li>${head}<ul>${[...list].sort((x, y) => order[x.kind] - order[y.kind]).map(item).join("")}</ul></li>`;
     })
     .join("");
-  const title = tab === "master tab" ? "Master tab" : tab;
-  return `<article><header>${esc(title)}<small>Row numbers are the sheet's own.</small></header><ul class="sheet-issues">${rows}</ul></article>`;
+  return `<article id="${key}"><header>${esc(title)} <span class="muted">(${issues.length})</span><small>${esc(about)} Row numbers are the sheet's own.</small></header><ul class="sheet-issues">${rows}</ul></article>`;
 }
 
 async function boot() {
@@ -54,8 +65,11 @@ async function boot() {
     status.remove();
     $("#lede").hidden = false;
     $("#lede").innerHTML = lede(v.issues, v.tabs);
-    const tabs = [...new Set(v.issues.map((i) => i.tab))];
-    $("#tabs-out").innerHTML = tabs.map((t) => section(t, v.issues.filter((i) => i.tab === t))).join("");
+    const known = new Set(CATEGORIES.map(([k]) => k));
+    const cat = (i) => (known.has(i.category) ? i.category : "other"); // builds from before categories
+    const groups = CATEGORIES.map((c) => [c, v.issues.filter((i) => cat(i) === c[0])]).filter(([, list]) => list.length);
+    const jump = groups.length > 1 ? `<p class="muted">Jump to ${groups.map(([[k, t], l]) => `<a href="#${k}">${esc(t.toLowerCase())}</a> (${l.length})`).join(" · ")}</p>` : "";
+    $("#tabs-out").innerHTML = jump + groups.map(([c, list]) => section(c, list)).join("");
     const when = data.generated_at ? new Date(data.generated_at) : null;
     $("#footer").textContent = when
       ? `Checked ${when.toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}. Fix things in the sheet; this page catches up within half an hour.`
