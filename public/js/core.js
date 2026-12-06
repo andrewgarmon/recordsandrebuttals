@@ -11,6 +11,7 @@ const fmtInt = (v) => (v === null || v === undefined ? "—" : String(v));
 const BLANK = "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==";
 let DATA = null;
 let ALBUMS = new Map();
+let ALBUM_SLUGS = new Map(); // slug -> album_id
 let SCALE = { min: 0, max: 100 };
 // Colors span the club's own spread (mean ± 2σ), not the whole 0-100 scale,
 // so an 80 vs a 90 actually looks different.
@@ -30,7 +31,9 @@ function cover(a, size = "") {
   return `<img class="cover ${size}" loading="lazy" alt="" src="${artUrl(a)}" onerror="this.onerror=null;this.src=BLANK">`;
 }
 
-const albumHref = (id) => `/album/${id}`;
+// Album pages are named by title ("/album/the-new-abnormal"); payloads from
+// before slugs fall back to the number.
+const albumHref = (id) => `/album/${ALBUMS.get(id)?.slug ?? id}`;
 
 function albumBlock(id, { size = "", extra = "" } = {}) {
   const a = ALBUMS.get(id);

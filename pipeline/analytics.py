@@ -18,8 +18,11 @@ Conventions:
 from __future__ import annotations
 
 import math
+import re
+import unicodedata
 from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
+from itertools import count
 from typing import Any
 
 import core
@@ -109,7 +112,37 @@ _SCALARS = (float, int, str, bool, type(None))
 def album_stats(data: ClubData) -> list[dict[str, Any]]:
     """Metadata plus score aggregates for every album, in sheet order."""
     idx = _index(data)
-    return [_album_row(idx, a) for a in data.albums]
+    slugs = album_slugs(data.albums)
+    return [{**_album_row(idx, a), "slug": slugs[a.album_id]} for a in data.albums]
+
+
+def _slugify(text: str) -> str:
+    """"The New Abnormal" -> "the-new-abnormal"; accents fold to ASCII."""
+    ascii_ = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
+    return re.sub(r"[^a-z0-9]+", "-", ascii_.lower()).strip("-")
+
+
+def album_slugs(albums: Iterable[Album]) -> dict[int, str]:
+    """Each album's name in its page address (/album/<slug>): its title.
+
+    In sheet order, so an album keeps its address when later ones arrive: a
+    later album whose title is taken gets its artist in front
+    ("the-strokes-the-new-abnormal"), then a number. All-digit titles
+    ("1989") also get the artist, since /album/<number> is the old address
+    by album number. A title with no letters or digits falls back to
+    "album-<id>".
+    """
+    out: dict[int, str] = {}
+    taken: set[str] = set()
+    for a in albums:
+        title = _slugify(a.album)
+        both = "-".join(p for p in (_slugify(a.artist), title) if p)
+        candidates = [c for c in (title, both) if c and not c.isdigit()] or [f"album-{a.album_id}"]
+        slug = next((c for c in candidates if c not in taken), None) or next(
+            s for n in count(2) if (s := f"{candidates[-1]}-{n}") not in taken)
+        taken.add(slug)
+        out[a.album_id] = slug
+    return out
 
 
 def _album_row(idx: _Index, a: Album) -> dict[str, Any]:
