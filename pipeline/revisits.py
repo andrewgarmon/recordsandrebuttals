@@ -18,6 +18,7 @@ on 2024-04-24, "24-25" runs to 2025-04-24.
 from __future__ import annotations
 
 import statistics
+import unicodedata
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date, timedelta
@@ -100,8 +101,9 @@ def late_albums(snapshot: ClubData, year: ClubYear) -> list[Album]:
 
 
 def _norm(s: str) -> str:
-    """Letters and digits only, any case: "(Pronounced 'Lĕh-'nérd)" and "pronounced lĕhnérd" agree."""
-    return "".join(c for c in s.casefold() if c.isalnum())
+    """Letters and digits only, any case, no accents: "(Pronounced 'Lĕh-'nérd)" and "pronounced lehnerd" agree."""
+    s = unicodedata.normalize("NFKD", s)
+    return "".join(c for c in s.casefold() if c.isalnum() and not unicodedata.combining(c))
 
 
 def match(master: ClubData, snapshot: ClubData) -> dict[int, int]:

@@ -167,6 +167,8 @@ def test_club_data_not_cached_under_a_version_it_doesnt_carry(entry):
 
 def test_album_art_requires_params(entry):
     assert call(entry, "https://x.test/api/album-art?artist=A").status == 400
+    long = "x" * 201
+    assert call(entry, f"https://x.test/api/album-art?artist={long}&album=B").status == 400
 
 
 def test_album_art_proxies_image_and_caches(entry):

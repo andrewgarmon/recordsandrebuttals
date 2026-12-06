@@ -9,7 +9,7 @@ pick, and the four bands split the club's albums into quarters.
 
 The *scale* holds everything needed to score a new album the same way:
 the weights and each source's sorted club values. The pipeline builds it
-(pipeline/popularity.py, which also says which sources there are); the
+(pipeline/pop_sources.py, which also says which sources there are); the
 Worker reads it from KV to score albums looked up live. Nothing here knows
 which sources exist. Plain Python, tested without the runtime.
 """
