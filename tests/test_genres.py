@@ -33,7 +33,7 @@ PLACE = albumfacts.make_placer(genre_tree.load_tree().places())  # the repo's tr
     ("indie rock", ["Indie Rock"]), ("slacker rock", ["Indie Rock"]), ("britpop", ["Alternative Rock"]),
     ("post-grunge", ["Alternative Rock"]), ("post-punk", ["Punk"]), ("emo", ["Punk"]), ("midwest emo", ["Punk"]),
     ("ska punk", ["Punk", "Reggae / Ska / Dancehall"]), ("ska", ["Reggae / Ska / Dancehall"]), ("uk garage", ["Dance"]), ("garage rock", ["Rock"]),
-    ("jangle pop", ["Rock", "Pop"]), ("indie pop", ["Pop"]), ("synth-pop", ["Pop", "Electronic"]),
+    ("jangle pop", ["Pop Rock"]), ("pop rock", ["Pop Rock"]), ("indie pop", ["Pop"]), ("synth-pop", ["Pop", "Electronic"]),
     ("indie folk", ["Folk"]), ("folk rock", ["Rock", "Folk"]), ("singer-songwriter", ["Singer-Songwriter"]),
     ("chicago blues", ["Blues"]), ("blues rock", ["Rock", "Blues"]), ("contemporary r&b", ["R&B / Soul / Funk"]),
     ("soul", ["R&B / Soul / Funk"]), ("disco", ["Dance"]), ("psychedelic rock", ["Rock", "Psychedelia"]),

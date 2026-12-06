@@ -7,14 +7,18 @@
 #   - An album's genre walks up the tree and stops at the first top level,
 #     so with [[Indie Rock]] marked, Slacker Rock -> Indie Rock. Remove the
 #     brackets and it walks on to Alternative Rock.
-#   - A genre with two parents is listed under both (Ska Punk is Punk and
-#     Reggae). Mark it [[...]] once and it's a top level everywhere.
+#   - Each genre is written out once: its brackets, spellings and
+#     children go on that line and under it. A genre with a second parent
+#     (a fusion, like Ska Punk) gets a pointer there instead: "@Ska Punk"
+#     under Third Wave Ska means Ska Punk also sits there. A pointer is
+#     just @ and the name, with nothing under it. The site shows the path
+#     through the genre's own line.
 #   - Other spellings go after the name, separated by |, e.g.
 #     "Hip Hop | Rap/Hip Hop | Rap". They're only for matching names from
 #     the sheet's Genre column and the Predict page's lookup (MusicBrainz
-#     and Deezer); the site shows the first name. Case, accents, spaces and hyphens never matter
-#     ("synth-pop" is "Synthpop"), so spellings only need adding when the
-#     words differ.
+#     and Deezer); the site shows the first name. Case, accents, spaces
+#     and hyphens never matter ("synth-pop" is "Synthpop"), so spellings
+#     only need adding when the words differ.
 #   - Lines starting with # are comments.
 #
 # Names not listed here count for nothing: /validate lists any the sheet's
@@ -41,7 +45,7 @@ Rock
   Hard Rock
     Arena Rock
   Classic Rock
-  Pop Rock
+  [[Pop Rock]]
     Jangle Pop
     Power Pop
     Soft Rock
@@ -57,11 +61,11 @@ Rock
   Folk Rock
   Country Rock
   Garage Rock
-    Garage Rock Revival
+    @Garage Rock Revival
     Garage Psych
   Surf Music | Surf Rock | Surf
     Surf Punk
-    Indie Surf
+    @Indie Surf
   Jazz Rock
   Latin Rock
   Reggae Rock
@@ -77,20 +81,20 @@ Rock
   Psychedelic Rock
     Space Rock
       Space Rock Revival
-    Garage Psych
+    @Garage Psych
   Punk Blues
 
 Punk | Punk / Post-Punk / Hardcore
   Punk Rock
     Pop Punk
     Skate Punk
-    Surf Punk
+    @Surf Punk
     Ska Punk
     Alternative Punk
   Proto-Punk
-  Punk Blues
+  @Punk Blues
   Post-Punk
-    Post-Punk Revival
+    @Post-Punk Revival
     Gothic Rock
     Art Punk
   Hardcore Punk | Hardcore
@@ -112,7 +116,7 @@ Metal | Heavy Metal & Hard Rock
   Alternative Metal
     Nu Metal
     Funk Metal
-    Rap Metal
+    @Rap Metal
   Progressive Metal
   Avant-Garde Metal
 
@@ -161,7 +165,7 @@ Pop
   Synthpop
   Electropop
   Dance-Pop
-  Pop Rock
+  @Pop Rock
   Teen Pop
   Sunshine Pop
   Psychedelic Pop
@@ -180,11 +184,11 @@ Pop
 R&B / Soul / Funk | R&B | R&B/Soul | Soul & Funk | Rhythm & Blues | Rhythm and Blues
   Contemporary R&B
     Alternative R&B
-    Trap Soul
+    @Trap Soul
     New Jack Swing
   Soul
     Neo Soul
-    Pop Soul
+    @Pop Soul
     Psychedelic Soul
     Smooth Soul
     Quiet Storm
@@ -193,7 +197,7 @@ R&B / Soul / Funk | R&B | R&B/Soul | Soul & Funk | Rhythm & Blues | Rhythm and B
     Progressive Soul
   Funk
     Synth Funk
-    Funk Rock
+    @Funk Rock
     Jazz-Funk
     Minneapolis Sound
   Doo-Wop
@@ -205,8 +209,8 @@ Electronic | Electro | Electronica
   Indietronica
   Leftfield
   IDM
-  Synthpop
-  Electropop
+  @Synthpop
+  @Electropop
   Synthwave
 
 Dance
@@ -217,7 +221,7 @@ Dance
     2-Step
   Breaks | Breakbeat
   Alternative Dance
-  Dance-Pop
+  @Dance-Pop
   Electronic Dance Music | EDM
     House
       Progressive House
@@ -228,16 +232,16 @@ Ambient
 Jazz
   Cool Jazz
   Smooth Jazz
-  Jazz-Funk
+  @Jazz-Funk
   Gypsy Jazz
   Latin Jazz
     Afro-Cuban Jazz
-  Jazz Rock
+  @Jazz Rock
   Jazz Fusion | Fusion
   Bebop
   Hard Bop
   Soul Jazz
-  Jazz Rap
+  @Jazz Rap
   Vocal Jazz
   West Coast Jazz
 
@@ -247,8 +251,8 @@ Blues
   Electric Blues
   Acoustic Blues
   Country Blues
-  Blues Rock
-  Punk Blues
+  @Blues Rock
+  @Punk Blues
 
 Country
   Neo-Traditional Country
@@ -258,15 +262,15 @@ Country
   Progressive Country
   Country Folk
   Americana
-  Country Rock
+  @Country Rock
 
 Folk
   Contemporary Folk
     Indie Folk
-    Country Folk
-  Folk Rock
-  Folk Pop
-  Americana
+    @Country Folk
+  @Folk Rock
+  @Folk Pop
+  @Americana
 
 Regional Music | World | Worldwide | International
   Latin | Latin Music
@@ -275,8 +279,8 @@ Regional Music | World | Worldwide | International
     Bolero
     Danzón
     Bossa Nova
-    Latin Rock
-    Latin Jazz
+    @Latin Rock
+    @Latin Jazz
   Hispanic Music
     Hispanic American Music
       Reggaeton
@@ -287,14 +291,14 @@ Regional Music | World | Worldwide | International
     Jamaican Music
       [[Reggae / Ska / Dancehall]]
         Reggae
-          Pop Reggae
+          @Pop Reggae
           Roots Reggae
           Lovers Rock
           Dub
-          Reggae Rock
+          @Reggae Rock
         Ska
           Third Wave Ska
-            Ska Punk
+            @Ska Punk
           2 Tone
         Dancehall
   African | African Music
@@ -307,15 +311,15 @@ Regional Music | World | Worldwide | International
     K-Pop
 
 Psychedelia
-  Psychedelic Rock
-  Psychedelic Pop
-  Psychedelic Soul
+  @Psychedelic Rock
+  @Psychedelic Pop
+  @Psychedelic Soul
   Neo-Psychedelia
 
 Singer-Songwriter | Singer & Songwriter | Singer/Songwriter
 
 Experimental | Avant-Garde
-  Experimental Rock
+  @Experimental Rock
 
 Spoken Word
   Interview

@@ -91,34 +91,66 @@ class Tree:
 
 
 def parse_tree(text: str) -> Tree:
+    """The tree in genre_tree.txt's format; TreeError says what's wrong and where.
+
+    Each genre is defined on one line. ``@Name`` under another genre is a
+    pointer: Name also sits there (a second parent), and nothing else may go
+    on that line or under it.
+    """
     tree = Tree()
-    stack: list[tuple[int, str]] = []  # (indent, key) of the current branch
+    stack: list[tuple[int, str | None]] = []  # (indent, key) of the current branch; None for a pointer
+    pointers: list[tuple[int, str, str]] = []  # (line, name, parent key), resolved once every genre is read
+    defined_at: dict[str, int] = {}
     for n, line in enumerate(text.splitlines(), start=1):
         if not line.strip() or line.lstrip().startswith("#"):
             continue
         line = line.replace("\t", "  ")
         indent = len(line) - len(line.lstrip())
-        first, *others = [part.strip() for part in line.split("|")]
+        while stack and stack[-1][0] >= indent:
+            stack.pop()
+        parent = stack[-1][1] if stack else None
+        if stack and parent is None:
+            raise TreeError(f"genre_tree.txt line {n}: nothing can go under an @ pointer; put {line.strip()!r} under the genre's own line")
+        text_ = line.strip()
+        if text_.startswith("@"):
+            name = " ".join(text_[1:].split())
+            if not name or "|" in name or "[[" in name or "]]" in name:
+                raise TreeError(f"genre_tree.txt line {n}: an @ pointer is just a name, e.g. \"@Pop Rock\"; got {text_!r}")
+            if parent is None:
+                raise TreeError(f"genre_tree.txt line {n}: {text_!r} needs to sit under a genre")
+            pointers.append((n, name, parent))
+            stack.append((indent, None))
+            continue
+        first, *others = [part.strip() for part in text_.split("|")]
         m = _TOP.match(first)
         name = " ".join((m[1] if m else first).split())
         if not name or "[[" in name or "]]" in name or not all(others):
-            raise TreeError(f"genre_tree.txt line {n}: can't read {line.strip()!r}")
+            raise TreeError(f"genre_tree.txt line {n}: can't read {text_!r}")
         key = genre_key(name)
-        if tree.keys.get(key, key) != key:
+        if key in defined_at:
+            raise TreeError(f"genre_tree.txt line {n}: {name!r} is already on line {defined_at[key]}; "
+                            f"write \"@{tree.genres[key].name}\" here to give it another parent")
+        if key in tree.keys:
             raise TreeError(f"genre_tree.txt line {n}: {name!r} is already another genre's spelling")
-        genre = tree.genres.setdefault(key, _Genre(name))
+        defined_at[key] = n
+        genre = tree.genres[key] = _Genre(name, top=bool(m))
         tree.keys[key] = key
-        genre.top = genre.top or bool(m)
         for other in others:
             okey = genre_key(other)
             if tree.keys.get(okey, key) != key:
                 raise TreeError(f"genre_tree.txt line {n}: {other!r} is already another genre's name or spelling")
             tree.keys[okey] = key
-        while stack and stack[-1][0] >= indent:
-            stack.pop()
-        if stack and stack[-1][1] != key and stack[-1][1] not in genre.parents:
-            genre.parents.append(stack[-1][1])
+        if parent is not None:
+            genre.parents.append(parent)
         stack.append((indent, key))
+    for n, name, parent in pointers:
+        key = tree.find(name)
+        if key is None:
+            raise TreeError(f"genre_tree.txt line {n}: \"@{name}\" points at a genre that isn't defined anywhere")
+        if key == parent:
+            raise TreeError(f"genre_tree.txt line {n}: \"@{name}\" sits under itself")
+        if parent not in tree.genres[key].parents:
+            tree.genres[key].parents.append(parent)
     return tree
 
 
