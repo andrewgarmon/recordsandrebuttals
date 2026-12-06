@@ -755,6 +755,28 @@ def genre_breakdown(data: ClubData, rows: list[dict[str, Any]]) -> dict[str, Any
     def pick_requester(values: dict[str, float]) -> dict[str, Any]:
         return _pick(values, highest=True, key="requesters", inactive=idx.inactive)
 
+    # Camps: how many listeners like each genre more than their usual, and how
+    # many less (each with GENRE_MIN_REVIEWS of it). The most even split, with
+    # at least one each side, splits us into camps; a tie goes to the genre
+    # whose leanings sit furthest apart.
+    def split_by(listeners: Iterable[str]) -> tuple[dict[str, dict[str, int]], dict[str, Any]]:
+        camps, gaps = {}, {}
+        for g in named:
+            leans = [tastes[l]["affinity"][g] for l in listeners
+                     if tastes[l]["affinity"].get(g) is not None and tastes[l]["counts"][g] >= GENRE_MIN_REVIEWS]
+            camps[g] = {"more": sum(v > 0 for v in leans), "less": sum(v < 0 for v in leans)}
+            gaps[g] = (max(leans) - min(leans)) if leans else 0.0
+        even = {g: (min(c["more"], c["less"]), gaps[g]) for g, c in camps.items() if min(c["more"], c["less"]) > 0}
+        top = max(even.values(), default=None)
+        most = sorted(g for g, v in even.items() if v == top)
+        return camps, {"genres": most, **(camps[most[0]] if most else {})}
+
+    camps, most_split = split_by(idx.listeners)
+    active_camps, most_split["active"] = split_by([l for l in idx.listeners if l not in set(idx.inactive)])
+    for g in genres:
+        if g["genre"] in camps:
+            g["camps"] = {**camps[g["genre"]], "active": active_camps[g["genre"]]}
+
     return {
         "genres": genres,
         "chart_genres": chart_genres,
@@ -764,6 +786,8 @@ def genre_breakdown(data: ClubData, rows: list[dict[str, Any]]) -> dict[str, Any
         "album_shares": {str(aid): b for aid, b in bucket.items()},
         "tastes": tastes,
         "by_requester": by_requester,
+        # Distinct top-level genres each requester has picked.
+        "variety": variety,
         "by_decade": {d: by_decade[d] for d in decades if d in by_decade},
         "unknown_count": sum(1 for sh in shares.values() if UNKNOWN in sh),
         "superlatives": {
@@ -771,6 +795,7 @@ def genre_breakdown(data: ClubData, rows: list[dict[str, Any]]) -> dict[str, Any
             "most_loved": pick("mean", highest=True),
             "least_loved": pick("mean", highest=False),
             "most_divisive": pick("avg_album_stdev", highest=True),
+            "most_split": most_split,
             "most_varied_picker": pick_requester(variety),
         },
     }
