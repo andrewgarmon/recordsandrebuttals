@@ -1,117 +1,29 @@
-import json
-import urllib.error
-
 import pytest
 
+import albumfacts
 import analytics
 import genre_tree
-import genres
+import lookups
 from sheet_parser import Album, ClubData, Review
 
 
 def fake_api(routes):
     """get_json stand-in: the first route whose key is in the URL wins."""
-    calls = []
 
     def get_json(url):
-        calls.append(url)
         for key, body in routes.items():
             if key in url:
-                if isinstance(body, Exception):
-                    raise body
                 return body
         return {}
 
-    get_json.calls = calls
     return get_json
-
-
-no_pause = lambda s: None  # noqa: E731
-busy = urllib.error.HTTPError("u", 503, "busy", {}, None)
-
-DEEZER_SEARCH = {"data": [
-    {"id": 1, "title": "Something Else", "artist": {"name": "Nobody"}},
-    {"id": 42, "title": "Paranoid (Remastered)", "artist": {"name": "Black Sabbath"}},
-]}
-DEEZER_ALBUM = {"genres": {"data": [{"name": "Rock"}, {"name": "Hard Rock"}]}}
-MB_SEARCH = {"release-groups": [
-    {"id": "single", "title": "Paranoid", "primary-type": "Single", "artist-credit": [{"name": "Black Sabbath", "artist": {"id": "bs"}}]},
-    {"id": "rg1", "title": "Paranoid", "primary-type": "Album", "artist-credit": [{"name": "Black Sabbath", "artist": {"id": "bs"}}]},
-]}
-MB_ARTIST = {"genres": [{"name": "heavy metal", "count": 40}, {"name": "hard rock", "count": 20}, {"name": "doom metal", "count": 10}]}
 
 
 def tags(**counts):
     return [{"name": name.replace("_", " "), "count": n} for name, n in counts.items()]
 
 
-PLACE = genres.make_placer(genre_tree.load_tree().places())  # the repo's tree
-
-
-def test_lookup_prefers_musicbrainz():
-    api = fake_api({
-        "release-group/?": MB_SEARCH,
-        "release-group/rg1": {"genres": tags(heavy_metal=6, rock=3, hard_rock=2)},
-        "deezer": RuntimeError("shouldn't be asked"),
-    })
-    found, final = genres.lookup("Black Sabbath", "Paranoid", api, no_pause)
-    assert final and found == {"source": "musicbrainz", "album": [["heavy metal", 6], ["rock", 3], ["hard rock", 2]], "artist": None}
-    assert genres.place_tags(found, PLACE) == ["Metal", "Rock"]
-    assert not any("/artist/" in u for u in api.calls)  # enough album votes: artist not needed
-
-
-def test_thin_album_votes_lean_on_the_artist():
-    api = fake_api({
-        "release-group/?": MB_SEARCH,
-        "release-group/rg1": {"genres": tags(rock=1)},
-        "musicbrainz.org/ws/2/artist/bs": MB_ARTIST,
-    })
-    found, _ = genres.lookup("Black Sabbath", "Paranoid", api, no_pause)
-    assert found["artist"][0] == ["heavy metal", 40]
-    assert genres.place_tags(found, PLACE)[0] == "Metal"
-
-
-def test_album_without_votes_uses_the_artist():
-    api = fake_api({"release-group/?": MB_SEARCH, "release-group/rg1": {}, "artist/bs": MB_ARTIST})
-    found, _ = genres.lookup("Black Sabbath", "Paranoid", api, no_pause)
-    assert genres.place_tags(found, PLACE) == ["Metal", "Rock"]
-
-
-def test_deezer_when_musicbrainz_doesnt_know_the_album():
-    api = fake_api({"release-group/?": {"release-groups": []}, "search/album": DEEZER_SEARCH, "album/42": DEEZER_ALBUM})
-    found, final = genres.lookup("Black Sabbath", "Paranoid", api, no_pause)
-    assert final and found == {"source": "deezer", "names": ["Rock", "Hard Rock"]}
-    assert genres.place_tags(found, PLACE) == ["Rock"]  # Hard Rock walks up to Rock
-
-
-def test_falls_back_to_itunes_and_its_names_are_placed():
-    api = fake_api({
-        "deezer": {"data": []},
-        "itunes": {"results": [{"artistName": "Nas", "collectionName": "Illmatic", "primaryGenreName": "Hip-Hop/Rap"}]},
-    })
-    found, _ = genres.lookup("Nas", "Illmatic", api, no_pause)
-    assert found == {"source": "itunes", "names": ["Hip-Hop/Rap"]}
-    assert genres.place_tags(found, PLACE) == ["Hip Hop"]  # a spelling the tree lists
-
-
-def test_a_failing_source_is_skipped():
-    api = fake_api({
-        "deezer": RuntimeError("down"),
-        "itunes": {"results": [{"artistName": "Nas", "collectionName": "Illmatic", "primaryGenreName": "Hip-Hop/Rap"}]},
-    })
-    assert genres.lookup("Nas", "Illmatic", api, no_pause)[0]["source"] == "itunes"
-
-
-def test_musicbrainz_failure_falls_back_but_is_not_final():
-    api = fake_api({"musicbrainz": busy, "search/album": DEEZER_SEARCH, "album/42": DEEZER_ALBUM})
-    waits = []
-    found, final = genres.lookup("Black Sabbath", "Paranoid", api, waits.append)
-    assert found["source"] == "deezer" and not final
-    assert waits == list(genres.RETRY_WAITS)  # retried while busy before giving up
-
-
-def test_unknown_album_has_no_genres():
-    assert genres.lookup("Nobody", "Nothing", fake_api({}), no_pause) == (None, True)
+PLACE = albumfacts.make_placer(genre_tree.load_tree().places())  # the repo's tree
 
 
 @pytest.mark.parametrize("name, expected", [
@@ -128,114 +40,35 @@ def test_unknown_album_has_no_genres():
     ("jùjú", ["Regional Music"]), ("afrobeat", ["Regional Music"]), ("reggaeton", ["Regional Music"]),
     ("new wave", ["Rock"]), ("Hip Hop", ["Hip Hop"]), ("R&B", ["R&B / Soul / Funk"]), ("Electro", ["Electronic"]),
     ("Alternative", ["Alternative Rock"]), ("Latin Music", ["Regional Music"]),
-    # Names it doesn't list go through the rough rules first.
-    ("phonk", ["Hip Hop"]), ("dubstep", ["Dance"]), ("corrido tumbado", ["Regional Music"]), ("makossa", ["Regional Music"]),
-    ("goregrind", ["Metal"]), ("romantic classical", ["Classical"]), ("calypso", ["Reggae"]), ("lo-fi indie", ["Indie Rock"]),
-    ("dark wave", ["Electronic"]), ("piosenka aktorska", []), ("demo", []),
+    # Names it doesn't list place nowhere: no guessing.
+    ("phonk", []), ("goregrind", []), ("lo-fi indie", []), ("demo", []),
 ])
 def test_place(name, expected):
     assert PLACE(name) == expected
 
 
-def test_rules_give_names_the_tree_lists():
-    tree = genre_tree.load_tree()
-    assert all(tree.find(genre) for _, genre in genres.GENRE_RULES)
-
-
-def test_without_a_tree_the_rules_stand():
-    rules_only = genres.make_placer(None)
-    assert rules_only("thrash metal") == ["Metal"] and rules_only("garage band") == []
+def test_without_a_tree_nothing_places():
+    assert albumfacts.make_placer(None)("thrash metal") == []
 
 
 def test_musicbrainz_rejects_a_shorter_namesake():
     api = fake_api({"release-group/?": {"release-groups": [
         {"id": "b", "title": "Brandy", "primary-type": "Album", "artist-credit": [{"name": "Brandy", "artist": {"id": "x"}}]},
     ]}})
-    assert genres.musicbrainz_release_group("Brandy Senki", "BRANDY SENKI", api) is None
-    assert genres.same_artist("Ms. Lauryn Hill", "Lauryn Hill") and genres.same_artist("Wu-Tang", "Wu-Tang Clan")
+    assert lookups.musicbrainz_release_group("Brandy Senki", "BRANDY SENKI", api) is None
+    assert lookups.same_artist("Ms. Lauryn Hill", "Lauryn Hill") and lookups.same_artist("Wu-Tang", "Wu-Tang Clan")
 
 
 def test_rank_genres_weighs_votes():
     # Jagged Little Pill: "rock" is a catch-all, so the specific tags win.
     jlp = tags(rock=14, alternative_rock=13, post_grunge=8, pop_rock=6, pop=4, singer_songwriter=2)
-    assert genres.rank_genres(jlp, None, PLACE)[0] == "Alternative Rock"
+    assert albumfacts.rank_genres(jlp, None, PLACE)[0] == "Alternative Rock"
     # Secondary genres need MIN_SHARE of the votes.
-    assert genres.rank_genres(tags(soul=11, funk=4, smooth_soul=2, psychedelic_rock=1), None, PLACE) == ["R&B / Soul / Funk"]
-    assert genres.rank_genres([], None, PLACE) == []
-    # A genre under two top levels splits its votes.
-    assert genres.vote_shares(tags(ska_punk=4), PLACE)[0] == {"Punk": 0.5, "Reggae": 0.5}
+    assert albumfacts.rank_genres(tags(soul=11, funk=4, smooth_soul=2, psychedelic_rock=1), None, PLACE) == ["R&B / Soul / Funk"]
+    assert albumfacts.rank_genres([], None, PLACE) == []
+    # A genre under two top levels splits its votes; names the tree doesn't list don't count.
+    assert albumfacts.vote_shares(tags(ska_punk=4, phonk=9), PLACE) == ({"Punk": 0.5, "Reggae": 0.5}, 4)
 
-
-def test_sheet_beats_overrides_beat_cache_beat_lookup(tmp_path):
-    path = tmp_path / "o.json"
-    path.write_text(json.dumps({"_comment": "x", "the beatles - ABBEY ROAD!": "Pop", "Nas - Illmatic": "Jazz"}))
-    data = ClubData(albums=[
-        Album(1, "The Beatles", "Abbey Road"), Album(2, "Nas", "Illmatic", genre_names=("Boom Bap",)),
-        Album(3, "Wu-Tang", "36 Chambers"), Album(4, "New", "Album"),
-    ])
-    api = fake_api({"search/album": {"data": [{"id": 7, "title": "Album", "artist": {"name": "New"}}]},
-                    "album/7": {"genres": {"data": [{"name": "Jazz"}]}}})
-    out = genres.attach_genres(
-        data,
-        overrides=genres.load_overrides(path),
-        cache=genres.cache_from_payload({"albums": [
-            {"artist": "The Beatles", "album": "Abbey Road", "genre_tags": {"source": "deezer", "names": ["Rock"]}},
-            {"artist": "wu-tang", "album": "36 chambers", "genre_tags": {"source": "musicbrainz", "album": [["hip hop", 9]], "artist": None}},
-        ]}),
-        get_json=api, pause=no_pause, place=PLACE,
-    )
-    assert [a.genres for a in out.albums] == [("Pop",), ("Hip Hop",), ("Hip Hop",), ("Jazz",)]
-    assert [a.genres_source for a in out.albums] == ["override", "sheet", "musicbrainz", "deezer"]
-    assert out.albums[0].genre_tags == {"source": "deezer", "names": ["Rock"]}  # kept for when the override goes
-    assert out.albums[3].genre_tags == {"source": "deezer", "names": ["Jazz"]}
-    assert all("Abbey" not in u and "Illmatic" not in u and "Chambers" not in u for u in api.calls)  # only the new album
-
-
-def test_unplaceable_sheet_names_fall_through():
-    data = ClubData(albums=[Album(1, "Wu-Tang", "36 Chambers", genre_names=("Plunderphonics",))])
-    cache = {genres.album_key("Wu-Tang", "36 Chambers"): {"source": "deezer", "names": ["Hip Hop"]}}
-    out = genres.attach_genres(data, cache=cache, get_json=None, place=PLACE)
-    assert out.albums[0].genres == ("Hip Hop",) and out.albums[0].genres_source == "deezer"
-
-
-def test_cache_skips_rows_to_look_up_again():
-    cache = genres.cache_from_payload({"albums": [
-        {"artist": "a", "album": "old build", "genres": ["Pop"], "genres_source": "musicbrainz"},  # no raw genres kept
-        {"artist": "a", "album": "mb failed", "genres": ["Pop"], "genre_tags": None},
-        {"artist": "a", "album": "kept", "genres": ["Pop"], "genre_tags": {"source": "deezer", "names": ["Pop"]}},
-    ]})
-    assert list(cache) == [genres.album_key("a", "kept")]
-
-
-def test_gives_up_on_musicbrainz_after_repeated_failures():
-    api = fake_api({"musicbrainz": busy, "search/album": DEEZER_SEARCH, "album/42": DEEZER_ALBUM})
-    albums = [Album(i, "Black Sabbath", "Paranoid") for i in range(1, 7)]
-    out = genres.attach_genres(ClubData(albums=albums), get_json=api, pause=no_pause, place=PLACE)
-    mb_calls = [u for u in api.calls if "musicbrainz" in u]
-    assert len(mb_calls) == genres.MB_GIVE_UP_AFTER * (len(genres.RETRY_WAITS) + 1)
-    assert all(a.genres == ("Rock",) and a.genres_source == "deezer" and a.genre_tags is None for a in out.albums)
-
-
-def test_no_lookup_leaves_unknown_albums_empty():
-    out = genres.attach_genres(ClubData(albums=[Album(1, "A", "B")]), get_json=None)
-    assert out.albums[0].genres == ()
-
-
-def test_bad_override_key(tmp_path):
-    path = tmp_path / "o.json"
-    path.write_text(json.dumps({"No separator here": "Rock"}))
-    with pytest.raises(ValueError):
-        genres.load_overrides(path)
-
-
-def test_repo_overrides_file_loads_and_places():
-    found = genres.load_overrides()
-    assert found and all(genres.place_names(names, PLACE) for names in found.values())
-
-
-# --------------------------------------------------------------------------
-# Stats
-# --------------------------------------------------------------------------
 
 def genre_club():
     # Rock x3 (picked by A, A, B), Rap x3 (B, C, C), Jazz x1 (C), one unknown (A).

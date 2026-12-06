@@ -115,7 +115,7 @@ def test_cli_snapshot_flag(tmp_path):
     (tmp_path / "c.csv").write_text(COPY_24_25)
     out = tmp_path / "out.json"
     assert build_data.main(["--csv", str(tmp_path / "m.csv"), "--snapshot", f"Albums 24-25={tmp_path / 'c.csv'}",
-                            "--out", str(out), "--no-genre-lookup"]) == 0
+                            "--out", str(out), "--no-lookup"]) == 0
     assert json.loads(out.read_text())["revisits"]["snapshots"][0]["changed"] == 2
 
 

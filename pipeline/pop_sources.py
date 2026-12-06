@@ -21,7 +21,7 @@ from datetime import date
 from types import SimpleNamespace
 from typing import Any
 
-import genres
+import lookups
 import pop_deezer
 import pop_listenbrainz
 import popularity
@@ -34,7 +34,7 @@ SOURCES = [  # (module, weight)
 
 def default_http() -> SimpleNamespace:
     """The real network calls (looked up when called, so tests can swap them)."""
-    return SimpleNamespace(get_json=genres.http_get_json, post_json=genres.http_post_json)
+    return SimpleNamespace(get_json=lookups.http_get_json, post_json=lookups.http_post_json)
 
 
 def describe() -> list[dict[str, Any]]:
@@ -43,7 +43,7 @@ def describe() -> list[dict[str, Any]]:
 
 
 def _previous(rows: dict[str, dict], album, module) -> dict[str, Any] | None:
-    row = rows.get(genres.album_key(album.artist, album.album))
+    row = rows.get(lookups.album_key(album.artist, album.album))
     if not row:
         return None
     state = (row.get("popularity_sources") or {}).get(module.NAME)
@@ -62,7 +62,7 @@ def attach(
     without it nothing is looked up and states come from ``previous`` only."""
     today = today or date.today()
     rows = {
-        genres.album_key(r["artist"], r["album"]): r
+        lookups.album_key(r["artist"], r["album"]): r
         for r in (previous or {}).get("albums") or []
         if isinstance(r, dict) and r.get("artist") and r.get("album")
     }

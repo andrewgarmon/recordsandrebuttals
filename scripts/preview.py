@@ -2,7 +2,7 @@
 
 Serves ./public and answers /api/club-data from either a CSV export of the
 sheet (built with the same pipeline code as the GitHub Action, minus the
-genre lookup) or a club-data.json from pipeline/build_data.py, which has
+lookups) or a club-data.json from pipeline/build_data.py, which has
 genres. Album art returns 404, so covers show as blank squares.
 
     python scripts/preview.py path/to/sheet.csv [--port 8000]

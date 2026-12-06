@@ -1,11 +1,11 @@
 """Album facts shared by the Worker and the pipeline: genres, year,
 popularity and length.
 
-The pipeline (pipeline/genres.py, world.py) looks albums up in bulk in the
+The pipeline (pipeline/world.py and friends) looks albums up in bulk in the
 GitHub Action. The Worker's /api/album-lookup looks one up live, for the
 Predict page's "Try a different album" box, with :func:`lookup`. Both use
-the rules here, so an album looked up live lands in the same genre and
-popularity as it would in the sheet. Plain Python, tested without the runtime.
+the matching here, and genres are placed with the same genre tree as the
+sheet's Genre column, so an album looked up live lands in the club's genres. Plain Python, tested without the runtime.
 """
 
 from __future__ import annotations
@@ -79,83 +79,27 @@ _LUCENE_SPECIAL = re.compile(r'[+\-&|!(){}\[\]^"~*?:\\/]')
 
 
 # Genres are placed by the genre tree (pipeline/genre_tree.txt): its
-# places() map gives every name it lists the top levels it walks up to. The
-# pipeline builds that map and the Worker reads it from KV. These rules only
-# catch names the tree doesn't list (MusicBrainz has thousands); each gives
-# a genre the tree does list, which the map then places. Order matters: the
-# first pattern that matches wins. Names matching nothing are ignored.
-GENRE_RULES = [
-    (r"metal|grind|thrash|deathcore|djent|nwobhm|neue deutsche härte", "Metal"),
-    (r"trip hop", "Electronic"),
-    (r"hip hop|hip-hop|\brap\b|trap|boom bap|grime|drill|g-funk|horrorcore|crunk|turntablism|dirty south|phonk|plugg|hyphy|bounce\b|chopped and screwed|houston sound|nerdcore|miami bass|mobb music|\bsnap\b", "Hip Hop"),
-    (r"\br&b\b|\brnb\b|rhythm and blues|doo-wop|new jack swing|quiet storm", "R&B / Soul / Funk"),
-    (r"punk|\bemo\b|emocore|hardcore|screamo|riot grrrl|\boi\b|queercore", "Punk"),
-    (r"indie pop|dream pop|jangle|twee|bedroom pop|c86|shibuya-kei|neo-acoustic", "Pop"),
-    (r"indie|slacker|lo-fi|dunedin sound", "Indie Rock"),
-    (r"alternative|grunge|shoegaze|gaze\b|britpop|noise rock|noise pop|math rock|slowcore|post-rock|madchester|no wave|paisley underground|grebo|new wave", "Alternative Rock"),
-    (r"folk|americana", "Folk"),
-    (r"country|bluegrass|honky tonk|outlaw|western|nashville sound|bakersfield sound|red dirt|cajun|zydeco|old-time", "Country"),
-    (r"latin|afro-cuban|salsa|reggaeton|bolero|cumbia|bachata|tango|son cubano|\bmpb\b|samba|merengue|en español|mariachi|ranchera|trova|nueva canción|guaracha|mambo|rumba|corrido|norteñ|regional mexicano|sertanejo|forró|pagode|\bchoro\b|chachach|danzón|guaguancó|boogaloo|dembow|perreo|vallenato|tropicália|funk carioca|baile funk|música|descarga|grupera|huapango|\bbanda\b|funk (brasileiro|mandelão|ostentação|proibidão|consciente|melody|automotivo|de bh)|mega funk|brega|arrocha|funknejo|bossa nova", "Latin"),
-    (r"afro|jùjú|juju|highlife|mbalax|soukous|kwaito|amapiano|african|makossa|mbaqanga|mbube|kwela|gnawa|coupé-décalé|kuduro|benga|palm-wine|\bfuji\b|apala|isicathamiya|marrabenta|morna|chimurenga|bongo flava|griot|kizomba|semba|hiplife|gqom|ethio|wassoulou", "African"),
-    (r"uk garage|speed garage|house|techno|\bedm\b|drum and bass|dubstep|trance|jungle|footwork|break|euro|hi-nrg|italo|gabber|hardstyle|\brave\b|disco|new beat|ghettotech|juke|bassline|2-step|club|^dance$|dance-", "Dance"),
-    (r"ambient", "Ambient"),
-    (r"industrial|\bnoise\b|power electronics", "Industrial & Noise"),
-    (r"electro|synth|\bidm\b|downtempo|chill|vaporwave|glitch|indietronica|bass music|big beat|future|\bebm\b|chiptune|leftfield|wave\b", "Electronic"),
-    (r"reggae|\bska\b|skacore|\bdub\b|dancehall|rocksteady|lovers rock|calypso|soca|\bmento\b|ragga|deejay", "Reggae"),
-    (r"blues", "Blues"),
-    (r"jazz|bebop|\bbop\b|swing|big band|fusion|dixieland|ragtime|free improvisation", "Jazz"),
-    (r"soul|funk|boogie|gospel|motown|go-go|minneapolis sound", "R&B / Soul / Funk"),
-    (r"psychedeli", "Psychedelia"),
-    (r"rock|prog|glam|skiffle|merseybeat|beat music|freakbeat|\bmod\b|jam band", "Rock"),
-    (r"easy listening|lounge|exotica", "Easy Listening"),
-    (r"musical|show tunes|cabaret", "Musical Theatre"),
-    (r"new age", "New Age"),
-    (r"singer-songwriter|singer/songwriter|singer & songwriter", "Singer-Songwriter"),
-    (r"spoken word|comedy|poetry|audiobook", "Spoken Word"),
-    (r"experimental|avant-garde", "Experimental"),
-    (r"pop|bubblegum|schlager|chanson|kayō|ballad|\benka\b|brill building|new romantic|neue deutsche welle", "Pop"),
-    (r"classical|opera|orchestral|symphon|concerto|baroque|choral|\bchant|cantata|oratorio|requiem|madrigal|minimalism", "Classical"),
-    (r"world|celtic|flamenco|fado|bhangra|qawwali|gamelan|klezmer|raï|dangdut|rebetiko|laiko|ghazal|filmi|polka|sevdalinka|manele|chalga|luk thung|mor lam|keroncong|throat", "Regional Music"),
-]
-_RULES = [(re.compile(pattern), genre) for pattern, genre in GENRE_RULES]
-
+# places() map gives every name it lists (and its other spellings) the top
+# levels it walks up to. The pipeline builds that map and the Worker reads
+# it from KV. A name the tree doesn't list places nowhere: there's no
+# guessing, so add it to the tree to have it count.
 Placer = Callable[[str], list]
 
 
-def rule_genre(name: str) -> str | None:
-    """A genre the tree lists, for a name it doesn't, by the rules above; or None."""
-    name = " ".join((name or "").lower().split())
-    for pattern, genre in _RULES:
-        if pattern.search(name):
-            return genre
-    return None
-
-
 def make_placer(places: dict[str, list[str]] | None) -> Placer:
-    """name -> its top levels, from the genre tree's places() map; names the
-    tree doesn't list go through the rules first. With no map (the Worker
-    before the pipeline has run), a rule's genre stands as it is."""
+    """name -> its top levels from the genre tree's places() map; [] for a
+    name the tree doesn't list (and for every name without a map)."""
     places = places or {}
-
-    def place(name: str) -> list[str]:
-        found = places.get(genre_key(name))
-        if found is not None:
-            return list(found)
-        genre = rule_genre(name)
-        if genre is None:
-            return []
-        return list(places.get(genre_key(genre), [genre]))
-
-    return place
+    return lambda name: list(places.get(genre_key(name)) or [])
 
 
-_RULES_ONLY = make_placer(None)
+_NOWHERE = make_placer(None)
 
 
 def vote_shares(tags: list[dict], place: Placer | None = None) -> tuple[dict[str, float], int]:
     """({top level: share of the votes}, total votes) for MusicBrainz genres.
     A genre under two top levels splits its votes between them."""
-    place = place or _RULES_ONLY
+    place = place or _NOWHERE
     scores: dict[str, float] = defaultdict(float)
     votes = 0
     for tag in tags or []:
@@ -188,7 +132,7 @@ def rank_genres(album_tags: list[dict], artist_tags: list[dict] | None, place: P
 
 def place_names(names: list[str], place: Placer | None = None) -> list[str]:
     """Top levels for names in order (Deezer's, iTunes', or typed by hand), at most MAX_GENRES."""
-    place = place or _RULES_ONLY
+    place = place or _NOWHERE
     return list(dict.fromkeys(top for n in names for top in place(n)))[:MAX_GENRES]
 
 
@@ -397,8 +341,12 @@ async def lookup(
         return {"found": False, "complete": complete}
     # MusicBrainz's votes are the better genres, and only it has the
     # original release year.
+    # Only names the genre tree lists count; the rest are reported back so
+    # the page can say why an album has no genre.
     place = make_placer(places)
     genres = (rank_genres(*mb["tags"], place) if mb.get("tags") else []) or place_names(dz.get("genres") or [], place)
+    raw = [t.get("name") for tags in mb.get("tags") or () for t in tags or []] + list(dz.get("genres") or [])
+    unmatched = list(dict.fromkeys(n for n in raw if n and not place(n)))
     year = mb.get("year")
     # Raw values by source name; the scale says which count and how much.
     sources = {"listenbrainz": mb.get("listeners"), "deezer": dz.get("deezer_score")}
@@ -410,6 +358,7 @@ async def lookup(
         "album": mb.get("album") or dz.get("album") or album,
         "year": year,
         "genres": genres,
+        "unmatched_genres": unmatched,  # names MusicBrainz or Deezer gave that the tree doesn't list
         "popularity": pop,
         "popularity_sources": {k: v for k, v in sources.items() if v is not None},
         "seconds": dz.get("seconds"),

@@ -23,9 +23,8 @@ stored JSON.
 | `pipeline/sheet_parser.py` | All the sheet's quirks: blank date header, score block plus Favorite/Worst blocks that repeat listener names, `Decade` after the track blocks, stray whitespace, blank rows, integer `album_id`s. |
 | `pipeline/analytics.py` | Every stat on the site, in one payload, including each album's own page (`album_pages`: every score and track pick, plus the backtest guess for it). Standard library only. |
 | `pipeline/predict.py` | The "Predict" page: one ridge regression for the club (genre, requester, own pick, popularity, record age, trend) with a personal adjustment per listener, recent albums weighted more; backtests itself by hiding one album at a time. |
-| `pipeline/genres.py` | Album genres from MusicBrainz's user-voted genres (the artist's genres too, when the album has few votes); Deezer and then iTunes fill in for albums MusicBrainz doesn't know. Keeps each album's *raw* genres in the payload, so only new albums are looked up (albums whose MusicBrainz lookup failed are retried next run), and places them with the genre tree on every build. |
-| `pipeline/genre_overrides.json` | Fixes for albums the lookup misses or gets wrong. Edit it on GitHub: `"Artist - Album": "Genre"`, spelled as in the sheet, with any genre name the tree lists. The sheet's Genre column beats it. |
-| `pipeline/sheet_genres.py` | Optional **Genre** column on the master tab (header "Genre", anywhere): each album's RateYourMusic genres, primary first, comma-separated. Beats every other genre source; the tree places each name (Shoegaze → Alternative Rock), and the names show on the album page as subgenres. An empty cell leaves the album to the lookups. Names the tree doesn't list show at /validate. |
+| `pipeline/lookups.py` | Shared MusicBrainz and Deezer helpers (search matching, retries when MusicBrainz is busy) for length, ratings, popularity and spelling checks. |
+| `pipeline/sheet_genres.py` | Album genres, from the **Genre** column on the master tab (header "Genre", anywhere) and nowhere else: each album's RateYourMusic genres, primary first, comma-separated. The tree places each name (Shoegaze → Alternative Rock), and the names show on the album page as subgenres. /validate lists albums with no genre and names the tree doesn't list; both are left out. |
 | `pipeline/genre_tree.txt` | The genre tree, shaped like RYM's: an indented outline where `[[Name]]` marks a top level (a genre with no parent is one too) and `\|` adds other spellings. Every genre name walks up to its first top level, so editing this file re-sorts every album on the next refresh. Read by `pipeline/genre_tree.py`; the Worker gets the same placements from the `genre-places` KV key. |
 | `pipeline/world.py` | Album length (Deezer) and community ratings (MusicBrainz stars × 20) for the World page. Reused between runs, re-checked monthly (25 albums per run at most). Albums whose lookup failed are retried on the next run. |
 | `pipeline/pop_sources.py` | Which popularity sources count and how much. Each source is its own module (`pop_listenbrainz.py`, `pop_deezer.py`) with its own lookups and cache; add, drop or reweight one here. |
@@ -37,7 +36,7 @@ stored JSON.
 | `.github/workflows/refresh-data.yml` | Runs the build and writes the result to KV: every 30 min, whenever the sheet changes (`sheet/`), after pipeline changes on `main`, or on demand. |
 | `sheet/` | The Apps Script bound to the sheet: starts the refresh on every change. Pushed by hand with clasp; setup in `sheet/README.md`. |
 | `src/art.py` | Album covers from a chain of providers (fuzzy name matching), cached in the R2 bucket `record-club-art`. |
-| `src/albumfacts.py` | Rules shared by the pipeline and the Worker: matching search results, MusicBrainz genre → site genre, length bands. Also the live lookup behind the Predict page's "Look it up" box (cached a week per album). |
+| `src/albumfacts.py` | Rules shared by the pipeline and the Worker: matching search results, length bands. Also the live lookup behind the Predict page's "Look it up" box (cached a week per album): its genres come from MusicBrainz and Deezer, and only names the genre tree lists count; if none do, the page says so and the prediction leaves genre out. |
 | `src/entry.py` | The Worker: routing, edge cache, KV read. |
 | `public/` | The site. No build step. |
 
@@ -100,7 +99,7 @@ Action fails and the site keeps serving the last good data.
 
 ```
 pip install pytest && pytest                                  # all tests, no Workers runtime needed
-python pipeline/build_data.py --doc-id SHEET_ID               # build club-data.json from the live sheet (with genres)
+python pipeline/build_data.py --doc-id SHEET_ID               # build club-data.json from the live sheet (with lookups)
 python scripts/preview.py club-data.json                      # site at http://127.0.0.1:8000 from that build
-python scripts/preview.py sheet.csv                           # ...or straight from a CSV export (no genre lookup)
+python scripts/preview.py sheet.csv                           # ...or straight from a CSV export (no lookups)
 ```

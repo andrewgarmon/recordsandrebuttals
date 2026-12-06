@@ -52,35 +52,35 @@ def test_other_header_spellings():
     assert data.albums[0].genre_names == ("Shoegaze", "Dream Pop")
 
 
-def test_build_uses_the_column(monkeypatch):
+def test_build_uses_the_column_and_nothing_else(monkeypatch):
     monkeypatch.setattr(genre_tree, "load_tree", lambda path=None: TREE)
-    previous = {"albums": [{"artist": "Slowdive", "album": "Souvlaki", "genre_tags": {"source": "deezer", "names": ["Rock"]}}]}
-    payload = build_data.build(MASTER, previous=previous, lookup=False, today=TODAY)
+    payload = build_data.build(MASTER, lookup=False, today=TODAY)
     by = {a["album"]: a for a in payload["albums"]}
-    # Shoegaze walks up to Alternative Rock; Dream Pop isn't in this tree, so the rules make it Pop.
-    assert by["Souvlaki"]["genres"] == ["Alternative Rock", "Pop"] and by["Souvlaki"]["genres_source"] == "sheet"
+    # Shoegaze walks up to Alternative Rock; Dream Pop isn't in this tree, so it's left out.
+    assert by["Souvlaki"]["genres"] == ["Alternative Rock"]
     assert by["Souvlaki"]["subgenres"] == ["Shoegaze", "Dream Pop"]
-    assert by["Souvlaki"]["genre_tags"] == {"source": "deezer", "names": ["Rock"]}  # kept for if the cell is cleared
     assert by["Illmatic"]["genres"] == ["Hip Hop"]
     assert by["Odd Record"]["genres"] == ["Experimental"]
-    assert by["Talking"]["genres"] == ["Spoken Word"]  # not in this tree: the rules place it
+    assert by["Abbey Road"]["genres"] == [] and by["Talking"]["genres"] == []  # empty cell; not in the tree
+    assert "genres_source" not in by["Souvlaki"] and "genre_tags" not in by["Souvlaki"]
     assert payload["subgenre_paths"]["Shoegaze"] == ["Rock", "Alternative Rock", "Shoegaze"]
     assert "Dream Pop" not in payload["subgenre_paths"]  # not in the tree
-    checks = {(i["row"], i["value"]): i["problem"] for i in payload["validation"]["issues"] if i["column"] == "Genre"}
-    assert set(checks) == {(2, "Dream Pop"), (3, "Boom Bap"), (6, "Spoken Word")}
-    assert "rough rules put it in Spoken Word" in checks[(6, "Spoken Word")]
+    issues = {(i["row"], i["value"]): i for i in payload["validation"]["issues"] if i["column"] == "Genre"}
+    assert set(issues) == {(2, "Dream Pop"), (3, "Boom Bap"), (4, ""), (6, "Spoken Word")}
+    assert all(i["kind"] == "fix" for i in issues.values())
+    assert issues[(4, "")]["problem"].startswith("No genre")
+    assert "Not in pipeline/genre_tree.txt" in issues[(6, "Spoken Word")]["problem"]
     json.dumps(payload)
 
 
-def test_clearing_a_cell_reverts_the_album():
-    first = build_data.build(MASTER, lookup=False, today=TODAY)
-    again = build_data.build(MASTER.replace('"Shoegaze, Dream Pop"', ""), previous=first, lookup=False, today=TODAY)
-    souvlaki = next(a for a in again["albums"] if a["album"] == "Souvlaki")
-    assert souvlaki["genres"] == [] and souvlaki["subgenres"] == []
+def test_at_most_three_genres_primary_first():
+    tree = genre_tree.parse_tree("A\n  a1\nB\nC\nD\n")
+    assert sheet_genres.album_genres(("a1", "B", "A", "C", "D"), tree) == ("A", "B", "C")
 
 
 def test_subgenres_use_the_trees_spelling_and_skip_top_levels():
     data = sheet_parser.parse_csv(MASTER.replace('"Shoegaze, Dream Pop"', '"shoe-gaze, Alternative Rock, rock"'))
-    out = sheet_genres.attach_subgenres(data, TREE)
+    out = sheet_genres.attach_genres(data, TREE)
     assert out.albums[0].subgenres == ("Shoegaze",)
+    assert out.albums[0].genres == ("Alternative Rock", "Rock")
     assert sheet_genres.not_in_tree(("Shoegaze", "Plunderphonic Pop", "rap/hip hop"), TREE) == ["Plunderphonic Pop"]

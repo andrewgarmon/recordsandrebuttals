@@ -39,7 +39,7 @@ LOOKUP_RETRY_TTL = 300  # a source didn't answer: try again soon
 LOOKUP_MAX_CHARS = 200
 # Part of each lookup's edge-cache key: bump it when the answer's shape or
 # meaning changes, so week-old cached answers aren't served.
-LOOKUP_CACHE_VERSION = 3
+LOOKUP_CACHE_VERSION = 4
 
 
 def _env(env, name, default=None):
