@@ -1528,9 +1528,6 @@ function setupActiveToggle() {
 window.addEventListener("DOMContentLoaded", () => {
   updateThemeButton();
   $("#theme-toggle").addEventListener("click", toggleTheme);
-  // The header is sticky on desktop; things that stick or scroll below it read its height.
-  const header = $("body > header");
-  new ResizeObserver(() => document.documentElement.style.setProperty("--header-h", `${header.offsetHeight}px`)).observe(header);
 });
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", updateThemeButton);
 window.addEventListener("popstate", show);
