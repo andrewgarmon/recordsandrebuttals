@@ -87,17 +87,7 @@ def test_overview(club):
     assert ov["listener_count"] == 3
     assert ov["max_score_count"] == 2
     assert ov["zero_score_count"] == 1
-    assert ov["top_album_ids"] == [3]
-    assert ov["bottom_album_ids"] == [4]
-    assert sorted(ov["scores"]) == sorted([90, 70, 80, 80, 90, 70, 70, 100, 90, 0, 100])
     assert ov["mean"] == approx(840 / 11)
-
-
-def test_overview_keeps_tied_top_albums():
-    albums = [Album(1, "A", "B"), Album(2, "C", "D")]
-    reviews = [Review(1, "X", 90), Review(2, "X", 90)]
-    ov = analytics.overview(ClubData(albums, reviews, ["X"]))
-    assert ov["top_album_ids"] == [1, 2]
 
 
 def test_track_counts(club):

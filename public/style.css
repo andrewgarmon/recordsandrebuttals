@@ -90,6 +90,11 @@ details > summary { color: var(--pico-primary); }
 
 /* Overview */
 .hero { display: flex; gap: 1.5rem; align-items: center; margin: 0.5rem 0 2rem; }
+/* Next up on the Overview: one album, so a card (an outline, not a raised box like the sections). */
+#up-next .hero {
+  margin-top: 0; padding: 1.25rem; border: 1px solid var(--pico-muted-border-color);
+  border-radius: var(--pico-border-radius); background: var(--pico-card-sectioning-background-color);
+}
 .hero .cover { width: 168px; height: 168px; border-radius: 6px; }
 .hero h2 { margin: 0 0 0.35rem; font-size: 1.9rem; }
 .hero .eyebrow { margin: 0 0 0.15rem; }
@@ -172,6 +177,7 @@ main article[data-toc], main article[id] { scroll-margin-top: calc(var(--header-
   .brand { font-size: 1.1rem; }
   .hero { flex-direction: column; align-items: flex-start; gap: 1rem; }
   .hero .cover { width: 128px; height: 128px; }
+  #up-next .hero { padding: 1rem; }
   .hero h2 { font-size: 1.5rem; }
   .recent { grid-template-columns: repeat(3, 1fr); gap: 0.75rem; }
   .switch { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }

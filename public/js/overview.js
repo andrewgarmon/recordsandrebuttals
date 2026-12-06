@@ -45,20 +45,4 @@ function renderOverview() {
       <div class="cover-wrap">${cover(a)}<span class="score-badge ${scoreClass(a.mean)}">${fmt(a.mean)}</span></div>
       <figcaption><strong>${esc(a.album)}</strong><br><small>${esc(a.artist)}</small></figcaption>
     </figure></a>`).join("");
-
-  const showcase = (ids) =>
-    ids.map((id) => albumBlock(id, { size: "big", extra: `<span class="score ${scoreClass(ALBUMS.get(id).mean)}"><strong>${fmt(ALBUMS.get(id).mean)}</strong></span>` })).join("<hr>") || "—";
-  $("#top-album").innerHTML = showcase(o.top_album_ids);
-  $("#bottom-album").innerHTML = showcase(o.bottom_album_ids);
-
-  const lo = o.scores.length ? Math.floor(Math.min(...o.scores) / 10) * 10 : SCALE.min;
-  const binSize = (SCALE.max - SCALE.min) / 50;
-  // Bars take the score color of their bin, like every other score on the site.
-  const binColors = [];
-  for (let x = lo; x <= SCALE.max; x += binSize) binColors.push(x + binSize / 2);
-  plot("chart-histogram", [{
-    type: "histogram", x: o.scores, xbins: { start: lo, end: SCALE.max + 1, size: binSize },
-    marker: { color: binColors, colorscale: RYG, cmin: CMIN, cmax: CMAX },
-    hovertemplate: "%{x}: %{y} scores<extra></extra>",
-  }], { xaxis: { range: [lo, SCALE.max + 1] }, yaxis: { title: "Scores" }, bargap: 0.05, margin: { t: 10, r: 10, b: 30, l: 60 } });
 }
