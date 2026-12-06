@@ -434,15 +434,14 @@ function renderGenres() {
   }
   const sup = sups(G.superlatives);
   const sc = (v) => `<strong class="${scoreClass(v)}">${fmt(v)}</strong>`;
-  const parts = [];
-  if (sup.most_picked.genres.length) parts.push(`We pick ${bold(sup.most_picked.genres)} most (${plural(sup.most_picked.value, "album")})`);
-  if (sup.most_loved.genres.length) parts.push(`but love ${bold(sup.most_loved.genres)} best, at ${sc(sup.most_loved.value)} on average.`);
-  let lede = parts.join(", ");
-  if (sup.least_loved.genres.length) lede += ` ${bold(sup.least_loved.genres)} fares worst (${sc(sup.least_loved.value)})`;
-  if (sup.most_divisive.genres.length) lede += `, and ${bold(sup.most_divisive.genres)} splits us most.`;
+  const items = [];
+  if (sup.most_picked.genres.length) items.push(`Picked most: ${bold(sup.most_picked.genres)} (${plural(sup.most_picked.value, "album")})`);
+  if (sup.most_loved.genres.length) items.push(`Loved most: ${bold(sup.most_loved.genres)} (${sc(sup.most_loved.value)} on average)`);
+  if (sup.least_loved.genres.length) items.push(`Loved least: ${bold(sup.least_loved.genres)} (${sc(sup.least_loved.value)})`);
+  if (sup.most_divisive.genres.length) items.push(`Splits us most: ${bold(sup.most_divisive.genres)}`);
   const varied = sup.most_varied_picker;
-  if (varied.requesters.length) lede += ` ${bold(varied.requesters)} pick${varied.requesters.length > 1 ? "" : "s"} across the most genres (${varied.value}${varied.requesters.length > 1 ? " each" : ""}).`;
-  $("#genre-lede").innerHTML = lede;
+  if (varied.requesters.length) items.push(`Picks across the most genres: ${bold(varied.requesters)} (${varied.value}${varied.requesters.length > 1 ? " each" : ""})`);
+  $("#genre-lede").innerHTML = items.length ? `<ul>${items.map((i) => `<li>${i}</li>`).join("")}</ul>` : "";
 
   const css = getComputedStyle(document.documentElement);
   const surface = css.getPropertyValue("--pico-card-background-color").trim() || "#fff";

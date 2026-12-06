@@ -75,6 +75,8 @@ main article > header {
 main article > header small { display: block; margin-top: 0.2rem; font-family: var(--pico-font-family); font-size: 0.85rem; font-weight: 400; color: var(--pico-muted-color); }
 h2 { font-family: var(--rr-display); font-weight: 600; }
 .lede { font-size: 1.15rem; line-height: 1.6; max-width: 46rem; margin-bottom: 2.75rem; }
+.lede ul { margin: 0; }
+.lede li { margin-bottom: 0.2rem; }
 details { margin-bottom: 2rem; }
 details > summary { color: var(--pico-primary); }
 
