@@ -39,6 +39,7 @@ HOT_TAKES_N = 10
 ACTIVE_WINDOW = 10  # members who scored or picked none of the last this-many albums count as inactive
 GENRE_MIN_ALBUMS = 3  # genres with fewer albums fold into "Other" in charts
 GENRE_MAX = 7  # at most this many named genres in charts (+ "Other")
+JOIN_RUN = 3  # a member joined at the first of this many heard albums in a row they scored
 GENRE_MIN_REVIEWS = 3  # a listener's favorite genre needs this many of their scores
 OTHER = "Other"
 WORLD_MIN_VOTES = 5  # MusicBrainz ratings with fewer votes are too noisy to compare
@@ -427,6 +428,7 @@ def listener_profiles(
         received_by: dict[str, list[float]] = defaultdict(list)
         for r in received:
             received_by[r.listener].append(r.score)
+        joined, owed = makeups(idx, lst)
         profiles[lst] = {
             "review_count": len(given_scores),
             "avg_given": mean(given_scores),
@@ -435,6 +437,8 @@ def listener_profiles(
             "favorite_album_ids": [int(k) for k in _argbest(by_album, highest=True)],
             "least_favorite_album_ids": [int(k) for k in _argbest(by_album, highest=False)],
             "requested_album_ids": [a.album_id for a in idx.by_requester.get(lst, [])],
+            "joined_album_id": joined,
+            "makeup_album_ids": owed,
             "avg_received": mean([r.score for r in received]),
             "received_count": len(received),
             "given_by_requester": dict(matrix.get(lst, {})),
@@ -446,6 +450,27 @@ def listener_profiles(
             },
         }
     return profiles
+
+
+def makeups(idx: "_Index", listener: str) -> tuple[int | None, list[int]]:
+    """(the album a member joined at, the albums they've missed since).
+
+    Only albums someone has scored count (not the upcoming pick). A member
+    joined at the first of JOIN_RUN heard albums in a row they scored, so a
+    late joiner's catch-up scores on old albums (Aug's #1 and #18) don't
+    make everything before their real start owed; with no such run, at
+    their first score. Makeups are the heard albums from there on that they
+    haven't scored, oldest first, inactive members included.
+    """
+    heard = sorted(aid for aid in idx.albums if idx.by_album.get(aid))
+    scored = {r.album_id for r in idx.by_listener.get(listener, [])}
+    marks = [aid in scored for aid in heard]
+    start = next((i for i in range(len(heard)) if marks[i:i + JOIN_RUN] == [True] * JOIN_RUN), None)
+    if start is None:
+        start = next((i for i, m in enumerate(marks) if m), None)
+    if start is None:
+        return None, []
+    return heard[start], [aid for aid in heard[start:] if aid not in scored]
 
 
 # --------------------------------------------------------------------------

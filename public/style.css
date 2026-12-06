@@ -36,6 +36,9 @@ a.album:hover strong, a.recent-album:hover strong, .hero h2 a:hover { text-decor
 
 .album-list { padding-left: 1.4rem; margin: 0; }
 .album-list li { margin-bottom: 0.5rem; list-style: decimal; }
+.album-list.makeups { padding-left: 0; }
+.album-list.makeups li { list-style: none; }
+.album-list .when { margin-left: auto; white-space: nowrap; }
 .album-list .score { margin-left: auto; font-weight: 700; white-space: nowrap; }
 
 .table-wrap { overflow-x: auto; }

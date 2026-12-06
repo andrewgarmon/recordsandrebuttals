@@ -178,6 +178,25 @@ def test_deviation_average_ignores_diagonal_and_no_overlap():
     assert dev["average"]["Z"] is None
 
 
+def test_makeups_count_from_when_someone_joined():
+    from sheet_parser import Album, ClubData, Review
+
+    albums = [Album(i, f"a{i}", f"t{i}", "Z") for i in range(1, 11)]  # 10 is the upcoming pick: nobody's scored it
+    scored = {
+        "Old": range(1, 10),  # every heard album
+        "Late": [2, 5, 6, 7, 9],  # caught up on #2, joined at #5, missed #8
+        "Gone": [1, 2, 3],  # stopped after #3: still owes the rest
+        "Once": [4],  # never three in a row: from their first score
+    }
+    reviews = [Review(aid, who, 70.0) for who, ids in scored.items() for aid in ids]
+    p = analytics.listener_profiles(ClubData(albums=albums, reviews=reviews, listeners=["Old", "Late", "Gone", "Once", "Never"]))
+    assert (p["Old"]["joined_album_id"], p["Old"]["makeup_album_ids"]) == (1, [])
+    assert (p["Late"]["joined_album_id"], p["Late"]["makeup_album_ids"]) == (5, [8])
+    assert (p["Gone"]["joined_album_id"], p["Gone"]["makeup_album_ids"]) == (1, [4, 5, 6, 7, 8, 9])
+    assert (p["Once"]["joined_album_id"], p["Once"]["makeup_album_ids"]) == (4, [5, 6, 7, 8, 9])
+    assert (p["Never"]["joined_album_id"], p["Never"]["makeup_album_ids"]) == (None, [])
+
+
 def test_listener_profiles(club):
     p = analytics.listener_profiles(club)
     alice = p["Alice"]
