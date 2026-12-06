@@ -415,15 +415,34 @@ function renderListenerProfile(name) {
   plot("chart-listener-dev", [{ type: "bar", x: alike, y: alike.map((l) => p.deviation[l]), marker: { color: "#4c78a8" } }], { yaxis: { title: "Typical gap (points)", rangemode: "tozero" } });
 }
 
+// "/listeners/mary-jo" opens Mary Jo's profile: lowercase, dashes for spaces.
+const listenerSlug = (name) => name.trim().toLowerCase().replace(/\s+/g, "-");
+const listenerHref = (name) => `/listeners/${encodeURIComponent(listenerSlug(name))}`;
+let profileShown = null;
+
 function renderListeners() {
   const select = $("#listener-select");
-  const prev = select.value; // kept across a redraw (theme toggle)
   const L = people(DATA.listeners);
   select.innerHTML = L.map((l) => `<option>${esc(l)}</option>`).join("");
-  if (L.includes(prev)) select.value = prev;
-  select.onchange = () => renderListenerProfile(select.value);
-  if (L.length) renderListenerProfile(select.value);
+  select.onchange = () => navigate(listenerHref(select.value));
+  profileShown = null; // redrawn (theme, Active only): the route draws the profile again
+}
 
+// The profile the path names, else the one already showing. Someone hidden by
+// Active only still opens from a link to them.
+function showListener(slug) {
+  const select = $("#listener-select");
+  const name = slug ? DATA.listeners.find((l) => listenerSlug(l) === slug) : null;
+  if (slug && !name) history.replaceState(null, "", "/listeners");
+  else if (name && location.pathname !== listenerHref(name)) history.replaceState(null, "", listenerHref(name)); // "/listeners/DREW" -> "/listeners/drew"
+  const pick = name || select.value; // no name: whoever was showing (the first, at the start)
+  if (!pick) return;
+  if (![...select.options].some((o) => o.value === pick)) select.insertAdjacentHTML("beforeend", `<option>${esc(pick)}</option>`);
+  select.value = pick;
+  if (pick !== profileShown) {
+    profileShown = pick;
+    renderListenerProfile(pick);
+  }
 }
 
 function renderGenres() {
@@ -1350,6 +1369,11 @@ function route() {
   const path = location.pathname.replace(/^\/+|\/+$/g, "");
   const m = /^album\/(\d+)$/.exec(path);
   if (m) return { key: path, page: "album", tab: "albums", draw: () => renderAlbum(+m[1]) };
+  const who = /^listeners\/([^/]+)$/.exec(path);
+  if (path === "listeners" || who) {
+    const slug = who ? listenerSlug(decodeURIComponent(who[1])) : null;
+    return { key: "listeners", page: "listeners", tab: "listeners", draw: renderListeners, after: () => showListener(slug) };
+  }
   const f = /^albums(?:\/(\w+))?$/.exec(path);
   if (f) return { key: "albums", page: "albums", tab: "albums", draw: renderAlbums, after: () => setAlbumFilter(f[1] || null) };
   const page = PAGES.includes(path) ? path : "overview";
@@ -1358,11 +1382,12 @@ function route() {
 
 // Same-page links change the address without a reload.
 function isAppPath(path) {
-  const m = /^\/(?:([a-z]+)(?:\/(\w+))?)?\/?$/.exec(path);
+  const m = /^\/(?:([a-z]+)(?:\/([^/]+))?)?\/?$/.exec(path);
   if (!m) return false;
   if (!m[1]) return true;
   if (m[1] === "album") return /^\d+$/.test(m[2] || "");
-  if (m[1] === "albums") return true;
+  if (m[1] === "albums") return !m[2] || /^\w+$/.test(m[2]);
+  if (m[1] === "listeners") return true;
   return PAGES.includes(m[1]) && !m[2];
 }
 
