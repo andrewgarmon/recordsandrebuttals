@@ -1,14 +1,9 @@
 "use strict";
+// Validate: the sheet checks come with the club data (pipeline/validate.py); this only lists them.
 
-// The sheet checks come with the club data (pipeline/validate.py); this only lists them.
-const $ = (sel) => document.querySelector(sel);
-const esc = (v) =>
-  String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-const names = (list) => (list.length < 2 ? list.join("") : `${list.slice(0, -1).join(", ")} and ${list[list.length - 1]}`);
 const tabName = (t) => (t === "master tab" ? "the master tab" : `“${esc(t)}”`);
 
-function lede(issues, tabs) {
+function checkLede(issues, tabs) {
   const fix = issues.filter((i) => i.kind === "fix").length;
   const check = issues.length - fix;
   const checked = tabs.filter((t) => t.status === "checked").map((t) => `${tabName(t.tab)} (${plural(t.rows, "album")})`);
@@ -31,7 +26,7 @@ const CATEGORIES = [
 ];
 
 // One list item per sheet row, its problems under it: reads on a phone, unlike a wide table.
-function section([key, title, about], issues) {
+function checkSection([key, title, about], issues) {
   const byRow = new Map();
   for (const i of issues) {
     const k = `${i.tab}\u0000${i.row ?? 0}`;
@@ -51,33 +46,19 @@ function section([key, title, about], issues) {
       return `<li>${head}<ul>${[...list].sort((x, y) => order[x.kind] - order[y.kind]).map(item).join("")}</ul></li>`;
     })
     .join("");
-  return `<article id="${key}"><header>${esc(title)} <span class="muted">(${issues.length})</span><small>${esc(about)} Row numbers are the sheet's own.</small></header><ul class="sheet-issues">${rows}</ul></article>`;
+  return `<article id="check-${key}"><header>${esc(title)} <span class="muted">(${issues.length})</span><small>${esc(about)} Row numbers are the sheet's own.</small></header><ul class="sheet-issues">${rows}</ul></article>`;
 }
 
-async function boot() {
-  const status = $("#status");
-  try {
-    const resp = await fetch("/api/club-data", { cache: "no-cache" });
-    const data = await resp.json();
-    if (!resp.ok) throw new Error(data.error || `HTTP ${resp.status}`);
-    const v = data.validation;
-    if (!v) throw new Error("this build has no sheet check yet");
-    status.remove();
-    $("#lede").hidden = false;
-    $("#lede").innerHTML = lede(v.issues, v.tabs);
-    const known = new Set(CATEGORIES.map(([k]) => k));
-    const cat = (i) => (known.has(i.category) ? i.category : "other"); // builds from before categories
-    const groups = CATEGORIES.map((c) => [c, v.issues.filter((i) => cat(i) === c[0])]).filter(([, list]) => list.length);
-    const jump = groups.length > 1 ? `<p class="muted">Jump to ${groups.map(([[k, t], l]) => `<a href="#${k}">${esc(t.toLowerCase())}</a> (${l.length})`).join(" · ")}</p>` : "";
-    $("#tabs-out").innerHTML = jump + groups.map(([c, list]) => section(c, list)).join("");
-    const when = data.generated_at ? new Date(data.generated_at) : null;
-    $("#footer").textContent = when
-      ? `Checked ${when.toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}. Fix things in the sheet; this page catches up within half an hour.`
-      : "";
-  } catch (err) {
-    status.removeAttribute("aria-busy");
-    status.textContent = `Couldn't run the sheet check: ${err.message}`;
+function renderValidate() {
+  const v = DATA.validation;
+  if (!v) {
+    $("#validate-lede").textContent = "This build has no sheet check yet.";
+    return;
   }
+  $("#validate-lede").innerHTML = checkLede(v.issues, v.tabs);
+  const known = new Set(CATEGORIES.map(([k]) => k));
+  const cat = (i) => (known.has(i.category) ? i.category : "other"); // builds from before categories
+  const groups = CATEGORIES.map((c) => [c, v.issues.filter((i) => cat(i) === c[0])]).filter(([, list]) => list.length);
+  const jump = groups.length > 1 ? `<p class="muted">Jump to ${groups.map(([[k, t], l]) => `<a href="#check-${k}">${esc(t.toLowerCase())}</a> (${l.length})`).join(" · ")}</p>` : "";
+  $("#validate-out").innerHTML = jump + groups.map(([c, list]) => checkSection(c, list)).join("");
 }
-
-window.addEventListener("DOMContentLoaded", boot);

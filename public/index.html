@@ -24,6 +24,7 @@
   <script defer src="/js/predict.js"></script>
   <script defer src="/js/album.js"></script>
   <script defer src="/js/revisits.js"></script>
+  <script defer src="/js/validate.js"></script>
   <script defer src="/js/app.js"></script>
 </head>
 <body>
@@ -234,6 +235,13 @@
       <article id="album-predict-box"><header>Who'll like it?</header><div class="table-wrap"><table id="album-predict" class="striped"></table></div></article>
       <article><header>About the record</header><p id="album-about"></p></article>
       <nav id="album-nav" class="album-nav"></nav>
+    </section>
+
+    <!-- Problems in the club sheet, for whoever keeps it. -->
+    <section id="validate" class="page" hidden>
+      <p id="validate-lede" class="lede"></p>
+      <div id="validate-out"></div>
+      <p><small class="muted">Fix things in the sheet; this page catches up within half an hour.</small></p>
     </section>
   </main>
 

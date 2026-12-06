@@ -44,12 +44,9 @@ class Handler(SimpleHTTPRequestHandler):
         elif path.startswith("/api/"):
             self.send_error(404)
         else:
-            # Like Workers assets: "/validate" serves validate.html, and other
-            # unknown paths get the app (not_found_handling in wrangler.jsonc).
-            public = ROOT / "public"
-            if path != "/" and not (public / path.lstrip("/")).is_file():
-                html = path.rstrip("/") + ".html"
-                self.path = html if (public / html.lstrip("/")).is_file() else "/index.html"
+            # Like Workers assets: unknown paths get the app (not_found_handling in wrangler.jsonc).
+            if path != "/" and not (ROOT / "public" / path.lstrip("/")).is_file():
+                self.path = "/index.html"
             super().do_GET()
 
 
