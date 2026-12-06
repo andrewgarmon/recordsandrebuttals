@@ -81,8 +81,3 @@ async function boot() {
 }
 
 window.addEventListener("DOMContentLoaded", boot);
-// The header is sticky on desktop; "Jump to" links land below it by reading its height.
-window.addEventListener("DOMContentLoaded", () => {
-  const header = $("body > header");
-  new ResizeObserver(() => document.documentElement.style.setProperty("--header-h", `${header.offsetHeight}px`)).observe(header);
-});

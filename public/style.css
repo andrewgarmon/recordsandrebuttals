@@ -143,17 +143,16 @@ main nav.toc { display: block; margin: -1.5rem 0 2.75rem; }
 .toc button { all: unset; cursor: pointer; color: var(--pico-primary); font-size: 0.9rem; }
 .toc button:hover { text-decoration: underline; }
 .toc button:focus-visible { outline: 2px solid var(--pico-primary); outline-offset: 2px; }
-main article[data-toc] { scroll-margin-top: 1.25rem; }
-/* Desktop: the site name and tabs stay in view while you scroll. app.js and validate.js keep
+/* The site name and tabs stay in view while you scroll. header.js keeps
    --header-h at the header's real height so sticky things sit below it. */
-@media (min-width: 769px) {
-  body > header {
-    position: sticky; top: 0; z-index: 10; padding-block: 0.25rem;
-    background: var(--pico-background-color);
-    border-bottom: 1px solid var(--pico-muted-border-color);
-  }
-  main article[data-toc], main article[id] { scroll-margin-top: calc(var(--header-h, 0px) + 1.25rem); }
+body > header {
+  position: sticky; top: 0; z-index: 10; padding-block: 0.25rem;
+  /* Background and bottom line run edge to edge, past the centered column, so
+     nothing shows beside the header as the page scrolls under it. */
+  border-bottom: 1px solid;
+  border-image: linear-gradient(to top, var(--pico-muted-border-color) 1px, var(--pico-background-color) 1px) fill 0 / 0 / 0 100vmax;
 }
+main article[data-toc], main article[id] { scroll-margin-top: calc(var(--header-h, 0px) + 1.25rem); }
 @media (min-width: 1024px) {
   #stats:not([hidden]) { display: grid; grid-template-columns: 9.5rem minmax(0, 1fr); column-gap: 2.5rem; }
   #stats > * { grid-column: 2; }
@@ -165,9 +164,11 @@ main article[data-toc] { scroll-margin-top: 1.25rem; }
 .score-bad { color: var(--rr-bad); }
 
 @media (max-width: 576px) {
-  /* Site name and theme button on one row, tabs as a 3-column grid below. */
+  /* Site name and theme button on one row, the tabs in one row below that
+     scrolls sideways (header.js keeps the current tab in view). */
   header nav > ul:first-child { width: 100%; justify-content: space-between; margin-inline: 0; }
-  header nav > ul:first-child li { padding-inline: 0; }
+  header nav > ul:first-child li { padding-inline: 0; padding-block: 0.4rem; }
+  .theme-toggle { padding-block: 0.25rem; }
   .brand { font-size: 1.1rem; }
   .hero { flex-direction: column; align-items: flex-start; gap: 1rem; }
   .hero .cover { width: 128px; height: 128px; }
@@ -176,13 +177,15 @@ main article[data-toc] { scroll-margin-top: 1.25rem; }
   .switch { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
   .switch button { padding: 0.4rem 0.5rem; }
   #tabs {
-    display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.35rem;
-    width: 100%; margin: 0 0 0.5rem;
+    display: flex; flex-wrap: nowrap; overflow-x: auto; gap: 0.35rem;
+    width: 100%; margin: 0 0 0.4rem; scrollbar-width: none;
   }
-  #tabs li { padding: 0; }
+  #tabs::-webkit-scrollbar { display: none; }
+  #tabs.more { mask-image: linear-gradient(to right, #000 85%, transparent); }
+  #tabs li { flex: none; padding: 0; }
   #tabs a {
-    display: block; margin: 0; padding: 0.35rem 0; text-align: center;
-    font-size: 0.85rem; border-radius: var(--pico-border-radius);
+    display: block; margin: 0; padding: 0.3rem 0.85rem; white-space: nowrap;
+    font-size: 0.85rem; border-radius: 999px;
     background: var(--pico-card-background-color);
     border: 1px solid var(--pico-muted-border-color);
   }
