@@ -45,6 +45,11 @@ Rock
   Psychedelic Rock
     @Garage Psych
   Punk Blues
+  Hard Rock
+  Reggae Rock
+  Post-Punk
+    @Post-Punk Revival
+    Gothic Rock
   [[Metal]] | Heavy Metal & Hard Rock
     Alternative Metal
       @Rap Metal
@@ -59,13 +64,14 @@ Punk | Punk / Post-Punk / Hardcore
     Ska Punk
   Proto-Punk
   @Punk Blues
-  Post-Punk
-    @Post-Punk Revival
+  @Post-Punk
 
 
 Hip Hop | Rap/Hip Hop | Hip-Hop/Rap | Rap
+  Boom Bap
   Hardcore Hip Hop
     Mid-School Hip Hop
+    Gangsta Rap
   Houston Sound
   Latin Rap
   Political Hip Hop
@@ -76,9 +82,11 @@ Pop
   Traditional Pop
     Standards
   French Pop
+  Progressive Pop
   Pop Reggae
 
 R&B / Soul / Funk | R&B | R&B/Soul | Soul & Funk | Rhythm & Blues | Rhythm and Blues
+  Contemporary R&B
   Soul
     Progressive Soul
 
@@ -136,3 +144,4 @@ Psychedelia
 Electronic
   Indietronica
 
+Singer-Songwriter | Singer & Songwriter | Singer/Songwriter
