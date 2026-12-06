@@ -74,8 +74,15 @@ def _album_rows(text: str) -> tuple[_Layout, list[_Row], list[_Row]]:
     return layout, albums, half
 
 
-def _issue(tab: str, row: _Row | None, kind: str, column: str, problem: str, value: str = "") -> dict[str, Any]:
+# What an issue is about; /validate lists them in this order, one section each.
+CATEGORIES = ("typos", "tracks", "scores", "genres", "other")
+
+
+def _issue(tab: str, row: _Row | None, kind: str, column: str, problem: str, value: str = "",
+           category: str = "other") -> dict[str, Any]:
+    assert category in CATEGORIES, category
     return {
+        "category": category,
         "tab": tab,
         "row": row.sheet_row if row else None,
         "album": row.name if row else "",
@@ -135,16 +142,16 @@ def _check_genres(layout: _Layout, rows: list[_Row], tree: genre_tree.Tree) -> l
     """Albums with no genre, and Genre column names the genre tree doesn't
     list. Genres come only from that column, so both leave something out."""
     if "Genre" not in layout.meta:
-        return [_issue(MASTER, None, "fix", "Genre", "No Genre column, so no album has a genre: add one (header \"Genre\")")]
+        return [_issue(MASTER, None, "fix", "Genre", "No Genre column, so no album has a genre: add one (header \"Genre\")", category="genres")]
     out = []
     for row in rows:
         names = sheet_parser.split_genres(row.meta("Genre"))
         if not names:
-            out.append(_issue(MASTER, row, "fix", "Genre", "No genre, so this album is left out of the genre stats and predictions"))
+            out.append(_issue(MASTER, row, "fix", "Genre", "No genre, so the album is left out of genre stats and predictions", category="genres"))
         for name in sheet_genres.not_in_tree(names, tree):
             out.append(_issue(MASTER, row, "fix", "Genre",
-                              "Not in pipeline/genre_tree.txt, so it's left out: check the spelling, or add it to the tree under its parent",
-                              name))
+                              "Not in the genre tree, so it's left out",
+                              name, category="genres"))
     return out
 
 
@@ -192,7 +199,7 @@ def _check_master(layout: _Layout, rows: list[_Row], half: list[_Row], today: da
         elif req not in names and req.casefold() not in GROUP_REQUESTERS:
             close = [n for n in names if req.casefold() == n.casefold() or _edit_distance(req.casefold(), n.casefold()) <= 2]
             if close:
-                out.append(_issue(MASTER, r, "check", "Requester", f"Looks like {close[0]}", req))
+                out.append(_issue(MASTER, r, "check", "Requester", f"Looks like {close[0]}", req, category="typos"))
 
     # Release years.
     for r, d in zip(rows, dates):
@@ -219,27 +226,30 @@ def _check_master(layout: _Layout, rows: list[_Row], half: list[_Row], today: da
         else:
             seen[key] = r
 
-    # Scores: not a number, off the scale, a track pick with no score.
+    # Scores: not a number, off the scale, a track pick with no score, a score with no track picks.
     for r in rows:
         given = []
         for name, (si, fi, li) in layout.listeners.items():
             raw = r.cells[si]
             s = _parse_score(raw)
             if raw and s is None:
-                out.append(_issue(MASTER, r, "fix", name, "Score isn't a number", raw))
+                out.append(_issue(MASTER, r, "fix", name, "Score isn't a number", raw, category="scores"))
                 continue
             if s is None:
                 picks = [r.cells[i] for i in (fi, li) if i is not None and r.cells[i]]
                 if picks:
-                    out.append(_issue(MASTER, r, "check", name, "Track picked but no score", picks[0]))
+                    out.append(_issue(MASTER, r, "check", name, "Track picked but no score", picks[0], category="scores"))
                 continue
             if not SCORE_MIN <= s <= SCORE_MAX:
-                out.append(_issue(MASTER, r, "fix", name, f"Off the {SCORE_MIN}–{SCORE_MAX} scale", raw))
+                out.append(_issue(MASTER, r, "fix", name, f"Off the {SCORE_MIN}–{SCORE_MAX} scale", raw, category="scores"))
                 continue
             given.append(s)
+            for i, which in ((fi, "favorite"), (li, "least favorite")):
+                if i is not None and not r.cells[i]:
+                    out.append(_issue(MASTER, r, "check", name, f"Scored but no {which} track", category="tracks"))
         avg = _parse_score(r.average)
         if avg is not None and given and abs(avg - statistics.fmean(given)) > AVERAGE_SLACK:
-            out.append(_issue(MASTER, r, "check", AVERAGE_COLUMN, f"Says {r.average}, but the scores average {statistics.fmean(given):.1f}", r.average))
+            out.append(_issue(MASTER, r, "check", AVERAGE_COLUMN, f"Says {r.average}, but the scores average {statistics.fmean(given):.1f}", r.average, category="scores"))
     return out
 
 
@@ -256,9 +266,9 @@ def _check_spelling(layout: _Layout, rows: list[_Row], spellings: dict[str, dict
         if not found or not found.get("artist"):
             continue
         if not spelling.same_name(r.meta("Artist"), found["artist"]):
-            out.append(_issue(MASTER, r, "check", "Artist", f"Deezer spells it “{found['artist']}”", r.meta("Artist")))
+            out.append(_issue(MASTER, r, "check", "Artist", f"Deezer spells it “{found['artist']}”", r.meta("Artist"), category="typos"))
         if not spelling.same_name(r.meta("Album"), found["album"]):
-            out.append(_issue(MASTER, r, "check", "Album", f"Deezer spells it “{spelling.plain_title(found['album'])}”", r.meta("Album")))
+            out.append(_issue(MASTER, r, "check", "Album", f"Deezer spells it “{spelling.plain_title(found['album'])}”", r.meta("Album"), category="typos"))
         tracks = found.get("tracks") or []
         if not tracks:
             continue
@@ -273,7 +283,7 @@ def _check_spelling(layout: _Layout, rows: list[_Row], spellings: dict[str, dict
                     continue
                 score, best = max((spelling.similarity(p, spelling.bare(t)), t) for t in tracks)
                 if score >= spelling.TRACK_LIKELY:
-                    out.append(_issue(MASTER, r, "check", name, f"Track looks like “{spelling.plain_title(best)}” on Deezer", pick))
+                    out.append(_issue(MASTER, r, "check", name, f"Track looks like “{spelling.plain_title(best)}” on Deezer", pick, category="typos"))
     return out
 
 
@@ -301,12 +311,12 @@ def _check_copy(year: revisits.ClubYear, text: str, master: sheet_parser.ClubDat
             s = _parse_score(raw)
             was = first.get((mid, name))
             if raw and s is None:
-                out.append(_issue(tab, r, "fix", name, "Score isn't a number", raw))
+                out.append(_issue(tab, r, "fix", name, "Score isn't a number", raw, category="scores"))
             elif s is not None and not SCORE_MIN <= s <= SCORE_MAX:
-                out.append(_issue(tab, r, "fix", name, f"Off the {SCORE_MIN}–{SCORE_MAX} scale", raw))
+                out.append(_issue(tab, r, "fix", name, f"Off the {SCORE_MIN}–{SCORE_MAX} scale", raw, category="scores"))
             elif s is not None and was is None:
-                out.append(_issue(tab, r, "check", name, "Scored here but not on the master tab, where first scores go", raw))
+                out.append(_issue(tab, r, "check", name, "Scored here but not on the master tab, where first scores go", raw, category="scores"))
             # A blank where the master has a score is a first score given after the copy was made: fine.
             elif s is not None and abs(s - was) >= BIG_CHANGE:
-                out.append(_issue(tab, r, "check", name, f"Changed from {was:g} to {s:g}: a typo?", raw))
+                out.append(_issue(tab, r, "check", name, f"Changed from {was:g} to {s:g}: a typo?", raw, category="scores"))
     return {"rows": len(rows), "status": "checked", "issues": out}

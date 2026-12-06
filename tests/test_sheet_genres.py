@@ -69,7 +69,7 @@ def test_build_uses_the_column_and_nothing_else(monkeypatch):
     assert set(issues) == {(2, "Dream Pop"), (3, "Boom Bap"), (4, ""), (6, "Spoken Word")}
     assert all(i["kind"] == "fix" for i in issues.values())
     assert issues[(4, "")]["problem"].startswith("No genre")
-    assert "Not in pipeline/genre_tree.txt" in issues[(6, "Spoken Word")]["problem"]
+    assert "Not in the genre tree" in issues[(6, "Spoken Word")]["problem"]
     json.dumps(payload)
 
 
