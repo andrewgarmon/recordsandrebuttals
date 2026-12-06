@@ -57,7 +57,7 @@ class _Row:
 def _album_rows(text: str) -> tuple[_Layout, list[_Row], list[_Row]]:
     """The tab's layout, its album rows (artist and title both filled, as the
     parser counts them) and rows with only one of the two."""
-    rows = list(csv.reader(io.StringIO(text.lstrip("﻿"))))
+    rows = list(csv.reader(io.StringIO(text.lstrip("\ufeff"))))
     if not rows:
         raise SheetFormatError("empty tab")
     header = _normalize_header(rows[0])

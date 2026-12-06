@@ -100,7 +100,7 @@ def sheet_csv_url(doc_id: str, gid: str | None = None, sheet: str = DEFAULT_SHEE
 
 def parse_csv(text: str) -> ClubData:
     """Parse the sheet's CSV text into albums, reviews and listeners."""
-    rows = list(csv.reader(io.StringIO(text.lstrip("﻿"))))
+    rows = list(csv.reader(io.StringIO(text.lstrip("\ufeff"))))
     if not rows:
         return ClubData()
     header = _normalize_header(rows[0])

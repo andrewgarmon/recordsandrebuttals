@@ -229,7 +229,7 @@ class Default(WorkerEntrypoint):
     async def _kv_json(self, key):
         """A small JSON value the refresh Action keeps in KV, or None. Without
         the popularity scale, looked-up albums get no popularity score;
-        without the genre places, their genres come from the rules alone."""
+        without the genre places, their genres aren't placed under a top level."""
         kv = _env(self.env, "CLUB_DATA")
         if kv is None:
             return None
@@ -249,6 +249,8 @@ class Default(WorkerEntrypoint):
         album = (params.get("album") or [""])[0].strip()
         if not artist or not album:
             return _json_response({"error": "artist and album are required"}, status=400)
+        if len(artist) > LOOKUP_MAX_CHARS or len(album) > LOOKUP_MAX_CHARS:
+            return _json_response({"error": "artist or album is too long"}, status=400)
 
         http = WorkersHttp()
         resolver = art.ArtResolver(

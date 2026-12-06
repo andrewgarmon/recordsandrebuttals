@@ -56,6 +56,11 @@ def test_master_checks():
     }
 
 
+def test_duplicates_ignore_accents():
+    rows = GOOD + ["10/1/2024,Bob,Artíst 4,Álbum 4,1990,80,80,80,80,80,,Song,Song,Song"]
+    assert (8, "Album", "Same album as row 2") in problems(validate.validate(sheet(*rows), {}, TODAY))
+
+
 def test_group_picks_are_fine():
     out = validate.validate(sheet(*GOOD, "10/1/2024,GROUP,Artist G,Album G,1990,80,80,80,80,80,,Song,Song,Song"), {}, TODAY)
     assert out["issues"] == []

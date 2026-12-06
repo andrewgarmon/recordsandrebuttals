@@ -112,6 +112,11 @@ function plotLayout(extra = {}) {
   };
 }
 
+// The card background, for marker outlines and gaps between bar segments.
+function cardSurface() {
+  return getComputedStyle(document.documentElement).getPropertyValue("--pico-card-background-color").trim() || "#fff";
+}
+
 // A trace with albumIds (one per point) opens that album's page on click.
 function plot(id, traces, layout = {}) {
   if (!window.Plotly) return;
@@ -465,9 +470,7 @@ function renderGenres() {
   if (varied.requesters.length) items.push(`Picks across the most genres: ${bold(varied.requesters)} (${varied.value}${varied.requesters.length > 1 ? " each" : ""})`);
   $("#genre-lede").innerHTML = items.length ? `<ul>${items.map((i) => `<li>${i}</li>`).join("")}</ul>` : "";
 
-  const css = getComputedStyle(document.documentElement);
-  const surface = css.getPropertyValue("--pico-card-background-color").trim() || "#fff";
-  const gap = { color: surface, width: 2 };
+  const gap = { color: cardSurface(), width: 2 };
   const cg = G.chart_genres;
   const stats = Object.fromEntries(G.genres.map((g) => [g.genre, g]));
   // "Other" is one row: the pipeline's totals over the folded-in genres.
@@ -630,7 +633,7 @@ function renderWorld() {
   const withPop = DATA.albums.filter((a) => a.popularity !== null && a.mean !== null);
   const genreOf = (a) => DATA.genres?.album_genre[a.album_id] || "Other";
   const genresShown = DATA.genres ? DATA.genres.chart_genres : ["Other"];
-  const ring = { color: getComputedStyle(document.documentElement).getPropertyValue("--pico-card-background-color").trim() || "#fff", width: 2 };
+  const ring = { color: cardSurface(), width: 2 };
   $("#world-pop-r").textContent = P.pearson_r === null ? "" : `Across the club, ${lean(P.pearson_r, "popular albums score higher", "obscure albums score higher")}.`;
   plot("chart-world-pop", trendTrace(P.trend).concat(genresShown.map((g) => {
     const pts = withPop.filter((a) => genreOf(a) === g);
@@ -726,7 +729,7 @@ function renderLength() {
   $("#length-lede").innerHTML = text;
 
   const pts = DATA.albums.filter((a) => a.duration && a.mean !== null);
-  const ring = { color: getComputedStyle(document.documentElement).getPropertyValue("--pico-card-background-color").trim() || "#fff", width: 2 };
+  const ring = { color: cardSurface(), width: 2 };
   plot("chart-length-scatter", [...trendTrace(L.trend), {
     type: "scatter", mode: "markers",
     x: pts.map((a) => a.duration / 60), y: pts.map((a) => a.mean), albumIds: pts.map((a) => a.album_id),
@@ -776,7 +779,7 @@ function renderTrackLength() {
   $("#track-lede").innerHTML = text;
 
   const pts = DATA.albums.filter((a) => a.duration && a.track_count && a.mean !== null);
-  const ring = { color: getComputedStyle(document.documentElement).getPropertyValue("--pico-card-background-color").trim() || "#fff", width: 2 };
+  const ring = { color: cardSurface(), width: 2 };
   plot("chart-track-scatter", [...trendTrace(T.trend), {
     type: "scatter", mode: "markers",
     x: pts.map((a) => perTrack(a) / 60), y: pts.map((a) => a.mean), albumIds: pts.map((a) => a.album_id),
@@ -1155,7 +1158,7 @@ function renderPredict() {
 }
 
 // ---------------------------------------------------------------------------
-// One album (#album/<id>)
+// One album (/album/<id>)
 // ---------------------------------------------------------------------------
 
 const ordinal = (n) => {
@@ -1225,7 +1228,7 @@ function renderAlbum(id) {
   const parts = ["#album-scores-box", "#album-predict-box", "#album-about", "#album-nav"];
   if (!a || !P) {
     $("#album-hero").innerHTML = "";
-    $("#album-lede").innerHTML = a ? "This album's page arrives with the next data refresh." : "There's no album here. <a href=\"#albums\">See them all.</a>";
+    $("#album-lede").innerHTML = a ? "This album's page arrives with the next data refresh." : "There's no album here. <a href=\"/albums\">See them all.</a>";
     parts.forEach((sel) => ($(sel).closest("article, nav").hidden = true));
     return;
   }

@@ -54,7 +54,7 @@ def load_previous(path: Path | None) -> dict | None:
     try:
         return json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
-        print(f"note: not reusing genres from {path}: {exc}", file=sys.stderr)
+        print(f"note: not reusing lookups from {path}: {exc}", file=sys.stderr)
         return None
 
 
@@ -143,7 +143,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--previous", type=Path, help="last build, to reuse its lookups")
     parser.add_argument("--snapshot", action="append", default=[], metavar="TAB=CSV",
                         help="a local CSV of an anniversary copy, e.g. 'Albums 24-25=old.csv' (with --csv)")
-    parser.add_argument("--no-lookup", "--no-genre-lookup", dest="no_lookup", action="store_true",
+    parser.add_argument("--no-lookup", dest="no_lookup", action="store_true",
                         help="don't call MusicBrainz, Deezer or ListenBrainz")
     args = parser.parse_args(argv)
 

@@ -141,3 +141,9 @@ def test_match_ignores_punctuation_and_case():
     master = sheet_parser.parse_csv(HEADER + "9/1/2024,Bob,Lynyrd Skynyrd,(pronounced 'lĕh-'nérd 'skin-'nérd),1973,80,80,80,,\n")
     copy = sheet_parser.parse_csv(HEADER + "9/1/2024,Bob,Lynard Skynard,Pronounced 'Lĕh-'nérd 'Skin-'nérd,1973,80,80,80,,\n")
     assert revisits.match(master, copy) == {1: 1}
+
+
+def test_match_ignores_accents():
+    master = sheet_parser.parse_csv(HEADER + "9/1/2024,Bob,Björk,Homogénic,1997,80,80,80,,\n")
+    copy = sheet_parser.parse_csv(HEADER + "9/1/2024,Bob,Bjork,Homogenic,1997,80,80,80,,\n")
+    assert revisits.match(master, copy) == {1: 1}
