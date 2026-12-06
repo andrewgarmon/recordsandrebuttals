@@ -18,25 +18,31 @@ Conventions:
 from __future__ import annotations
 
 import math
-import statistics
 from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
-from sheet_parser import Album, ClubData, Review
-
+import core
 import predict
-from albumfacts import LENGTH_BANDS, POPULARITY_BANDS
-from popularity import band as popularity_band
+from albumfacts import LENGTH_BANDS, POPULARITY_BANDS, band
+from core import (  # noqa: F401  (re-exported: tests and older callers use analytics.mean etc.)
+    SCORE_MAX,
+    SCORE_MIN,
+    _fmean,
+    _index,
+    _Index,
+    mean,
+    median,
+    pearson,
+    stdev,
+)
+from sheet_parser import Album, ClubData
 
-SCORE_MAX = 100  # top of the scoring scale; "perfect" scores equal this
-SCORE_MIN = 0
 ROUND_DIGITS = 2
 TOP_N = 25
 BOTTOM_N = 10
 SPREAD_N = 10
 HOT_TAKES_N = 10
-ACTIVE_WINDOW = 10  # members who scored or picked none of the last this-many albums count as inactive
 GENRE_MIN_ALBUMS = 3  # genres with fewer albums fold into "Other" in charts
 GENRE_MAX = 7  # at most this many named genres in charts (+ "Other")
 JOIN_RUN = 3  # a member joined at the first of this many heard albums in a row they scored
@@ -54,43 +60,6 @@ SHARED_TRACK_MIN = 2  # an album page calls out a track this many members named
 # --------------------------------------------------------------------------
 # Small numeric helpers
 # --------------------------------------------------------------------------
-
-
-# Plain float arithmetic: the statistics module's exact-fraction stdev is
-# several times slower, and CPU time is the budget that matters here.
-
-
-def mean(values: Sequence[float]) -> float | None:
-    return math.fsum(values) / len(values) if values else None
-
-
-def median(values: Sequence[float]) -> float | None:
-    return statistics.median(values) if values else None
-
-
-def stdev(values: Sequence[float]) -> float | None:
-    """Sample standard deviation; None with fewer than two values."""
-    n = len(values)
-    if n < 2:
-        return None
-    m = math.fsum(values) / n
-    return math.sqrt(math.fsum((v - m) ** 2 for v in values) / (n - 1))
-
-
-def _fmean(values: Sequence[float]) -> float:
-    return math.fsum(values) / len(values)
-
-
-def pearson(xs: Sequence[float], ys: Sequence[float]) -> float | None:
-    if len(xs) != len(ys) or len(xs) < 2:
-        return None
-    mx, my = _fmean(xs), _fmean(ys)
-    sxx = sum((x - mx) ** 2 for x in xs)
-    syy = sum((y - my) ** 2 for y in ys)
-    if sxx == 0 or syy == 0:
-        return None
-    sxy = sum((x - mx) * (y - my) for x, y in zip(xs, ys))
-    return sxy / math.sqrt(sxx * syy)
 
 
 def trend_line(xs: Sequence[float], ys: Sequence[float], fit_xs: Sequence[float] | None = None) -> dict[str, Any] | None:
@@ -152,50 +121,6 @@ _SCALARS = (float, int, str, bool, type(None))
 # --------------------------------------------------------------------------
 
 
-def _index(data: ClubData) -> "_Index":
-    """The (memoized) index for this ClubData."""
-    idx = data.__dict__.get("_index")
-    if idx is None:
-        idx = data.__dict__["_index"] = _Index(data)
-    return idx
-
-
-class _Index:
-    def __init__(self, data: ClubData):
-        self.albums: dict[int, Album] = {a.album_id: a for a in data.albums}
-        self.reviews = [r for r in data.reviews if r.album_id in self.albums]
-        self.by_album: dict[int, list[Review]] = defaultdict(list)
-        self.by_listener: dict[str, list[Review]] = defaultdict(list)
-        for r in self.reviews:
-            self.by_album[r.album_id].append(r)
-            self.by_listener[r.listener].append(r)
-        # Listeners in sheet order, then anyone who only shows up in reviews.
-        seen = dict.fromkeys(data.listeners)
-        for r in self.reviews:
-            seen.setdefault(r.listener)
-        self.listeners: list[str] = list(seen)
-        self.by_requester: dict[str, list[Album]] = defaultdict(list)
-        for a in data.albums:
-            if a.requester:
-                self.by_requester[a.requester].append(a)
-        self.requesters: list[str] = sorted(
-            {a.requester for a in data.albums if a.requester},
-            key=lambda n: (self.listeners.index(n) if n in self.listeners else len(self.listeners), n),
-        )
-        # Members who neither scored nor picked any of the latest albums
-        # (the upcoming pick included).
-        recent = sorted(self.albums)[-ACTIVE_WINDOW:]
-        seen_lately = {self.albums[aid].requester for aid in recent}
-        seen_lately.update(r.listener for aid in recent for r in self.by_album[aid])
-        self.inactive: list[str] = [l for l in self.listeners if l not in seen_lately]
-
-    def requester_of(self, album_id: int) -> str | None:
-        return self.albums[album_id].requester
-
-    def is_self(self, r: Review) -> bool:
-        return self.requester_of(r.album_id) == r.listener
-
-
 # --------------------------------------------------------------------------
 # Albums
 # --------------------------------------------------------------------------
@@ -222,7 +147,6 @@ def _album_row(idx: _Index, a: Album) -> dict[str, Any]:
         "genre_shares": dict(a.genre_shares),
         "genre_names": list(a.genre_names),
         "subgenres": list(a.subgenres),
-        "fans": a.fans,
         "popularity": a.popularity,
         "popularity_sources": {name: dict(state) for name, state in a.popularity_sources.items()},
         "duration": a.duration,
@@ -819,12 +743,9 @@ def world_comparison(data: ClubData, rows: list[dict[str, Any]]) -> dict[str, An
     def r_or_none(xs: list[float], ys: list[float]) -> float | None:
         return pearson(xs, ys) if len(xs) >= WORLD_MIN_SHARED else None
 
-    def band_of(value: float) -> str:
-        return [label for low, label in POPULARITY_BANDS if value >= low][-1]
-
     bands = []
     for low, label in POPULARITY_BANDS:
-        members = [r for r in pop if band_of(r["popularity"]) == label]
+        members = [r for r in pop if band(r["popularity"], POPULARITY_BANDS) == label]
         means = {str(r["album_id"]): r["mean"] for r in members}
         bands.append(
             {
@@ -941,12 +862,9 @@ def _minutes_breakdown(data: ClubData, rows: list[dict[str, Any]], minutes: dict
     idx = _index(data)
     scored = [r for r in rows if r["album_id"] in minutes and r["mean"] is not None]
 
-    def band_of(m: float) -> str:
-        return [label for low, label in bands_of if m >= low][-1]
-
     bands = []
     for low, label in bands_of:
-        members = [r for r in scored if band_of(minutes[r["album_id"]]) == label]
+        members = [r for r in scored if band(minutes[r["album_id"]], bands_of) == label]
         bands.append({"label": label, "album_count": len(members), "album_mean": mean([r["mean"] for r in members])})
 
     listeners = {}
@@ -1061,7 +979,7 @@ def album_pages(data: ClubData, guesses: Iterable[Mapping[str, Any]] = ()) -> di
             "predicted_actual_mean": mean([r["score"] for r in guessed_reviews]),
             "predicted_count": len(guessed_reviews),
             "shared": shared,
-            "popularity_band": popularity_band(a.popularity) if a.popularity is not None else None,
+            "popularity_band": band(a.popularity, POPULARITY_BANDS) if a.popularity is not None else None,
         }
     return pages
 
@@ -1079,7 +997,7 @@ def build_payload(data: ClubData) -> dict[str, Any]:
         "score_scale": {"min": SCORE_MIN, "max": SCORE_MAX},
         "listeners": idx.listeners,
         "inactive_listeners": idx.inactive,
-        "active_window": ACTIVE_WINDOW,
+        "active_window": core.ACTIVE_WINDOW,
         "requesters": idx.requesters,
         "overview": overview(data, rows),
         "albums": rows,

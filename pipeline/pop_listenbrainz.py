@@ -40,13 +40,6 @@ def listenbrainz_listeners(mbids: list[str], post_json) -> dict[str, int]:
     return out
 
 
-def legacy_state(row: dict[str, Any]) -> dict[str, Any] | None:
-    """State from a payload row written before popularity had sources."""
-    if row.get("listeners_checked") and isinstance(row.get("release_groups"), list):
-        return {"value": row.get("listeners"), "checked": row["listeners_checked"], "release_groups": list(row["release_groups"])}
-    return None
-
-
 def update(albums, previous: dict[int, dict[str, Any]], *, http, today: date, pause) -> dict[int, dict[str, Any]]:
     stale_before = (today - timedelta(days=REFRESH_DAYS)).isoformat()
     mb_get = lookups.with_retries(http.get_json, pause) if http is not None else None

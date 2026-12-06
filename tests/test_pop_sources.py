@@ -6,6 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
+import albumfacts
 import pop_deezer
 import pop_listenbrainz
 import pop_sources
@@ -80,7 +81,7 @@ def test_zero_weight_drops_a_source():
 
 
 def test_bands_split_into_quarters():
-    assert [popularity.band(v) for v in (0, 24.9, 25, 50, 75)] == ["Deep cuts", "Deep cuts", "Under the radar", "Well known", "Massive"]
+    assert [albumfacts.band(v, popularity.POPULARITY_BANDS) for v in (0, 24.9, 25, 50, 75)] == ["Deep cuts", "Deep cuts", "Under the radar", "Well known", "Massive"]
 
 
 # -- the registry -------------------------------------------------------------
@@ -113,14 +114,6 @@ def test_attach_reads_each_sources_previous_state(monkeypatch):
     previous = {"albums": [{"artist": "Nas", "album": "Illmatic", "popularity_sources": {"x": {"value": 7}}}]}
     data, _ = pop_sources.attach(ClubData(albums=[Album(1, "Nas", "Illmatic")]), previous, http=None)
     assert seen == {1: {"value": 7}} and data.albums[0].popularity_sources == {"x": {"value": 7}}
-
-
-def test_attach_reads_listenbrainz_rows_from_before_sources():
-    row = {"artist": "Nas", "album": "Illmatic", "listeners": 100, "listeners_checked": "2026-12-01", "release_groups": ["rg1"]}
-    data, _ = pop_sources.attach(ClubData(albums=[Album(1, "Nas", "Illmatic")]), {"albums": [row]}, http=None)
-    assert data.albums[0].popularity_sources["listenbrainz"] == {"value": 100, "checked": "2026-12-01", "release_groups": ["rg1"]}
-    # Last.fm-era rows (no release groups) don't count: those albums get matched again.
-    assert pop_listenbrainz.legacy_state({"listeners": None, "listeners_checked": "2026-12-01"}) is None
 
 
 # -- ListenBrainz -------------------------------------------------------------

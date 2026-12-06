@@ -28,7 +28,7 @@ def fake_api(routes):
 
 DEEZER = {
     "search/album": {"data": [{"id": 9, "title": "Illmatic", "artist": {"name": "Nas"}}]},
-    "api.deezer.com/album/9": {"fans": 123456, "duration": 2390, "nb_tracks": 10},
+    "api.deezer.com/album/9": {"duration": 2390, "nb_tracks": 10},
 }
 MB_SEARCH = {"release-groups": [
     {"id": "x", "title": "Illmatic XX", "artist-credit": [{"name": "Nas"}]},
@@ -38,10 +38,10 @@ MB_DETAIL = {"rating": {"value": 4.5, "votes-count": 12}}
 no_pause = lambda s: None  # noqa: E731
 
 
-def test_lookup_fans_and_rating():
+def test_lookup_length_and_rating():
     api = fake_api({**DEEZER, "release-group/?": MB_SEARCH, "release-group/rg1": MB_DETAIL})
     out = world.lookup("Nas", "Illmatic", api, no_pause)
-    assert out == {"fans": 123456, "duration": 2390, "track_count": 10, "community": 90.0,
+    assert out == {"duration": 2390, "track_count": 10, "community": 90.0,
                    "community_votes": 12, "complete": True, "mb_failed": False}
     assert "releasegroup%3A%28Illmatic%29+AND+artist%3A%28Nas%29" in api.calls[2]
 
@@ -70,7 +70,7 @@ def test_failed_lookup_is_retried_next_run():
     api = fake_api({**DEEZER, "musicbrainz": busy})
     out = world.attach_world(ClubData(albums=[Album(1, "Nas", "Illmatic")]), get_json=api, pause=no_pause)
     a = out.albums[0]
-    assert a.fans == 123456 and a.world_checked is None  # not stamped, so looked up again
+    assert a.duration == 2390 and a.world_checked is None  # not stamped, so looked up again
 
 
 def test_gives_up_on_musicbrainz_after_repeated_failures():
@@ -88,23 +88,23 @@ def test_cache_reuse_refresh_and_cap(monkeypatch):
     today = date(2026, 6, 30)
     albums = [Album(i, f"a{i}", f"b{i}") for i in range(1, 5)]
     cache = world.cache_from_payload({"albums": [
-        {"artist": "a1", "album": "b1", "fans": 5, "world_checked": "2026-06-20"},  # fresh
-        {"artist": "a2", "album": "b2", "fans": 6, "world_checked": "2026-01-01"},  # stale
-        {"artist": "a3", "album": "b3", "fans": 7, "world_checked": "2026-01-01"},  # stale, over the cap
+        {"artist": "a1", "album": "b1", "duration": 5, "world_checked": "2026-06-20"},  # fresh
+        {"artist": "a2", "album": "b2", "duration": 6, "world_checked": "2026-01-01"},  # stale
+        {"artist": "a3", "album": "b3", "duration": 7, "world_checked": "2026-01-01"},  # stale, over the cap
     ]})
     looked = []
     monkeypatch.setattr(world, "lookup", lambda artist, album, g, p, musicbrainz: looked.append(artist) or
-                        {"fans": 99, "community": None, "community_votes": 0, "complete": True, "mb_failed": False})
+                        {"duration": 99, "community": None, "community_votes": 0, "complete": True, "mb_failed": False})
     out = world.attach_world(ClubData(albums=albums), cache=cache, get_json=object(), today=today, pause=no_pause)
     assert looked == ["a2", "a4"]  # one stale refresh, plus the new album
-    assert [a.fans for a in out.albums] == [5, 99, 7, 99]
+    assert [a.duration for a in out.albums] == [5, 99, 7, 99]
     assert out.albums[1].world_checked == "2026-06-30" and out.albums[2].world_checked == "2026-01-01"
 
 
 def test_no_lookup_keeps_cached_values():
-    cache = world.cache_from_payload({"albums": [{"artist": "a", "album": "b", "fans": 5, "community": 80, "community_votes": 9, "world_checked": "2020-01-01"}]})
+    cache = world.cache_from_payload({"albums": [{"artist": "a", "album": "b", "duration": 5, "community": 80, "community_votes": 9, "world_checked": "2020-01-01"}]})
     a = world.attach_world(ClubData(albums=[Album(1, "a", "b")]), cache=cache, get_json=None).albums[0]
-    assert (a.fans, a.community, a.community_votes) == (5, 80, 9)
+    assert (a.duration, a.community, a.community_votes) == (5, 80, 9)
 
 
 # --------------------------------------------------------------------------
@@ -197,6 +197,6 @@ def test_candidate_rank_prefers_the_standard_album(candidates, expected):
 def test_no_length_from_a_deluxe_only_match():
     api = fake_api({
         "search/album": {"data": [{"id": 5, "title": "Blizzard Of Ozz (40th Anniversary Expanded Edition)", "artist": {"name": "Ozzy Osbourne"}, "record_type": "album"}]},
-        "api.deezer.com/album/5": {"title": "Blizzard Of Ozz (40th Anniversary Expanded Edition)", "fans": 50000, "duration": 5570, "nb_tracks": 19},
+        "api.deezer.com/album/5": {"title": "Blizzard Of Ozz (40th Anniversary Expanded Edition)", "duration": 50000, "duration": 5570, "nb_tracks": 19},
     })
-    assert world.deezer_facts("Ozzy Osbourne", "Blizzard of Ozz", api) == {"fans": 50000, "duration": None, "track_count": None}
+    assert world.deezer_facts("Ozzy Osbourne", "Blizzard of Ozz", api) == {"duration": 50000, "duration": None, "track_count": None}

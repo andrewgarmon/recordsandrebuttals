@@ -9,7 +9,7 @@ Outside facts, looked up in the GitHub Action (never the Worker):
   votes, so stats only use ratings with at least MIN_VOTES votes.
 
 The previous build's values are reused and each album is re-checked after
-REFRESH_DAYS, since fan counts and ratings drift slowly. A full lookup is
+REFRESH_DAYS, since ratings drift slowly. A full lookup is
 about 3 requests per album; MusicBrainz allows one request per second.
 """
 
@@ -34,15 +34,13 @@ RATING_SCALE = 20  # MusicBrainz stars are 0-5; the club scores 0-100
 
 
 def deezer_facts(artist: str, album: str, get_json) -> dict[str, int | None]:
-    """Fans, total running time (seconds) and track count from Deezer.
+    """Total running time (seconds) and track count from Deezer.
 
     Length is left out when the only match is a deluxe/anniversary/live
     edition, whose bonus tracks would overstate it."""
     detail = lookups.deezer_album(artist, album, get_json) or {}
-    fans = detail.get("fans")
     duration, track_count = albumfacts.deezer_length(detail, album)
     return {
-        "fans": int(fans) if isinstance(fans, (int, float)) and fans > 0 else None,
         "duration": duration,
         "track_count": track_count,
     }
@@ -64,10 +62,10 @@ def musicbrainz_rating(artist: str, album: str, get_json, pause=time.sleep) -> t
 def lookup(
     artist: str, album: str, get_json=lookups.http_get_json, pause=time.sleep, *, musicbrainz: bool = True
 ) -> dict[str, Any]:
-    """Fans and community rating. ``complete`` is False if a source failed
+    """Length and community rating. ``complete`` is False if a source failed
     (or was skipped); ``mb_failed`` says whether MusicBrainz was the one."""
     out: dict[str, Any] = {
-        "fans": None, "duration": None, "track_count": None,
+        "duration": None, "track_count": None,
         "community": None, "community_votes": 0, "complete": True, "mb_failed": False,
     }
     if not musicbrainz:
@@ -91,7 +89,6 @@ def cache_from_payload(payload: dict | None) -> dict[str, dict[str, Any]]:
     for row in (payload or {}).get("albums") or []:
         if isinstance(row, dict) and row.get("world_checked") and row.get("artist") and row.get("album"):
             cache[lookups.album_key(row["artist"], row["album"])] = {
-                "fans": row.get("fans"),
                 "duration": row.get("duration"),
                 "track_count": row.get("track_count"),
                 "community": row.get("community"),
@@ -109,7 +106,7 @@ def attach_world(
     today: date | None = None,
     pause=time.sleep,
 ) -> ClubData:
-    """A copy of ``data`` with fans and community ratings filled in.
+    """A copy of ``data`` with length and community ratings filled in.
 
     Cached values younger than REFRESH_DAYS are reused. When ``get_json`` is
     given, new albums are looked up, and up to MAX_REFRESHES stale ones.
@@ -144,7 +141,6 @@ def attach_world(
         albums.append(
             replace(
                 a,
-                fans=info.get("fans"),
                 duration=info.get("duration"),
                 track_count=info.get("track_count"),
                 community=info.get("community"),
@@ -153,5 +149,5 @@ def attach_world(
             )
         )
     if looked_up:
-        print(f"looked up fans and community ratings for {looked_up} album(s)")
+        print(f"looked up length and community ratings for {looked_up} album(s)")
     return replace(data, albums=albums)

@@ -70,6 +70,3 @@ def build_scale(raws: list[Mapping[str, float | None]], weights: Mapping[str, fl
     scale["combined"] = sorted(c for c in (combined(r, scale) for r in raws) if c is not None)
     return scale
 
-
-def band(value: float) -> str:
-    return [label for low, label in POPULARITY_BANDS if value >= low][-1]

@@ -34,6 +34,7 @@ GENRES_PER_ALBUM = 2  # genres the Predict model looks at
 
 
 def band(value: float, bands: tuple[tuple[float, str], ...]) -> str:
+    """The label of the last band whose lower bound ``value`` reaches."""
     return [label for low, label in bands if value >= low][-1]
 
 

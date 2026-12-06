@@ -3,8 +3,7 @@
 Each source is a module with NAME, LABEL and
 ``update(albums, previous, *, http, today, pause) -> {album_id: state}``,
 where ``previous`` is the last build's state for each album and every state
-holds the raw number as "value" (plus whatever the source caches). A source
-may also have ``legacy_state(row)`` to read rows from before it had state.
+holds the raw number as "value" (plus whatever the source caches).
 
 To add a source, write its module and list it in SOURCES; to drop one or
 change how much it counts, edit SOURCES. Nothing else needs to change: the
@@ -47,10 +46,7 @@ def _previous(rows: dict[str, dict], album, module) -> dict[str, Any] | None:
     if not row:
         return None
     state = (row.get("popularity_sources") or {}).get(module.NAME)
-    if isinstance(state, dict):
-        return state
-    legacy = getattr(module, "legacy_state", None)
-    return legacy(row) if legacy else None
+    return state if isinstance(state, dict) else None
 
 
 def attach(

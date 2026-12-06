@@ -4,6 +4,7 @@ import math
 import pytest
 
 import analytics
+import core
 from sheet_parser import Album, ClubData, Review
 
 # Fixture recap (0-100 scale), album_id: requester -> scores
@@ -230,10 +231,10 @@ def test_superlatives_name_an_active_winner_too(club):
 def test_inactive_members(club, monkeypatch):
     # Albums 1-5 in the fixture; the latest two are Alice's no-artist row
     # (everyone scored) and Bob's OK Computer (Carol left it blank).
-    monkeypatch.setattr(analytics, "ACTIVE_WINDOW", 1)
+    monkeypatch.setattr(core, "ACTIVE_WINDOW", 1)
     club.__dict__.pop("_index", None)
     assert analytics.build_payload(club)["inactive_listeners"] == ["Carol"]
-    monkeypatch.setattr(analytics, "ACTIVE_WINDOW", 2)
+    monkeypatch.setattr(core, "ACTIVE_WINDOW", 2)
     club.__dict__.pop("_index", None)
     payload = analytics.build_payload(club)
     assert payload["inactive_listeners"] == []
@@ -243,7 +244,7 @@ def test_inactive_members(club, monkeypatch):
 def test_picking_counts_as_active(club, monkeypatch):
     # Nobody has scored the latest album yet, but its requester is active.
     club.reviews = [r for r in club.reviews if r.album_id != max(a.album_id for a in club.albums)]
-    monkeypatch.setattr(analytics, "ACTIVE_WINDOW", 1)
+    monkeypatch.setattr(core, "ACTIVE_WINDOW", 1)
     club.__dict__.pop("_index", None)
     assert analytics.build_payload(club)["inactive_listeners"] == ["Alice", "Carol"]
 
