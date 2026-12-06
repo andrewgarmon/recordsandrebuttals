@@ -31,14 +31,19 @@ Rock
       Post-Punk Revival
       Indie Surf
       Midwest Emo
+      @Garage Rock Revival
     Britpop
+    Jangle Pop
+    Emo-Pop
     Shimokita-kei
   [[Pop Rock]]
     @Britpop
     Soft Rock
     Piano Rock
+    @Jangle Pop
   Garage Rock
     Garage Psych
+    Garage Rock Revival
   Surf Music | Surf Rock | Surf
     Surf Punk
     @Indie Surf
@@ -58,6 +63,8 @@ Rock
   Folk Rock
   Emo
     @Midwest Emo
+    @Emo-Pop
+  Jazz-Rock
   Post-Punk
     @Post-Punk Revival
     Gothic Rock
@@ -85,11 +92,15 @@ Hip Hop | Rap/Hip Hop | Hip-Hop/Rap | Rap
   Instrumental Hip Hop
   Pop Rap
   Dirty South
+  Jazz Rap
+  Abstract Hip Hop
+  G-Funk
   Hardcore Hip Hop
     Mid-School Hip Hop
     Horrorcore
     Gangsta Rap
       Mafioso Rap
+      Coke Rap
   Houston Sound
   Latin Rap
   Political Hip Hop
@@ -98,6 +109,10 @@ Pop
   Art Pop
   Indie Pop
     Bedroom Pop
+    Chamber Pop
+  Baroque Pop
+  City Pop
+  Electropop
   Psychedelic Pop
   Pop Soul
   @Dance-Pop
@@ -112,8 +127,10 @@ Pop
 R&B / Soul / Funk | R&B | R&B/Soul | Soul & Funk | Rhythm & Blues | Rhythm and Blues
   Contemporary R&B
     Alternative R&B
+    Trap Soul
   Soul
     Progressive Soul
+    Neo-Soul
     @Psychedelic Soul
     @Pop Soul
 
@@ -127,15 +144,19 @@ Dance
 
 Jazz
   Vocal Jazz
+  Smooth Jazz
   Cool Jazz
   West Coast Jazz
 
 Blues
   @Punk Blues
+  Electric Blues
+    Chicago Blues
 
 Folk
   Contemporary Folk
     @Country Folk
+    Indie Folk
     @Folk Pop
 
 Regional Music | World | Worldwide | International
@@ -176,5 +197,6 @@ Psychedelia
 
 Electronic
   Indietronica
+  @Electropop
 
 Singer-Songwriter | Singer & Songwriter | Singer/Songwriter
