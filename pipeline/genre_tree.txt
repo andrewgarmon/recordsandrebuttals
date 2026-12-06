@@ -27,6 +27,7 @@ Rock
       Noise Pop
       Post-Punk Revival
       Garage Rock Revival
+      Indie Surf
     Britpop
       Post-Britpop
     Grunge
@@ -57,12 +58,16 @@ Rock
   Country Rock
   Garage Rock
     Garage Rock Revival
-  Surf Rock | Surf
+    Garage Psych
+  Surf Music | Surf Rock | Surf
+    Surf Punk
+    Indie Surf
   Jazz Rock
   Latin Rock
   Reggae Rock
   Funk Rock
   Rap Rock
+    Rap Metal
   Comedy Rock
   Dance-Rock
   Acoustic Rock
@@ -72,12 +77,14 @@ Rock
   Psychedelic Rock
     Space Rock
       Space Rock Revival
+    Garage Psych
   Punk Blues
 
 Punk | Punk / Post-Punk / Hardcore
   Punk Rock
     Pop Punk
     Skate Punk
+    Surf Punk
     Ska Punk
     Alternative Punk
   Proto-Punk
@@ -142,8 +149,6 @@ Hip Hop | Rap/Hip Hop | Hip-Hop/Rap | Rap
   Houston Sound
   Latin Rap
   Political Hip Hop
-  Rap Rock
-    Rap Metal
 
 Pop
   Indie Pop
@@ -170,6 +175,7 @@ Pop
   Traditional Pop
     Standards
   French Pop
+  Pop Reggae
 
 R&B / Soul / Funk | R&B | R&B/Soul | Soul & Funk | Rhythm & Blues | Rhythm and Blues
   Contemporary R&B
@@ -250,26 +256,17 @@ Country
   Outlaw Country
   Bluegrass
   Progressive Country
+  Country Folk
   Americana
   Country Rock
 
 Folk
   Contemporary Folk
     Indie Folk
+    Country Folk
   Folk Rock
   Folk Pop
   Americana
-
-Reggae | Reggae / Ska / Dancehall
-  Ska
-    Third Wave Ska
-      Ska Punk
-    2 Tone
-  Dub
-  Dancehall
-  Roots Reggae
-  Lovers Rock
-  Reggae Rock
 
 Regional Music | World | Worldwide | International
   Latin | Latin Music
@@ -286,6 +283,20 @@ Regional Music | World | Worldwide | International
   European Music
     Chanson
       Nouvelle chanson française
+  Caribbean Music
+    Jamaican Music
+      [[Reggae / Ska / Dancehall]]
+        Reggae
+          Pop Reggae
+          Roots Reggae
+          Lovers Rock
+          Dub
+          Reggae Rock
+        Ska
+          Third Wave Ska
+            Ska Punk
+          2 Tone
+        Dancehall
   African | African Music
     Afrobeat
     Jùjú | Juju

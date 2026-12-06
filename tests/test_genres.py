@@ -32,7 +32,7 @@ PLACE = albumfacts.make_placer(genre_tree.load_tree().places())  # the repo's tr
     ("hip hop", ["Hip Hop"]), ("jazz rap", ["Hip Hop", "Jazz"]), ("trap", ["Hip Hop"]), ("trip hop", ["Electronic"]),
     ("indie rock", ["Indie Rock"]), ("slacker rock", ["Indie Rock"]), ("britpop", ["Alternative Rock"]),
     ("post-grunge", ["Alternative Rock"]), ("post-punk", ["Punk"]), ("emo", ["Punk"]), ("midwest emo", ["Punk"]),
-    ("ska punk", ["Punk", "Reggae"]), ("ska", ["Reggae"]), ("uk garage", ["Dance"]), ("garage rock", ["Rock"]),
+    ("ska punk", ["Punk", "Reggae / Ska / Dancehall"]), ("ska", ["Reggae / Ska / Dancehall"]), ("uk garage", ["Dance"]), ("garage rock", ["Rock"]),
     ("jangle pop", ["Rock", "Pop"]), ("indie pop", ["Pop"]), ("synth-pop", ["Pop", "Electronic"]),
     ("indie folk", ["Folk"]), ("folk rock", ["Rock", "Folk"]), ("singer-songwriter", ["Singer-Songwriter"]),
     ("chicago blues", ["Blues"]), ("blues rock", ["Rock", "Blues"]), ("contemporary r&b", ["R&B / Soul / Funk"]),
@@ -68,7 +68,7 @@ def test_rank_genres_weighs_votes():
     assert albumfacts.rank_genres(tags(soul=11, funk=4, smooth_soul=2, psychedelic_rock=1), None, PLACE) == ["R&B / Soul / Funk"]
     assert albumfacts.rank_genres([], None, PLACE) == []
     # A genre under two top levels splits its votes; names the tree doesn't list don't count.
-    assert albumfacts.vote_shares(tags(ska_punk=4, phonk=9), PLACE) == ({"Punk": 0.5, "Reggae": 0.5}, 4)
+    assert albumfacts.vote_shares(tags(ska_punk=4, phonk=9), PLACE) == ({"Punk": 0.5, "Reggae / Ska / Dancehall": 0.5}, 4)
 
 
 def genre_club():
