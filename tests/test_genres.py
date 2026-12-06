@@ -23,29 +23,61 @@ def tags(**counts):
     return [{"name": name.replace("_", " "), "count": n} for name, n in counts.items()]
 
 
-PLACE = albumfacts.make_placer(genre_tree.load_tree().places())  # the repo's tree
+# A small tree of its own, so these don't change as genre_tree.txt does.
+TREE = genre_tree.parse_tree("""\
+Rock
+  [[Alternative Rock]] | Alternative
+    [[Indie Rock]]
+      Slacker Rock
+  [[Pop Rock]]
+    Jangle Pop
+  Psychedelic Rock
+Pop
+  @Pop Rock
+Punk
+  Punk Rock
+    Ska Punk
+Metal
+  Heavy Metal
+Hip Hop | Rap
+  Jazz Rap
+Jazz
+  @Jazz Rap
+R&B / Soul / Funk | R&B
+  Soul
+Psychedelia
+  @Psychedelic Rock
+Regional Music
+  Hispanic Music
+    Reggaeton
+  African
+    Jùjú
+  Caribbean Music
+    [[Reggae / Ska / Dancehall]]
+      Ska
+        @Ska Punk
+""")
+PLACE = albumfacts.make_placer(TREE.places())
 
 
 @pytest.mark.parametrize("name, expected", [
     # Names the tree lists walk up to their top level.
-    ("heavy metal", ["Metal"]), ("thrash metal", ["Metal"]), ("nu metal", ["Metal"]),
-    ("hip hop", ["Hip Hop"]), ("jazz rap", ["Hip Hop", "Jazz"]), ("trap", ["Hip Hop"]), ("trip hop", ["Electronic"]),
-    ("indie rock", ["Indie Rock"]), ("slacker rock", ["Indie Rock"]), ("britpop", ["Alternative Rock"]),
-    ("post-grunge", ["Alternative Rock"]), ("post-punk", ["Punk"]), ("emo", ["Punk"]), ("midwest emo", ["Punk"]),
-    ("ska punk", ["Punk", "Reggae / Ska / Dancehall"]), ("ska", ["Reggae / Ska / Dancehall"]), ("uk garage", ["Dance"]), ("garage rock", ["Rock"]),
-    ("jangle pop", ["Pop Rock"]), ("pop rock", ["Pop Rock"]), ("indie pop", ["Pop"]), ("synth-pop", ["Pop", "Electronic"]),
-    ("indie folk", ["Folk"]), ("folk rock", ["Rock", "Folk"]), ("singer-songwriter", ["Singer-Songwriter"]),
-    ("chicago blues", ["Blues"]), ("blues rock", ["Rock", "Blues"]), ("contemporary r&b", ["R&B / Soul / Funk"]),
-    ("soul", ["R&B / Soul / Funk"]), ("disco", ["Dance"]), ("psychedelic rock", ["Rock", "Psychedelia"]),
-    ("jùjú", ["Regional Music"]), ("afrobeat", ["Regional Music"]), ("reggaeton", ["Regional Music"]),
-    ("new wave", ["Rock"]), ("Hip Hop", ["Hip Hop"]), ("R&B", ["R&B / Soul / Funk"]), ("Electro", ["Electronic"]),
-    ("Alternative", ["Alternative Rock"]), ("Latin Music", ["Regional Music"]),
+    ("heavy metal", ["Metal"]), ("hip hop", ["Hip Hop"]), ("Rap", ["Hip Hop"]), ("R&B", ["R&B / Soul / Funk"]),
+    ("indie rock", ["Indie Rock"]), ("slacker rock", ["Indie Rock"]), ("Alternative", ["Alternative Rock"]),
+    ("jazz rap", ["Hip Hop", "Jazz"]), ("psychedelic rock", ["Rock", "Psychedelia"]),  # two parents
+    ("ska punk", ["Punk", "Reggae / Ska / Dancehall"]), ("ska", ["Reggae / Ska / Dancehall"]),
+    ("jangle pop", ["Pop Rock"]), ("pop rock", ["Pop Rock"]), ("soul", ["R&B / Soul / Funk"]),
     ("Reggaetón", ["Regional Music"]), ("juju", ["Regional Music"]),  # accents don't count
     # Names it doesn't list place nowhere: no guessing.
     ("phonk", []), ("goregrind", []), ("lo-fi indie", []), ("demo", []),
 ])
 def test_place(name, expected):
     assert PLACE(name) == expected
+
+
+def test_every_genre_in_the_repo_tree_places():
+    tree = genre_tree.load_tree()
+    assert tree.genres and all(tree.tops(g.name) for g in tree.genres.values())
 
 
 def test_without_a_tree_nothing_places():
@@ -62,10 +94,10 @@ def test_musicbrainz_rejects_a_shorter_namesake():
 
 def test_rank_genres_weighs_votes():
     # Jagged Little Pill: "rock" is a catch-all, so the specific tags win.
-    jlp = tags(rock=14, alternative_rock=13, post_grunge=8, pop_rock=6, pop=4, singer_songwriter=2)
+    jlp = tags(rock=14, alternative_rock=13, indie_rock=4, pop_rock=6, pop=4)
     assert albumfacts.rank_genres(jlp, None, PLACE)[0] == "Alternative Rock"
     # Secondary genres need MIN_SHARE of the votes.
-    assert albumfacts.rank_genres(tags(soul=11, funk=4, smooth_soul=2, psychedelic_rock=1), None, PLACE) == ["R&B / Soul / Funk"]
+    assert albumfacts.rank_genres(tags(soul=11, rap=2, psychedelic_rock=1), None, PLACE) == ["R&B / Soul / Funk"]
     assert albumfacts.rank_genres([], None, PLACE) == []
     # A genre under two top levels splits its votes; names the tree doesn't list don't count.
     assert albumfacts.vote_shares(tags(ska_punk=4, phonk=9), PLACE) == ({"Punk": 0.5, "Reggae / Ska / Dancehall": 0.5}, 4)

@@ -90,6 +90,4 @@ def test_bad_trees(text, problem):
 def test_repo_tree():
     tree = genre_tree.load_tree()
     assert {"Rock", "Alternative Rock", "Indie Rock", "Punk", "Hip Hop", "Metal", "Pop", "R&B / Soul / Funk"} <= set(tree.top_levels())
-    assert tree.tops("Shoegaze") == ["Alternative Rock"]
-    assert tree.tops("Post-Punk Revival") == ["Indie Rock", "Punk"]
-    assert tree.tops("Boom Bap") == ["Hip Hop"]
+    assert tree.tops("Slacker Rock") == ["Indie Rock"]
