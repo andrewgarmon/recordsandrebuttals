@@ -31,9 +31,10 @@ SOURCES = [  # (module, weight)
     (pop_deezer, 1.0),
 ]
 
-def default_http() -> SimpleNamespace:
-    """The real network calls (looked up when called, so tests can swap them)."""
-    return SimpleNamespace(get_json=lookups.http_get_json, post_json=lookups.http_post_json)
+def default_http(get_json: lookups.GetJson | None = None) -> SimpleNamespace:
+    """The real network calls (looked up when called, so tests can swap them).
+    ``get_json`` replaces the GET, e.g. with the build's per-run cache."""
+    return SimpleNamespace(get_json=get_json or lookups.http_get_json, post_json=lookups.http_post_json)
 
 
 def describe() -> list[dict[str, Any]]:

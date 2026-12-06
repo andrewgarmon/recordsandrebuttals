@@ -103,3 +103,46 @@ def test_missing_previous_build_is_fine(tmp_path, raw_csv):
     out = tmp_path / "club-data.json"
     args = ["--csv", str(src), "--out", str(out), "--previous", str(tmp_path / "nope.json"), "--no-lookup"]
     assert build_data.main(args) == 0
+
+
+def test_per_run_cache_asks_once_and_never_keeps_failures():
+    import lookups
+
+    calls, answers = [], {"a": {"x": [1]}}
+
+    def get(url):
+        calls.append(url)
+        if url == "bad":
+            raise OSError("down")
+        return answers[url]
+
+    cached = lookups.per_run_cache(get)
+    first = cached("a")
+    first["x"].append(2)  # a caller changing its copy doesn't change the next one
+    assert cached("a") == {"x": [1]} and calls == ["a"]
+    for _ in range(2):
+        with pytest.raises(OSError):
+            cached("bad")
+    assert calls == ["a", "bad", "bad"]
+    assert lookups.per_run_cache(get)("a") and calls[-1] == "a"  # a new run starts empty
+
+
+def test_build_asks_each_url_once(raw_csv, monkeypatch):
+    import lookups
+    import pop_deezer
+    import spelling
+    import world
+
+    calls = []
+
+    def get(url):
+        calls.append(url)
+        return {"data": []} if "deezer" in url else {"release-groups": []}
+
+    monkeypatch.setattr(lookups, "http_get_json", get)
+    monkeypatch.setattr(lookups, "http_post_json", lambda url, body: [])
+    for module, name in ((lookups, "MB_PAUSE"), (world, "MB_PAUSE"), (pop_deezer, "PAUSE"), (spelling, "PAUSE")):
+        monkeypatch.setattr(module, name, 0)
+    build_data.build(raw_csv, today=date(2026, 12, 1))
+    deezer = [u for u in calls if "deezer" in u]
+    assert deezer and len(calls) == len(set(calls))

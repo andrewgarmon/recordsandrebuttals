@@ -28,14 +28,17 @@ from albumfacts import LENGTH_BANDS, POPULARITY_BANDS, band
 from core import (  # noqa: F401  (re-exported: tests and older callers use analytics.mean etc.)
     SCORE_MAX,
     SCORE_MIN,
+    _argbest,
     _fmean,
     _index,
     _Index,
+    _pick,
     mean,
     median,
     pearson,
     stdev,
 )
+from genre_stats import genre_breakdown
 from sheet_parser import Album, ClubData
 
 ROUND_DIGITS = 2
@@ -43,17 +46,12 @@ TOP_N = 25
 BOTTOM_N = 10
 SPREAD_N = 10
 HOT_TAKES_N = 10
-GENRE_MIN_ALBUMS = 3  # genres with fewer albums fold into "Other" in charts
-GENRE_MAX = 7  # at most this many named genres in charts (+ "Other")
 JOIN_RUN = 3  # a member joined at the first of this many heard albums in a row they scored
-GENRE_MIN_REVIEWS = 3  # a listener's favorite genre needs this many of their scores
-OTHER = "Other"
 WORLD_MIN_VOTES = 5  # MusicBrainz ratings with fewer votes are too noisy to compare
 WORLD_MIN_SHARED = 8  # albums needed before a correlation means anything
 WORLD_GAPS_N = 8
 # Band definitions live in src/albumfacts.py, shared with the Worker's live lookup.
 DEEP_CUT_BELOW = POPULARITY_BANDS[1][0]  # "deep cuts" in the picker stats
-UNKNOWN = "Unknown"
 SHARED_TRACK_MIN = 2  # an album page calls out a track this many members named
 
 
@@ -79,24 +77,6 @@ def trend_line(xs: Sequence[float], ys: Sequence[float], fit_xs: Sequence[float]
     lo, hi = min(range(len(fx)), key=fx.__getitem__), max(range(len(fx)), key=fx.__getitem__)
     at = lambda i: my + slope * (fx[i] - mx)  # noqa: E731
     return {"x": [xs[lo], xs[hi]], "y": [at(lo), at(hi)]}
-
-
-def _argbest(items: dict[str, float], *, highest: bool) -> list[str]:
-    """All keys tied for the highest (or lowest) value."""
-    if not items:
-        return []
-    best = max(items.values()) if highest else min(items.values())
-    return sorted(k for k, v in items.items() if v == best)
-
-
-def _pick(values: dict[str, float], *, highest: bool, key: str = "listeners", inactive: Iterable[str] | None = None) -> dict[str, Any]:
-    """The names tied for best and their value. With `inactive`, also the
-    winner among everyone else under "active", for the site's active-only view."""
-    names = _argbest(values, highest=highest)
-    out: dict[str, Any] = {key: names, "value": values[names[0]] if names else None}
-    if inactive is not None:
-        out["active"] = _pick({k: v for k, v in values.items() if k not in set(inactive)}, highest=highest, key=key)
-    return out
 
 
 def round_floats(obj: Any, digits: int = ROUND_DIGITS) -> Any:
@@ -547,182 +527,8 @@ def hot_takes(data: ClubData, n: int = HOT_TAKES_N) -> list[dict[str, Any]]:
 
 
 # --------------------------------------------------------------------------
-# Payload
+# The world, and album length
 # --------------------------------------------------------------------------
-
-
-def _wmean(pairs: Iterable[tuple[float, float]]) -> float | None:
-    """The mean of (value, weight) pairs; None with no weight."""
-    pairs = list(pairs)
-    total = sum(w for _, w in pairs)
-    return sum(v * w for v, w in pairs) / total if total else None
-
-
-def _add(counts: dict[str, float], key: str, w: float) -> None:
-    counts[key] = round(counts.get(key, 0) + w, 4)  # shares are halves and quarters; keep float noise out
-
-
-def genre_breakdown(data: ClubData, rows: list[dict[str, Any]]) -> dict[str, Any]:
-    """Genre stats, by each album's primary genre, in fractions.
-
-    An album counts toward each top level by its primary genre's share of it
-    (``genre_shares``): a Pop Rock album is half Pop, half Rock, so counts
-    can be fractional and every average weighs each album by its share.
-    ``genres`` lists every top level with a share (plus "Unknown" for albums
-    with none). Charts use ``chart_genres``: the biggest few, with the rest
-    folded into "Other" (whose stats are ``other``). Listener tastes exclude
-    self-scores, like the other reception stats, since people tend to pick
-    (and rate) their own genres.
-    """
-    idx = _index(data)
-    shares = {r["album_id"]: dict(r["genre_shares"]) or {UNKNOWN: 1.0} for r in rows}
-
-    def stats(g: str, ms: list[tuple[dict[str, Any], float]]) -> dict[str, Any]:
-        scores = [(rv.score, w) for m, w in ms for rv in idx.by_album.get(m["album_id"], [])]
-        means = {str(m["album_id"]): m["mean"] for m, _ in ms if m["mean"] is not None}
-        count = round(sum(w for _, w in ms), 4)
-        requesters: dict[str, float] = {}
-        for m, w in ms:
-            if m["requester"]:
-                _add(requesters, m["requester"], w)
-        return {
-            "genre": g,
-            "album_count": count,
-            "review_count": round(sum(w for _, w in scores), 4),
-            "share": count / len(rows) if rows else None,
-            "mean": _wmean(scores),
-            "album_mean": _wmean((m["mean"], w) for m, w in ms if m["mean"] is not None),
-            # how much listeners disagree on a typical album of this genre
-            "avg_album_stdev": _wmean((m["stdev"], w) for m, w in ms if m["stdev"] is not None),
-            "best_album_ids": [int(k) for k in _argbest(means, highest=True)],
-            "worst_album_ids": [int(k) for k in _argbest(means, highest=False)],
-            "requesters": requesters,
-        }
-
-    members: dict[str, list[tuple[dict[str, Any], float]]] = defaultdict(list)
-    for r in rows:
-        for g, w in shares[r["album_id"]].items():
-            members[g].append((r, w))
-    genres = [stats(g, ms) for g, ms in members.items()]
-    genres.sort(key=lambda g: (g["genre"] == UNKNOWN, -g["album_count"], g["genre"]))
-
-    named = [
-        g["genre"] for g in genres
-        if g["genre"] != UNKNOWN and g["album_count"] >= GENRE_MIN_ALBUMS
-    ][:GENRE_MAX]
-    # Each album's shares of the chart's genres, the rest folded into Other.
-    bucket: dict[int, dict[str, float]] = {}
-    for aid, sh in shares.items():
-        bucket[aid] = {}
-        for g, w in sh.items():
-            _add(bucket[aid], g if g in named else OTHER, w)
-    others = [(r, bucket[r["album_id"]][OTHER]) for r in rows if OTHER in bucket[r["album_id"]]]
-    chart_genres = named + ([OTHER] if others else [])
-
-    # Listener tastes: average score per genre bucket, and how far that sits
-    # from the listener's own average (so harsh and generous scorers compare).
-    tastes: dict[str, dict[str, Any]] = {}
-    for lst in idx.listeners:
-        given = [r for r in idx.by_listener[lst] if not idx.is_self(r)]
-        overall = mean([r.score for r in given])
-        by_bucket: dict[str, list[tuple[float, float]]] = defaultdict(list)
-        for r in given:
-            for g, w in bucket[r.album_id].items():
-                by_bucket[g].append((r.score, w))
-        weight = {g: round(sum(w for _, w in by_bucket[g]), 4) for g in chart_genres}
-        avg = {g: _wmean(by_bucket[g]) for g in chart_genres}
-        affinity = {
-            g: (avg[g] - overall if avg[g] is not None and overall is not None else None)
-            for g in chart_genres
-        }
-        eligible = {
-            g: v for g, v in affinity.items()
-            if v is not None and g != OTHER and weight[g] >= GENRE_MIN_REVIEWS
-        }
-        tastes[lst] = {
-            "mean": overall,
-            "avg": avg,
-            "affinity": affinity,
-            "counts": weight,
-            # Both need two genres to compare: with one, it's not a preference.
-            "favorite": _argbest(eligible, highest=True) if len(eligible) > 1 else [],
-            "least_favorite": _argbest(eligible, highest=False) if len(eligible) > 1 else [],
-        }
-
-    by_requester: dict[str, dict[str, float]] = {}
-    for req in idx.requesters:
-        by_requester[req] = {}
-        for a in idx.by_requester.get(req, []):
-            for g, w in bucket[a.album_id].items():
-                _add(by_requester[req], g, w)
-    variety = {
-        req: float(len({g for a in idx.by_requester.get(req, []) for g in shares[a.album_id]} - {UNKNOWN}))
-        for req in idx.requesters
-    }
-    by_decade: dict[str, dict[str, float]] = defaultdict(dict)
-    for r in rows:
-        if r["decade"]:
-            for g, w in bucket[r["album_id"]].items():
-                _add(by_decade[r["decade"]], g, w)
-    decades = [d["decade"] for d in decade_breakdown(data, rows)]
-
-    ranked = {
-        g["genre"]: g for g in genres
-        if g["genre"] in named and g["mean"] is not None
-    }
-
-    def pick(field: str, highest: bool) -> dict[str, Any]:
-        values = {g: v[field] for g, v in ranked.items() if v[field] is not None}
-        names = _argbest(values, highest=highest)
-        return {"genres": names, "value": values[names[0]] if names else None}
-
-    def pick_requester(values: dict[str, float]) -> dict[str, Any]:
-        return _pick(values, highest=True, key="requesters", inactive=idx.inactive)
-
-    # Camps: how many listeners like each genre more than their usual, and how
-    # many less (each with GENRE_MIN_REVIEWS of it). The most even split, with
-    # at least one each side, splits us into camps; a tie goes to the genre
-    # whose leanings sit furthest apart.
-    def split_by(listeners: Iterable[str]) -> tuple[dict[str, dict[str, int]], dict[str, Any]]:
-        camps, gaps = {}, {}
-        for g in named:
-            leans = [tastes[l]["affinity"][g] for l in listeners
-                     if tastes[l]["affinity"].get(g) is not None and tastes[l]["counts"][g] >= GENRE_MIN_REVIEWS]
-            camps[g] = {"more": sum(v > 0 for v in leans), "less": sum(v < 0 for v in leans)}
-            gaps[g] = (max(leans) - min(leans)) if leans else 0.0
-        even = {g: (min(c["more"], c["less"]), gaps[g]) for g, c in camps.items() if min(c["more"], c["less"]) > 0}
-        top = max(even.values(), default=None)
-        most = sorted(g for g, v in even.items() if v == top)
-        return camps, {"genres": most, **(camps[most[0]] if most else {})}
-
-    camps, most_split = split_by(idx.listeners)
-    active_camps, most_split["active"] = split_by([l for l in idx.listeners if l not in set(idx.inactive)])
-    for g in genres:
-        if g["genre"] in camps:
-            g["camps"] = {**camps[g["genre"]], "active": active_camps[g["genre"]]}
-
-    return {
-        "genres": genres,
-        "chart_genres": chart_genres,
-        "other": stats(OTHER, others) if others else None,
-        # Each album's biggest chart genre (the first on a tie), for coloring it.
-        "album_genre": {str(aid): max(b, key=b.get) for aid, b in bucket.items()},
-        "album_shares": {str(aid): b for aid, b in bucket.items()},
-        "tastes": tastes,
-        "by_requester": by_requester,
-        # Distinct top-level genres each requester has picked.
-        "variety": variety,
-        "by_decade": {d: by_decade[d] for d in decades if d in by_decade},
-        "unknown_count": sum(1 for sh in shares.values() if UNKNOWN in sh),
-        "superlatives": {
-            "most_picked": pick("album_count", highest=True),
-            "most_loved": pick("mean", highest=True),
-            "least_loved": pick("mean", highest=False),
-            "most_divisive": pick("avg_album_stdev", highest=True),
-            "most_split": most_split,
-            "most_varied_picker": pick_requester(variety),
-        },
-    }
 
 
 def world_comparison(data: ClubData, rows: list[dict[str, Any]]) -> dict[str, Any]:
@@ -1014,7 +820,7 @@ def build_payload(data: ClubData) -> dict[str, Any]:
             "timeline": timeline(rows),
             "hot_takes": hot_takes(data),
         },
-        "genres": genre_breakdown(data, rows),
+        "genres": genre_breakdown(data, rows, [d["decade"] for d in decade_breakdown(data, rows)]),
         "world": world_comparison(data, rows),
         "length": length_breakdown(data, rows),
         "track_length": track_length_breakdown(data, rows),
