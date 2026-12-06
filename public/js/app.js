@@ -126,6 +126,8 @@ async function boot() {
       : "";
     show();
   } catch (err) {
+    // Also thrown by a page that fails to draw, after the status line is gone.
+    console.error(err);
     status.removeAttribute("aria-busy");
     status.textContent = `Couldn't load club data: ${err.message}`;
   }

@@ -1,0 +1,13 @@
+         ,Requester,Artist,Album,Release Year,Alice,Bob,Carol,Dan,Average,Median,Favorite,Alice,Bob,Carol,Dan,Worst,Alice,Bob,Carol,Dan,Decade,Genre
+1/3/2025,Alice,Paper Lantern Club,Low Tide,1994,65,54,70,86,68.8,70,,One,One,One,Three,,One,Two,One,One,1990,"Shoegaze, Dream Pop"
+2/4/2025,Bob,MC Lantern,Night Shift,1996,72,71,49,60,63.0,71,,One,Four,One,One,,Two,One,Four,One,1990,Boom Bap
+3/5/2025,Carol,Velvet Static,Glass Houses,1971,59,47,80,53,59.8,59,,Three,Four,Two,One,,Three,Two,One,Two,1970,Pop Rock
+4/6/2025,Dan,Iron Orchard,Ash,1988,68,51,80,90,72.2,80,,One,One,Two,Four,,Four,Three,Four,Four,1980,Metal
+5/7/2025,Alice,Cold Signal,Wires,1979,68,64,60,95,71.8,68,,Two,Two,One,Three,,Four,Three,Four,Three,1970,Post-Punk
+6/8/2025,Bob,Juniper Blue,Sundays,2003,83,49,52,77,65.2,77,,Four,Two,Three,Two,,Four,Four,One,One,2000,Indie Rock
+7/9/2025,Carol,Marlowe Trio,Blue Room,1959,93,80,81,95,87.2,93,,Three,Three,Three,Four,,Four,One,One,Three,1950,Cool Jazz
+8/10/2025,Dan,Neon Choir,Afterglow,2014,75,89,87,49,75.0,87,,One,Three,Four,Three,,Four,Three,One,Four,2010,Synthpop
+9/11/2025,Alice,Dust Road,County Line,1999,67,55,84,52,64.5,67,,Four,One,Two,Three,,Two,Two,Four,Four,1990,Country
+10/12/2025,Bob,Harbor Lights,Tidewater,2019,76,50,55,73,63.5,73,,Four,Three,Two,Four,,Three,Four,Three,Four,2010,"Indie Rock, Folk"
+11/13/2025,Carol,Rook & Rye,Static Bloom,2009,59,54,50,56,54.8,56,,Two,Two,Two,One,,Four,Two,Three,Three,2000,Alternative Rock
+12/14/2025,Dan,Lena Vale,Paper Moon,2021,,,,,,,,,,,,,,,,,2020,Pop Rock

@@ -89,4 +89,6 @@ pip install pytest && pytest                                  # all tests, no Wo
 python pipeline/build_data.py --doc-id SHEET_ID               # build club-data.json from the live sheet (with lookups)
 python scripts/preview.py club-data.json                      # site at http://127.0.0.1:8000 from that build
 python scripts/preview.py sheet.csv                           # ...or straight from a CSV export (no lookups)
+npm install --no-save playwright && npx playwright install chromium
+node tests/smoke/smoke.mjs                                    # open every page against a sample sheet; fails on errors
 ```
