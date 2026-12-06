@@ -369,6 +369,24 @@ function profileLede(name, p) {
   return text;
 }
 
+// Albums the person hasn't scored since joining (the pipeline decides when
+// that was), oldest first. A long list shows the first few and folds the rest.
+const MAKEUPS_SHOWN = 6;
+function makeupsSection(name, p) {
+  if (!p.joined_album_id) return "";
+  const ids = p.makeup_album_ids || [];
+  const joined = ALBUMS.get(p.joined_album_id);
+  const first = Math.min(...DATA.albums.filter((a) => a.count).map((a) => a.album_id));
+  const since = joined && joined.album_id !== first ? ` since joining with <em>${esc(joined.album)}</em>` : "";
+  if (!ids.length) return `<article><header>Makeups</header><p>None: ${esc(name)} has scored every album${since}.</p></article>`;
+  const item = (id) => `<li>${albumBlock(id, { size: "sm", extra: ALBUMS.get(id)?.date ? `<small class="muted when">${fmtDate(ALBUMS.get(id).date)}</small>` : "" })}</li>`;
+  const shownNow = ids.slice(0, MAKEUPS_SHOWN).map(item).join("");
+  const rest = ids.slice(MAKEUPS_SHOWN);
+  return `<article><header>Makeups<small>${plural(ids.length, "album")} ${esc(name)} hasn't scored${since}, oldest first.</small></header>
+    <ul class="album-list makeups">${shownNow}</ul>
+    ${rest.length ? `<details><summary>${rest.length} more</summary><ul class="album-list makeups">${rest.map(item).join("")}</ul></details>` : ""}</article>`;
+}
+
 function renderListenerProfile(name) {
   const p = DATA.profiles[name];
   if (!p) return;
@@ -376,6 +394,7 @@ function renderListenerProfile(name) {
   const others = people(DATA.listeners).filter((l) => l !== name);
   $("#listener-profile").innerHTML = `
     <p class="lede">${profileLede(name, p)}</p>
+    ${makeupsSection(name, p)}
     <div class="grid">
       <article><header>Favorite album${p.favorite_album_ids.length > 1 ? "s (tied)" : ""}</header>${albums(p.favorite_album_ids)}</article>
       <article><header>Least favorite album${p.least_favorite_album_ids.length > 1 ? "s (tied)" : ""}</header>${albums(p.least_favorite_album_ids)}</article>
