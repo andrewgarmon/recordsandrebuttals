@@ -21,7 +21,7 @@ from datetime import date, timedelta
 from typing import Any
 
 import albumfacts
-import genres
+import lookups
 
 NAME = "listenbrainz"
 LABEL = "ListenBrainz listeners"
@@ -49,7 +49,7 @@ def legacy_state(row: dict[str, Any]) -> dict[str, Any] | None:
 
 def update(albums, previous: dict[int, dict[str, Any]], *, http, today: date, pause) -> dict[int, dict[str, Any]]:
     stale_before = (today - timedelta(days=REFRESH_DAYS)).isoformat()
-    mb_get = genres.with_retries(http.get_json, pause) if http is not None else None
+    mb_get = lookups.with_retries(http.get_json, pause) if http is not None else None
     states: dict[int, dict[str, Any]] = {}
     matched, failed, mb_down = 0, 0, False
     for a in albums:
@@ -58,15 +58,15 @@ def update(albums, previous: dict[int, dict[str, Any]], *, http, today: date, pa
         retry = checked is None or (not state.get("release_groups") and checked < stale_before)
         if mb_get is not None and retry and not mb_down and matched + failed < MAX_MATCHES:
             if matched or failed:
-                pause(genres.MB_PAUSE)
+                pause(lookups.MB_PAUSE)
             try:
-                rgs = genres.musicbrainz_release_groups(a.artist, a.album, mb_get)
+                rgs = lookups.musicbrainz_release_groups(a.artist, a.album, mb_get)
                 state = {"value": None, "checked": today.isoformat(), "release_groups": [rg["id"] for rg in rgs if rg.get("id")]}
                 matched += 1
             except Exception as exc:
                 failed += 1
                 print(f"warning: MusicBrainz ({a.artist!r}, {a.album!r}): {exc}", file=sys.stderr)
-                mb_down = failed >= genres.MB_GIVE_UP_AFTER and not matched
+                mb_down = failed >= lookups.MB_GIVE_UP_AFTER and not matched
         if state:
             states[a.album_id] = state
 

@@ -18,7 +18,7 @@ from datetime import date, timedelta
 from typing import Any, Callable
 
 import albumfacts
-import genres
+import lookups
 from sheet_parser import ClubData
 
 RETRY_DAYS = 30  # albums Deezer didn't have are looked up again after this long
@@ -97,11 +97,11 @@ def spellings(
     data: ClubData,
     *,
     cache: dict[str, dict[str, Any]] | None = None,
-    get_json: Callable[[str], Any] | None = genres.http_get_json,
+    get_json: Callable[[str], Any] | None = lookups.http_get_json,
     today: date | None = None,
     pause: Callable[[float], Any] = time.sleep,
 ) -> dict[str, dict[str, Any]]:
-    """Deezer's spelling for every album, by ``genres.album_key``.
+    """Deezer's spelling for every album, by ``lookups.album_key``.
 
     Cached entries are reused; an album Deezer didn't have is re-tried after
     RETRY_DAYS. Without ``get_json`` nothing new is looked up.
@@ -111,7 +111,7 @@ def spellings(
     retry_before = (today - timedelta(days=RETRY_DAYS)).isoformat()
     out, looked_up = {}, 0
     for a in data.albums:
-        k = genres.album_key(a.artist, a.album)
+        k = lookups.album_key(a.artist, a.album)
         entry = cache.get(k)
         due = entry is None or (entry.get("artist") is None and entry["checked"] < retry_before)
         if get_json is not None and due:

@@ -4,11 +4,12 @@ import build_data
 import validate
 
 TODAY = date(2026, 12, 5)
-HEADER = "Date,Requester,Artist,Album,Release Year,Alice,Bob,Carol,Average,Median,Favorite,Alice,Bob,Carol\n"
+HEADER = "Date,Requester,Artist,Album,Release Year,Genre,Alice,Bob,Carol,Average,Median,Favorite,Alice,Bob,Carol\n"
 
 
-def sheet(*rows):
-    return HEADER + "".join(r + "\n" for r in rows)
+def sheet(*rows, genre="Rock"):
+    """The rows under HEADER, each given ``genre`` in the Genre column (after Release Year)."""
+    return HEADER + "".join(",".join(r.split(",")[:5] + [genre] + r.split(",")[5:]) + "\n" for r in rows)
 
 
 GOOD = [f"{m}/1/2024,Alice,Artist {m},Album {m},1990,80,80,80,80,80,,,," for m in range(4, 10)]
@@ -101,3 +102,17 @@ def test_a_stray_date_flags_only_its_own_row():
     rows = GOOD + ["7/3/2025,Bob,Artist Y,Album Y,1990,80,80,80,80,80,,,,", "10/15/2024,Bob,Artist Z,Album Z,1990,80,80,80,80,80,,,,"]
     got = problems(validate.validate(sheet(*rows), {}, TODAY))
     assert got == {(8, "Date", "Out of order")}
+
+
+def test_genre_checks():
+    rows = GOOD[:2]
+    assert problems(validate.validate(sheet(*rows, genre='"Indie Rock, Bogus Core"'), {}, TODAY)) == {
+        (2, "Genre", "Not in pipeline/genre_tree.txt, so it's left out"),
+        (3, "Genre", "Not in pipeline/genre_tree.txt, so it's left out"),
+    }
+    assert problems(validate.validate(sheet(*rows, genre=""), {}, TODAY)) == {
+        (2, "Genre", "No genre, so this album is left out of the genre stats and predictions"),
+        (3, "Genre", "No genre, so this album is left out of the genre stats and predictions"),
+    }
+    no_column = HEADER.replace("Genre,", "") + "".join(r + "\n" for r in rows)
+    assert problems(validate.validate(no_column, {}, TODAY)) == {(None, "Genre", "No Genre column, so no album has a genre")}

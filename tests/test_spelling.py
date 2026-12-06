@@ -71,16 +71,16 @@ def test_spellings_survive_a_failing_source(capsys):
     assert "deezer.com" not in capsys.readouterr().err
 
 
-HEADER = "Date,Requester,Artist,Album,Release Year,Alice,Bob,Average,Median,Favorite,Alice,Bob,Worst,Alice,Bob\n"
+HEADER = "Date,Requester,Artist,Album,Release Year,Genre,Alice,Bob,Average,Median,Favorite,Alice,Bob,Worst,Alice,Bob\n"
 
 
 def test_sheet_check_flags_misspellings():
-    sheet = HEADER + "4/1/2024,Alice,Led Zepplin,Houses of The Holy,1973,80,80,80,80,,The Rain Sung,Dyer Maker,,The Ocean,The Ocean Outro\n"
+    sheet = HEADER + "4/1/2024,Alice,Led Zepplin,Houses of The Holy,1973,Hard Rock,80,80,80,80,,The Rain Sung,Dyer Maker,,The Ocean,The Ocean Outro\n"
     entry = {"artist": "Led Zeppelin", "album": "Houses of the Holy (Remaster)",
              "tracks": ["The Rain Song (Remaster)", "D'yer Mak'er", "The Ocean / Outro"], "checked": "2026-12-05"}
-    import genres
+    import lookups
 
-    out = validate.validate(sheet, {}, date(2026, 12, 5), {genres.album_key("Led Zepplin", "Houses of The Holy"): entry})
+    out = validate.validate(sheet, {}, date(2026, 12, 5), {lookups.album_key("Led Zepplin", "Houses of The Holy"): entry})
     got = {(i["column"], i["problem"]) for i in out["issues"]}
     assert got == {
         ("Artist", "Deezer spells it “Led Zeppelin”"),

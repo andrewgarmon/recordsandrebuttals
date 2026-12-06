@@ -11,15 +11,14 @@
 #     Reggae). Mark it [[...]] once and it's a top level everywhere.
 #   - Other spellings go after the name, separated by |, e.g.
 #     "Hip Hop | Rap/Hip Hop | Rap". They're only for matching names from
-#     MusicBrainz, Deezer, iTunes and the sheet's Genre column; the site
-#     shows the first name. Case, spaces and hyphens never matter
+#     the sheet's Genre column and the Predict page's lookup (MusicBrainz
+#     and Deezer); the site shows the first name. Case, spaces and hyphens never matter
 #     ("synth-pop" is "Synthpop"), so spellings only need adding when the
 #     words differ.
 #   - Lines starting with # are comments.
 #
-# Names not listed here are placed by the rough rules in src/albumfacts.py,
-# and /validate lists any the sheet's Genre column uses, so they can be added.
-# Changes show on the next refresh; nothing has to be looked up again.
+# Names not listed here count for nothing: /validate lists any the sheet's
+# Genre column uses, so they can be added. Changes show on the next refresh.
 
 Rock
   [[Alternative Rock]] | Alternative | Alt Rock | Alt-Rock | Alternative & Punk

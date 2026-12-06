@@ -172,9 +172,9 @@ def test_length_breakdown():
     ([("Illmatic XX", "Album"), ("Illmatic", "Album")], 1),
 ])
 def test_candidate_rank_prefers_the_standard_album(candidates, expected):
-    import genres
+    import lookups
     album = candidates[expected][0].split(" (")[0].split(" XX")[0]
-    best = min(range(len(candidates)), key=lambda i: genres.candidate_rank(album, *candidates[i]))
+    best = min(range(len(candidates)), key=lambda i: lookups.candidate_rank(album, *candidates[i]))
     assert best == expected
 
 

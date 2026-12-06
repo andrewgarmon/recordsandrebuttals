@@ -509,8 +509,7 @@ function renderGenres() {
 
   const other = G.genres.filter((g) => !cg.includes(g.genre)).map((g) => g.genre);
   $("#genre-note").textContent =
-    "Genres come from MusicBrainz's user-voted genres, with Deezer and iTunes filling in for albums MusicBrainz doesn't know." +
-    (DATA.albums.some((a) => a.genres_source === "override" || a.genres_source === "sheet") ? " Some are set by hand." : "") +
+    "Genres are RateYourMusic's, from the sheet, grouped into the club's top-level genres." +
     " Charts use each album's main genre." +
     (other.length ? ` Other = ${other.join(", ")}.` : "");
 }
@@ -993,6 +992,9 @@ function lookupSentence(res) {
   if (res.seconds) facts.push(`${Math.round(res.seconds / 60)} minutes`);
   const year = res.year ? ` (${res.year})` : "";
   let s = `Found <strong>${esc(res.album)}</strong> by ${esc(res.artist)}${year}${facts.length ? `: ${facts.join(", ")}` : ""}.`;
+  if (!res.genres.length && res.unmatched_genres?.length) {
+    s += ` None of its genres online (${esc(res.unmatched_genres.slice(0, 4).join(", "))}) match the club's genre list, so genre is left out of this prediction.`;
+  }
   if (!res.complete) s += " Some details didn't come through; looking it up again in a few minutes may fill them in.";
   return s;
 }

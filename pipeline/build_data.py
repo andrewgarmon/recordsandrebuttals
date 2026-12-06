@@ -8,11 +8,11 @@ serves the result from KV, so no stats are computed per request.
 
 SHEETS_DOC_ID / SHEETS_GID environment variables work in place of the flags.
 
-Album genres come from MusicBrainz, then Deezer/iTunes (pipeline/genres.py), placed by the
-genre tree (pipeline/genre_tree.txt), and popularity
-and community ratings from Deezer/MusicBrainz (pipeline/world.py). Pass the
-last build with --previous to reuse what it looked up, or --no-genre-lookup
-to skip the network (genre overrides still apply).
+Album genres come only from the sheet's Genre column, placed by the genre
+tree (pipeline/sheet_genres.py, genre_tree.txt); popularity, length and
+community ratings from Deezer/MusicBrainz (pipeline/world.py). Pass the
+last build with --previous to reuse what it looked up, or --no-lookup to
+skip the network.
 """
 
 from __future__ import annotations
@@ -30,7 +30,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))  # album
 
 import analytics  # noqa: E402
 import genre_tree  # noqa: E402
-import genres  # noqa: E402
+import lookups  # noqa: E402
 import pop_sources  # noqa: E402
 import revisits  # noqa: E402
 import sheet_genres  # noqa: E402
@@ -107,20 +107,11 @@ def build(csv_text: str, *, previous: dict | None = None, lookup: bool = True,
     master = sheet_parser.parse_csv(csv_text)
     today = today or datetime.now(timezone.utc).date()
     tree = genre_tree.load_tree()
-    places = tree.places()  # every genre name -> its top levels
-    data = genres.attach_genres(
-        master,
-        cache=genres.cache_from_payload(previous),
-        # The sheet's Genre column beats genre_overrides.json, which beats the lookups.
-        overrides=genres.load_overrides(),
-        get_json=genres.http_get_json if lookup else None,
-        place=genres.make_placer(places),
-    )
-    data = sheet_genres.attach_subgenres(data, tree)
+    data = sheet_genres.attach_genres(master, tree)  # the sheet's Genre column, and nothing else
     data = world.attach_world(
         data,
         cache=world.cache_from_payload(previous),
-        get_json=genres.http_get_json if lookup else None,
+        get_json=lookups.http_get_json if lookup else None,
     )
     data, scale = pop_sources.attach(data, previous, http=pop_sources.default_http() if lookup else None)
     payload = analytics.build_payload(data)
@@ -128,7 +119,7 @@ def build(csv_text: str, *, previous: dict | None = None, lookup: bool = True,
     # Deezer's spelling of each album, for the sheet check (kept so later builds only look up new albums).
     payload["spelling"] = spelling.spellings(
         master, cache=spelling.cache_from_payload(previous),
-        get_json=genres.http_get_json if lookup else None, today=today,
+        get_json=lookups.http_get_json if lookup else None, today=today,
     )
     payload["subgenre_paths"] = sheet_genres.paths(data, tree)  # where each subgenre sits, for album pages
     payload["validation"] = validate.validate(csv_text, snapshots or {}, today, payload["spelling"], tree)  # shown at /validate
@@ -152,7 +143,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--previous", type=Path, help="last build, to reuse its lookups")
     parser.add_argument("--snapshot", action="append", default=[], metavar="TAB=CSV",
                         help="a local CSV of an anniversary copy, e.g. 'Albums 24-25=old.csv' (with --csv)")
-    parser.add_argument("--no-genre-lookup", action="store_true", help="don't call MusicBrainz/Deezer/iTunes")
+    parser.add_argument("--no-lookup", "--no-genre-lookup", dest="no_lookup", action="store_true",
+                        help="don't call MusicBrainz, Deezer or ListenBrainz")
     args = parser.parse_args(argv)
 
     today = datetime.now(timezone.utc).date()
@@ -170,7 +162,7 @@ def main(argv: list[str] | None = None) -> int:
     else:
         parser.error("pass --csv or --doc-id (or set SHEETS_DOC_ID)")
 
-    payload = build(text, previous=load_previous(args.previous), lookup=not args.no_genre_lookup,
+    payload = build(text, previous=load_previous(args.previous), lookup=not args.no_lookup,
                     snapshots=snapshots, today=today)
     if not payload["albums"]:
         print("error: the sheet produced no albums; not writing output", file=sys.stderr)
@@ -187,9 +179,8 @@ def main(argv: list[str] | None = None) -> int:
           f"{ov['listener_count']} listeners")
     issues = payload["validation"]["issues"]
     print(f"sheet check: {sum(i['kind'] == 'fix' for i in issues)} to fix, {sum(i['kind'] == 'check' for i in issues)} to check (see /validate)")
-    from_sheet = sum(a["genres_source"] == "sheet" for a in payload["albums"])
-    overridden = sum(a["genres_source"] == "override" for a in payload["albums"])
-    print(f"genres set by hand: {from_sheet} from the sheet's Genre column, {overridden} from genre_overrides.json")
+    no_genre = sum(not a["genres"] for a in payload["albums"])
+    print(f"genres: {len(payload['albums']) - no_genre} albums from the sheet's Genre column, {no_genre} with none")
     for snap in payload["revisits"]["snapshots"]:
         print(f"revisits from {snap['tab']!r}: {snap['album_count']} albums, "
               f"{snap['changed']} of {snap['compared']} scores changed, {snap['unmatched']} rows unmatched")

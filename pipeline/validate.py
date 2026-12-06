@@ -19,10 +19,9 @@ import statistics
 from datetime import date, timedelta
 from typing import Any
 
-import genres
+import lookups
 import genre_tree
 import sheet_genres
-from albumfacts import make_placer
 import revisits
 import sheet_parser
 import spelling
@@ -104,7 +103,7 @@ def validate(master_csv: str, copies: dict[str, str] | None = None, today: date 
 
     ``spellings`` is Deezer's spelling of each album (``spelling.spellings``),
     for catching misspelled artists, titles and track picks. ``tree`` is the
-    genre tree, for checking names in the Genre column.
+    genre tree (the repo's when not given), for checking the Genre column.
     """
     today = today or date.today()
     issues: list[dict[str, Any]] = []
@@ -112,7 +111,7 @@ def validate(master_csv: str, copies: dict[str, str] | None = None, today: date 
     layout, rows, half = _album_rows(master_csv)
     issues += _check_master(layout, rows, half, today)
     issues += _check_spelling(layout, rows, spellings or {})
-    issues += _check_genres(rows, tree or genre_tree.Tree())
+    issues += _check_genres(layout, rows, tree if tree is not None else genre_tree.load_tree())
     tabs.append({"tab": MASTER, "rows": len(rows), "status": "checked"})
 
     master = sheet_parser.parse_csv(master_csv)
@@ -132,19 +131,20 @@ def validate(master_csv: str, copies: dict[str, str] | None = None, today: date 
     return {"issues": issues, "tabs": tabs}
 
 
-def _check_genres(rows: list[_Row], tree: genre_tree.Tree) -> list[dict[str, Any]]:
-    """Names in the Genre column that the genre tree doesn't list."""
-    place = make_placer(tree.places())
+def _check_genres(layout: _Layout, rows: list[_Row], tree: genre_tree.Tree) -> list[dict[str, Any]]:
+    """Albums with no genre, and Genre column names the genre tree doesn't
+    list. Genres come only from that column, so both leave something out."""
+    if "Genre" not in layout.meta:
+        return [_issue(MASTER, None, "fix", "Genre", "No Genre column, so no album has a genre: add one (header \"Genre\")")]
     out = []
     for row in rows:
-        for name in sheet_genres.not_in_tree(sheet_parser.split_genres(row.meta("Genre")), tree):
-            guess = place(name)
-            if guess:
-                problem = (f"Not in pipeline/genre_tree.txt, so the rough rules put it in {' and '.join(guess)}: "
-                           "add it to the tree under its parent")
-            else:
-                problem = "The site can't place this genre: add it to pipeline/genre_tree.txt under its parent"
-            out.append(_issue(MASTER, row, "check", "Genre", problem, name))
+        names = sheet_parser.split_genres(row.meta("Genre"))
+        if not names:
+            out.append(_issue(MASTER, row, "fix", "Genre", "No genre, so this album is left out of the genre stats and predictions"))
+        for name in sheet_genres.not_in_tree(names, tree):
+            out.append(_issue(MASTER, row, "fix", "Genre",
+                              "Not in pipeline/genre_tree.txt, so it's left out: check the spelling, or add it to the tree under its parent",
+                              name))
     return out
 
 
@@ -252,7 +252,7 @@ def _check_spelling(layout: _Layout, rows: list[_Row], spellings: dict[str, dict
     """
     out = []
     for r in rows:
-        found = spellings.get(genres.album_key(r.meta("Artist"), r.meta("Album")))
+        found = spellings.get(lookups.album_key(r.meta("Artist"), r.meta("Album")))
         if not found or not found.get("artist"):
             continue
         if not spelling.same_name(r.meta("Artist"), found["artist"]):

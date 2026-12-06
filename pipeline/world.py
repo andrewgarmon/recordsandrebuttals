@@ -22,14 +22,14 @@ from datetime import date, timedelta
 from typing import Any
 
 import albumfacts
-import genres
+import lookups
 from sheet_parser import ClubData
 
 REFRESH_DAYS = 30
 MAX_REFRESHES = 25  # stale albums re-checked per run; new albums are always looked up
-MB_PAUSE = genres.MB_PAUSE
-RETRY_WAITS = genres.RETRY_WAITS
-MB_GIVE_UP_AFTER = genres.MB_GIVE_UP_AFTER
+MB_PAUSE = lookups.MB_PAUSE
+RETRY_WAITS = lookups.RETRY_WAITS
+MB_GIVE_UP_AFTER = lookups.MB_GIVE_UP_AFTER
 RATING_SCALE = 20  # MusicBrainz stars are 0-5; the club scores 0-100
 
 
@@ -38,7 +38,7 @@ def deezer_facts(artist: str, album: str, get_json) -> dict[str, int | None]:
 
     Length is left out when the only match is a deluxe/anniversary/live
     edition, whose bonus tracks would overstate it."""
-    detail = genres.deezer_album(artist, album, get_json) or {}
+    detail = lookups.deezer_album(artist, album, get_json) or {}
     fans = detail.get("fans")
     duration, track_count = albumfacts.deezer_length(detail, album)
     return {
@@ -50,8 +50,8 @@ def deezer_facts(artist: str, album: str, get_json) -> dict[str, int | None]:
 
 def musicbrainz_rating(artist: str, album: str, get_json, pause=time.sleep) -> tuple[float | None, int]:
     """(rating on 0-100, vote count) for the album's release group."""
-    get_json = genres.with_retries(get_json, pause)
-    rg = genres.musicbrainz_release_group(artist, album, get_json)
+    get_json = lookups.with_retries(get_json, pause)
+    rg = lookups.musicbrainz_release_group(artist, album, get_json)
     if rg is None:
         return None, 0
     pause(MB_PAUSE)
@@ -62,7 +62,7 @@ def musicbrainz_rating(artist: str, album: str, get_json, pause=time.sleep) -> t
 
 
 def lookup(
-    artist: str, album: str, get_json=genres.http_get_json, pause=time.sleep, *, musicbrainz: bool = True
+    artist: str, album: str, get_json=lookups.http_get_json, pause=time.sleep, *, musicbrainz: bool = True
 ) -> dict[str, Any]:
     """Fans and community rating. ``complete`` is False if a source failed
     (or was skipped); ``mb_failed`` says whether MusicBrainz was the one."""
@@ -90,7 +90,7 @@ def cache_from_payload(payload: dict | None) -> dict[str, dict[str, Any]]:
     cache = {}
     for row in (payload or {}).get("albums") or []:
         if isinstance(row, dict) and row.get("world_checked") and row.get("artist") and row.get("album"):
-            cache[genres.album_key(row["artist"], row["album"])] = {
+            cache[lookups.album_key(row["artist"], row["album"])] = {
                 "fans": row.get("fans"),
                 "duration": row.get("duration"),
                 "track_count": row.get("track_count"),
@@ -105,7 +105,7 @@ def attach_world(
     data: ClubData,
     *,
     cache: dict[str, dict[str, Any]] | None = None,
-    get_json=genres.http_get_json,
+    get_json=lookups.http_get_json,
     today: date | None = None,
     pause=time.sleep,
 ) -> ClubData:
@@ -119,7 +119,7 @@ def attach_world(
     stale_before = (today - timedelta(days=REFRESH_DAYS)).isoformat()
     albums, looked_up, refreshed, mb_fails = [], 0, 0, 0
     for a in data.albums:
-        info = cache.get(genres.album_key(a.artist, a.album))
+        info = cache.get(lookups.album_key(a.artist, a.album))
         stale = info is not None and info["world_checked"] < stale_before
         if stale and refreshed >= MAX_REFRESHES:
             stale = False  # next run's turn
