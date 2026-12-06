@@ -170,7 +170,8 @@ Regional Music | World | Worldwide | International
     Hispanic American Music
       Reggaeton
       Bolero
-      @Caribbean Music
+      Cuban Music
+        Son cubano
   African Music
     West African Music
       Yoruba Music
@@ -179,8 +180,7 @@ Regional Music | World | Worldwide | International
     Chanson
       Nouvelle chanson française
   Caribbean Music
-    Cuban Music
-      Son cubano
+    @Cuban Music
     Jamaican Music
       [[Reggae / Ska / Dancehall]]
         Reggae
