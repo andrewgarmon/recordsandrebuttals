@@ -46,8 +46,8 @@ function renderStats() {
   const scored = (ids) => (ids.length ? ALBUMS.get(ids[0]).mean : null);
   const albumsCell = (ids) => ids.map((id) => {
     const a = ALBUMS.get(id);
-    return `<a href="${albumHref(id)}">${esc(a.album)}</a> <strong class="${scoreClass(a.mean)}">${fmt(a.mean)}</strong><br><small class="muted">${esc(a.artist)}</small>`;
-  }).join("<br>") || "—";
+    return `<a class="album" href="${albumHref(id)}">${cover(a, "sm")}<span class="meta"><strong>${esc(a.album)}</strong> <strong class="${scoreClass(a.mean)}">${fmt(a.mean)}</strong><br><small class="muted">${esc(a.artist)}</small></span></a>`;
+  }).join("") || "—";
   renderTable($("#decade-table"), [
     { key: "decade", label: "Decade" },
     { key: "best_score", label: "Best", html: (r) => albumsCell(r.best_album_ids) },
@@ -55,12 +55,21 @@ function renderStats() {
     { key: "worst_score", label: "Worst", html: (r) => (r.album_count > 1 && r.best_score !== r.worst_score ? albumsCell(r.worst_album_ids) : "—") },
   ], s.decades.map((d) => ({ ...d, best_score: scored(d.best_album_ids), worst_score: scored(d.worst_album_ids) })));
   const yrs = s.release_years || [];
-  $("#release-years-lede").innerHTML = yrs.length ? `Each year's albums, from the oldest (<strong>${yrs[0].year}</strong>) to the newest (<strong>${yrs[yrs.length - 1].year}</strong>):` : "";
-  if (yrs.length) plot("chart-release-years", [{
-    type: "bar", x: yrs.map((y) => y.year), y: yrs.map((y) => y.count),
-    customdata: yrs.map((y) => plural(y.count, "album")), hovertemplate: "%{x}: %{customdata}<extra></extra>",
+  // Five-year spans (1965–69), so one busy year doesn't spike the chart.
+  const SPAN = 5;
+  const spans = [];
+  for (const y of yrs) {
+    const start = Math.floor(y.year / SPAN) * SPAN;
+    if (spans.at(-1)?.start !== start) spans.push({ start, count: 0 });
+    spans.at(-1).count += y.count;
+  }
+  const spanLabel = (sp) => `${sp.start}–${String(sp.start + SPAN - 1).slice(-2)}`;
+  $("#release-years-lede").innerHTML = yrs.length ? `Albums by when they came out, five years to a bar, from the oldest (<strong>${yrs[0].year}</strong>) to the newest (<strong>${yrs[yrs.length - 1].year}</strong>):` : "";
+  if (spans.length) plot("chart-release-years", [{
+    type: "bar", x: spans.map(spanLabel), y: spans.map((sp) => sp.count),
+    customdata: spans.map((sp) => plural(sp.count, "album")), hovertemplate: "%{x}: %{customdata}<extra></extra>",
     marker: { color: "#4c78a8" },
-  }], { yaxis: { rangemode: "tozero", dtick: 1 }, bargap: 0.15 });
+  }], { xaxis: { type: "category", automargin: true }, yaxis: { rangemode: "tozero" }, bargap: 0.15 });
 
   const yc = s.year_correlation;
   $("#pearson").textContent = yc.pearson_r === null ? "" : `Across the club, ${lean(yc.pearson_r, "newer albums score higher", "older albums score higher")}.`;
