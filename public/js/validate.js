@@ -22,7 +22,8 @@ const CATEGORIES = [
   ["tracks", "Missing favorite or least favorite tracks", "Scores with no track picked."],
   ["scores", "Missing or broken scores", "Track picks with no score, scores that aren't numbers or are off the scale, and anniversary copies that disagree."],
   ["genres", "Missing or unknown genres", "Albums with no genre, and genres to fix the spelling of or add to pipeline/genre_tree.txt under their parent."],
-  ["other", "Everything else", "Dates, release years, repeats and anniversary copies."],
+  ["links", "Missing Spotify links", "Albums MusicBrainz has no Spotify link for, so the site shows none. Add the link on MusicBrainz (Harmony makes it quick); the site picks it up within a few days."],
+    ["other", "Everything else", "Dates, release years, repeats and anniversary copies."],
 ];
 
 // One list item per sheet row, its problems under it: reads on a phone, unlike a wide table.
@@ -55,7 +56,11 @@ function renderValidate() {
     $("#validate-lede").textContent = "This build has no sheet check yet.";
     return;
   }
-  $("#validate-lede").innerHTML = checkLede(v.issues, v.tabs);
+  // Missing Spotify links aren't the sheet's fault: counted on their own.
+  const links = v.issues.filter((i) => i.category === "links").length;
+  $("#validate-lede").innerHTML =
+    checkLede(v.issues.filter((i) => i.category !== "links"), v.tabs) +
+    (links ? ` ${plural(links, "album")} ${links === 1 ? "has" : "have"} no Spotify link.` : "");
   const known = new Set(CATEGORIES.map(([k]) => k));
   const cat = (i) => (known.has(i.category) ? i.category : "other"); // builds from before categories
   const groups = CATEGORIES.map((c) => [c, v.issues.filter((i) => cat(i) === c[0])]).filter(([, list]) => list.length);

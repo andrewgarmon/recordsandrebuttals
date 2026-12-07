@@ -132,3 +132,14 @@ def test_scores_need_their_track_picks():
     # Carol scored without a favorite; Bob left no score, so nothing's owed; the empty row is the upcoming pick.
     assert problems(out, category="tracks") == {(3, "Carol", "Scored but no favorite track")}
     assert {i["category"] for i in out["issues"]} == {"tracks"}
+
+
+def test_albums_without_a_spotify_link_are_listed():
+    import lookups
+
+    links = {lookups.album_key("Artist 4", "Album 4"): None,  # MusicBrainz has none
+             lookups.album_key("Artist 5", "Album 5"): "https://open.spotify.com/album/" + "A" * 22}
+    # Artist 6 isn't in it: not looked up yet, so not listed.
+    out = validate.validate(sheet(*GOOD), {}, TODAY, spotify=links)
+    assert [(i["row"], i["album"], i["kind"]) for i in out["issues"] if i["category"] == "links"] == [(2, "Artist 4 – Album 4", "check")]
+    assert validate.validate(sheet(*GOOD), {}, TODAY)["issues"] == []

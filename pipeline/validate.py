@@ -8,7 +8,9 @@ linked from anywhere). Standard library only.
 Each issue is either "fix" (certainly wrong: a score that isn't a number or
 is off the scale, a missing or unreadable date) or "check" (only unusual: a
 date out of order, a big change in a copy). A score is never questioned
-for being low or high: that's an opinion.
+for being low or high: that's an opinion. Albums MusicBrainz has no
+Spotify link for are listed too, to add there; the site shows no link
+for them until then.
 """
 
 from __future__ import annotations
@@ -75,7 +77,7 @@ def _album_rows(text: str) -> tuple[_Layout, list[_Row], list[_Row]]:
 
 
 # What an issue is about; /validate lists them in this order, one section each.
-CATEGORIES = ("typos", "tracks", "scores", "genres", "other")
+CATEGORIES = ("typos", "tracks", "scores", "genres", "links", "other")
 
 
 def _issue(tab: str, row: _Row | None, kind: str, column: str, problem: str, value: str = "",
@@ -105,12 +107,15 @@ def _edit_distance(a: str, b: str) -> int:
 
 def validate(master_csv: str, copies: dict[str, str] | None = None, today: date | None = None,
              spellings: dict[str, dict[str, Any]] | None = None,
-             tree: genre_tree.Tree | None = None) -> dict[str, Any]:
+             tree: genre_tree.Tree | None = None,
+             spotify: dict[str, str | None] | None = None) -> dict[str, Any]:
     """Every issue found, master tab first, then each copy in year order.
 
     ``spellings`` is Deezer's spelling of each album (``spelling.spellings``),
     for catching misspelled artists, titles and track picks. ``tree`` is the
     genre tree (the repo's when not given), for checking the Genre column.
+    ``spotify`` is each album's Spotify link (None: MusicBrainz has none),
+    by ``lookups.album_key``; albums not in it haven't been looked up yet.
     """
     today = today or date.today()
     issues: list[dict[str, Any]] = []
@@ -119,6 +124,7 @@ def validate(master_csv: str, copies: dict[str, str] | None = None, today: date 
     issues += _check_master(layout, rows, half, today)
     issues += _check_spelling(layout, rows, spellings or {})
     issues += _check_genres(layout, rows, tree if tree is not None else genre_tree.load_tree())
+    issues += _check_spotify(rows, spotify or {})
     tabs.append({"tab": MASTER, "rows": len(rows), "status": "checked"})
 
     master = sheet_parser.parse_csv(master_csv)
@@ -152,6 +158,17 @@ def _check_genres(layout: _Layout, rows: list[_Row], tree: genre_tree.Tree) -> l
             out.append(_issue(MASTER, row, "fix", "Genre",
                               "Not in the genre tree, so it's left out",
                               name, category="genres"))
+    return out
+
+
+def _check_spotify(rows: list[_Row], spotify: dict[str, str | None]) -> list[dict[str, Any]]:
+    """Albums MusicBrainz has no Spotify link for, so the site shows none."""
+    out = []
+    for row in rows:
+        key = lookups.album_key(row.meta("Artist"), row.meta("Album"))
+        if key in spotify and not spotify[key]:
+            out.append(_issue(MASTER, row, "check", "", "No Spotify link on MusicBrainz, so the site shows none: add it there",
+                              category="links"))
     return out
 
 
