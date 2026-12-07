@@ -134,12 +134,19 @@ def test_scores_need_their_track_picks():
     assert {i["category"] for i in out["issues"]} == {"tracks"}
 
 
-def test_albums_without_any_listen_link_are_listed():
+def test_albums_without_a_spotify_link_are_listed(monkeypatch):
     import lookups
 
     links = {lookups.album_key("Artist 4", "Album 4"): None,  # MusicBrainz has no link from any service
-             lookups.album_key("Artist 5", "Album 5"): {"service": "YouTube", "url": "https://music.youtube.com/playlist?list=x"}}
+             lookups.album_key("Artist 5", "Album 5"): {"service": "YouTube", "url": "https://music.youtube.com/playlist?list=x"},
+             lookups.album_key("Artist 3", "Album 3"): {"service": "Spotify", "url": "https://open.spotify.com/album/" + "A" * 22}}
     # Artist 6 isn't in it: not looked up yet, so not listed.
     out = validate.validate(sheet(*GOOD), {}, TODAY, listen=links)
-    assert [(i["row"], i["album"], i["kind"]) for i in out["issues"] if i["category"] == "links"] == [(2, "Artist 4 – Album 4", "check")]
+    found = [(i["album"], i["problem"]) for i in out["issues"] if i["category"] == "links"]
+    assert [a for a, _ in found] == ["Artist 4 – Album 4", "Artist 5 – Album 5"]
+    assert "YouTube instead" in found[1][1]
+    # An album known not to be on Spotify isn't listed.
+    monkeypatch.setattr(validate, "NOT_ON_SPOTIFY", {lookups.album_key("Artist 5", "Album 5")})
+    out = validate.validate(sheet(*GOOD), {}, TODAY, listen=links)
+    assert [i["album"] for i in out["issues"] if i["category"] == "links"] == ["Artist 4 – Album 4"]
     assert validate.validate(sheet(*GOOD), {}, TODAY)["issues"] == []
