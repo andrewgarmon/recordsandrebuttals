@@ -21,7 +21,7 @@ function renderUpNext() {
       <div>
         <p class="muted eyebrow">Next up</p>
         <h2><a href="${albumHref(a.album_id)}">${esc(a.album)}</a></h2>
-        <p class="muted">${bits.join(" · ")} · <span class="listen">${listenLinks(a)}</span></p>
+        <p class="muted">${bits.join(" · ")}${a.spotify ? ` · <span class="listen">${listenLinks(a)}</span>` : ""}</p>
         ${guess ? `<p>${guess}</p>` : ""}
       </div>
     </div>`;
