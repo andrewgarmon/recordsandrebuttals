@@ -39,6 +39,10 @@ a.album:hover strong, a.recent-album:hover strong, .hero h2 a:hover { text-decor
 }
 .cover.big { width: 120px; height: 120px; }
 .cover.sm { width: 36px; height: 36px; }
+.cover.md { width: 80px; height: 80px; }
+.cover-wrap .cover.md + .score-badge { right: 0.25rem; bottom: 0.25rem; font-size: 0.8rem; }
+/* A favorite and least favorite listed together (ties) get some room between them. */
+.grid > article > a.album + a.album { margin-top: 0.75rem; }
 
 .album-list { padding-left: 1.4rem; margin: 0; }
 .album-list li { margin-bottom: 0.5rem; list-style: decimal; }
@@ -46,6 +50,8 @@ a.album:hover strong, a.recent-album:hover strong, .hero h2 a:hover { text-decor
 .album-list.makeups li { list-style: none; }
 .album-list .when { margin-left: auto; white-space: nowrap; }
 .album-list .score { margin-left: auto; font-weight: 700; white-space: nowrap; }
+/* Keep each take's score near its album rather than across a wide screen. */
+.album-list.takes { max-width: 36rem; }
 
 .table-wrap { overflow-x: auto; }
 /* Long tables scroll inside a frame; the column headings stay in view. */

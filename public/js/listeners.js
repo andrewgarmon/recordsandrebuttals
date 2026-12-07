@@ -77,13 +77,15 @@ function takesSection(name, p) {
   const item = (t) => `<li>${albumBlock(t.album_id, { size: "sm", extra:
     `<span class="score ${t.delta < 0 ? "score-bad" : "score-good"}"><small class="muted">gave</small> ${fmt(t.score, 0)}<br><small class="muted">others ${fmt(t.club_avg, 0)}</small></span>` })}</li>`;
   return `<article><header>${esc(name)}'s hottest takes<small>Their scores furthest from what everyone else gave the same album.</small></header>
-    <ol class="album-list">${takes.map(item).join("")}</ol></article>`;
+    <ol class="album-list takes">${takes.map(item).join("")}</ol></article>`;
 }
 
 function renderListenerProfile(name) {
   const p = DATA.profiles[name];
   if (!p) return;
-  const albums = (ids) => ids.map((id) => albumBlock(id, { size: "sm", extra: "" })).join("") || "—";
+  // Their own score on each, as a chip on the cover.
+  const theirs = (id) => DATA.album_pages?.[id]?.reviews.find((r) => r.listener === name)?.score ?? null;
+  const albums = (ids) => ids.map((id) => albumBlock(id, { size: "md", badge: theirs(id) })).join("") || "—";
   const others = people(DATA.listeners).filter((l) => l !== name);
   $("#listener-profile").innerHTML = `
     <p class="lede">${profileLede(name, p)}</p>
