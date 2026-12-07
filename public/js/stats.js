@@ -25,7 +25,8 @@ function renderStats() {
   $("#stats-lede").innerHTML = lines.join(" ");
   renderToc($("#stats-toc"), $("#stats"));
 
-  scoreHistogram("chart-score-hist", s.score_histogram);
+  // Older payloads (before the data rebuilds) have no histograms: leave those charts empty.
+  if (s.score_histogram) scoreHistogram("chart-score-hist", s.score_histogram);
 
   const titles = (ids) => ids.map((id) => esc(ALBUMS.get(id)?.album)).join(", ") || "—";
   renderTable($("#requester-table"), [
@@ -53,9 +54,9 @@ function renderStats() {
     // A decade with one album (or one tie) has no separate worst.
     { key: "worst_score", label: "Worst", html: (r) => (r.album_count > 1 && r.best_score !== r.worst_score ? albumsCell(r.worst_album_ids) : "—") },
   ], s.decades.map((d) => ({ ...d, best_score: scored(d.best_album_ids), worst_score: scored(d.worst_album_ids) })));
-  const yrs = s.release_years;
+  const yrs = s.release_years || [];
   $("#release-years-lede").innerHTML = yrs.length ? `Each year's albums, from the oldest (<strong>${yrs[0].year}</strong>) to the newest (<strong>${yrs[yrs.length - 1].year}</strong>):` : "";
-  plot("chart-release-years", [{
+  if (yrs.length) plot("chart-release-years", [{
     type: "bar", x: yrs.map((y) => y.year), y: yrs.map((y) => y.count),
     customdata: yrs.map((y) => plural(y.count, "album")), hovertemplate: "%{x}: %{customdata}<extra></extra>",
     marker: { color: "#4c78a8" },
