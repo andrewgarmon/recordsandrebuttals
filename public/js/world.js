@@ -1,6 +1,14 @@
 "use strict";
 // Stats › World (/stats/world): popularity, outside ratings, album and track length.
 
+// "Under the radar" -> "Under the<br>radar": short lines, so four bar labels fit side by side on a phone.
+const wrapWords = (text, max = 10) => text.split(" ").reduce((lines, w) => {
+  const last = lines[lines.length - 1];
+  if (last && (last + " " + w).length <= max) lines[lines.length - 1] = last + " " + w;
+  else lines.push(w);
+  return lines;
+}, []).join("<br>");
+
 function renderWorld() {
   const W = DATA.world;
   if (!W) {
@@ -16,7 +24,6 @@ function renderWorld() {
     : P.pearson_r > 0 ? "We tend to score popular albums a little higher." : "We tend to score obscure albums higher. Hipsters.";
   const follow = (r) => (r < 0.1 ? "have little to do with" : r < 0.3 ? "loosely follow" : r < 0.5 ? "follow" : "closely follow");
   const commWord = C.pearson_r === null ? "" : ` Our scores ${follow(C.pearson_r)} MusicBrainz raters', and we score ${fmt(Math.abs(C.avg_gap))} points ${C.avg_gap < 0 ? "lower" : "higher"} than them on average.`;
-  $("#world-summary").textContent = popWord + commWord;
 
   const gem = P.hidden_gem_ids[0], flop = P.overhyped_ids[0];
   const whoB = (x, k = "listeners") => bold(x[k] || []);
@@ -29,7 +36,8 @@ function renderWorld() {
     facts.push(`${whoB(sup.deepest_digger, "requesters")} digs deepest: their typical pick has a popularity of <strong>${popScore(sup.deepest_digger.value)}</strong>.`);
   if (gem) facts.push(`Hidden gem: <strong>${albumName(P.hidden_gem_ids)}</strong>, <span class="${scoreClass(ALBUMS.get(gem).mean)}">${fmt(ALBUMS.get(gem).mean)}</span> from us with a popularity of just ${popScore(ALBUMS.get(gem).popularity)}.`);
   if (flop) facts.push(`Overhyped: <strong>${albumName(P.overhyped_ids)}</strong>, <span class="${scoreClass(ALBUMS.get(flop).mean)}">${fmt(ALBUMS.get(flop).mean)}</span> from us despite a popularity of ${popScore(ALBUMS.get(flop).popularity)}.`);
-  $("#world-facts").innerHTML = facts.join(" ");
+  const items = [popWord, commWord.trim(), ...facts].filter(Boolean);
+  $("#world-summary").innerHTML = items.length ? `<ul>${items.map((i) => `<li>${i}</li>`).join("")}</ul>` : "";
 
   // Scatter: popularity vs club score, colored by genre.
   const withPop = DATA.albums.filter((a) => a.popularity !== null && a.mean !== null);
@@ -55,12 +63,12 @@ function renderWorld() {
     return next ? `popularity ${b.min}–${next.min}` : `popularity ${b.min}+`;
   };
   plot("chart-world-bands", [{
-    type: "bar", x: bands.map((b) => b.label), y: bands.map((b) => b.album_mean),
+    type: "bar", x: bands.map((b) => popBandName(wrapWords(b.label), b.min, P.bands[P.bands.indexOf(b) + 1]?.min, "<br>")), y: bands.map((b) => b.album_mean),
     text: bands.map((b) => plural(b.album_count, "album")), textposition: "auto",
     customdata: bands.map(range),
     hovertemplate: "%{x} (%{customdata})<br>%{y:.1f} average · %{text}<extra></extra>",
     marker: { color: "#257de0", line: ring },
-  }], { yaxis: { title: "Average album score", range: tightRange(bands.map((b) => b.album_mean)) } });
+  }], { xaxis: { tickangle: 0 }, yaxis: { title: "Average album score", range: tightRange(bands.map((b) => b.album_mean)) } });
 
   const reqs = W.requesters.filter((r) => r.median_popularity !== null && shown(r.requester));
   plot("chart-world-pickers", [{

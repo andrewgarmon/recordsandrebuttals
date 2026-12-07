@@ -45,7 +45,7 @@ function renderGenres() {
     hovertemplate: "%{y}: %{x:.1f} average album score<extra></extra>",
   }], { xaxis: { title: "Average album score", range: tightRange(byScore.map((r) => r.album_mean)) }, margin: { t: 10, r: 10, b: 50, l: 100 } });
 
-  // Taste heatmap: diverging red (below their usual) - gray - blue (above).
+  // Taste heatmap: diverging red (below their usual) - gray - green (above), the score colors.
   const L = people(DATA.listeners);
   const T = G.tastes;
   const z = L.map((l) => cg.map((g) => T[l]?.affinity[g] ?? null));
@@ -53,7 +53,7 @@ function renderGenres() {
   const mid = isDark() ? "#383838" : "#efefef";
   plot("chart-genre-taste", [{
     type: "heatmap", genreAxis: "x", x: cg, y: L, z, zmin: -lim, zmax: lim, showscale: false, hoverongaps: false,
-    colorscale: [[0, "#ec4647"], [0.5, mid], [1, "#257de0"]],
+    colorscale: [[0, RYG[0][1]], [0.5, mid], [1, RYG[2][1]]],
     text: z.map((row) => row.map((v) => (v === null ? "" : `${v > 0 ? "+" : ""}${v.toFixed(1)}`))),
     texttemplate: "%{text}",
     customdata: L.map((l) => cg.map((g) => [fmt(T[l]?.avg[g]), T[l]?.counts[g] ?? 0, fmt(T[l]?.mean)])),
