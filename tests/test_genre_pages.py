@@ -62,12 +62,12 @@ def test_best_worst_first_latest():
     assert s["mean"] == approx((230 / 3 + 155 / 2) / 2)
 
 
-def test_leans_leave_out_own_picks():
+def test_leans_count_own_picks():
     t = pages()["shoegaze"]["tastes"]
-    # X picked both Shoegaze albums, so X has no lean on it.
-    assert "X" not in t
-    # Y scored Shoegaze 60 and 70, and nothing else but their own pick (left out), so no lean.
-    assert t["Y"] == {"avg": 65, "n": 2, "lean": approx(0)}
+    # X picked both Shoegaze albums and scored one (90); X's usual is 90, 70, 60.
+    assert t["X"] == {"avg": 90, "n": 1, "lean": approx(90 - 220 / 3)}
+    # Y scored Shoegaze 60 and 70 against a usual of 60, 80, 70 (own picks included).
+    assert t["Y"] == {"avg": 65, "n": 2, "lean": approx(-5)}
     # Z picked nothing: usual is the mean of all four.
     assert t["Z"]["avg"] == approx(82.5) and t["Z"]["lean"] == approx(82.5 - 81.25)
 

@@ -9,8 +9,8 @@ its first genre, split between top levels: here an album counts whole on
 every page it belongs to. Only scored albums count.
 
 Each listener's lean is their average score on the genre's albums minus
-their usual (their average over everything), both leaving out their own
-picks, like the other taste stats. Standard library only.
+their usual (their average over everything). Both count their own picks:
+picking a genre is part of liking it. Standard library only.
 """
 
 from __future__ import annotations
@@ -39,7 +39,7 @@ def genre_pages(data: ClubData, tree: Tree, albums: list[dict[str, Any]]) -> dic
     album count), its scored ``album_ids`` in pick order, the club's
     ``mean`` of their averages, the ``best``/``worst`` album ids (all tied),
     ``first`` and ``latest``, and ``tastes``: {listener: {avg, n, lean}}
-    for everyone with a score on it that isn't their own pick.
+    for everyone with a score on it, their own picks included.
     """
     idx = _index(data)
     means = {r["album_id"]: r["mean"] for r in albums if r["mean"] is not None}
@@ -50,7 +50,7 @@ def genre_pages(data: ClubData, tree: Tree, albums: list[dict[str, Any]]) -> dic
         for g in dict.fromkeys(g for n in a.genre_names for g in tree.ancestors(n)):
             members.setdefault(g, []).append(a.album_id)
 
-    usual = {lst: mean([r.score for r in idx.by_listener[lst] if not idx.is_self(r)]) for lst in idx.listeners}
+    usual = {lst: mean([r.score for r in idx.by_listener[lst]]) for lst in idx.listeners}
     slugs: dict[str, str] = {}
     for g in sorted(members, key=lambda g: (-len(members[g]), g)):
         base = genre_slug(g) or "genre"
@@ -65,7 +65,7 @@ def genre_pages(data: ClubData, tree: Tree, albums: list[dict[str, Any]]) -> dic
         album_set = set(ids)
         tastes = {}
         for lst in idx.listeners:
-            scores = [r.score for r in idx.by_listener[lst] if r.album_id in album_set and not idx.is_self(r)]
+            scores = [r.score for r in idx.by_listener[lst] if r.album_id in album_set]
             if scores and usual[lst] is not None:
                 avg = mean(scores)
                 tastes[lst] = {"avg": avg, "n": len(scores), "lean": avg - usual[lst]}

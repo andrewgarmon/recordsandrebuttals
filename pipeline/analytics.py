@@ -566,8 +566,8 @@ def world_comparison(data: ClubData, rows: list[dict[str, Any]]) -> dict[str, An
 
     Popularity is the 0-100 score from src/popularity.py (where the album
     ranks among the club's picks, from several sources). Community ratings
-    count only with WORLD_MIN_VOTES votes. Listener correlations leave out
-    their own picks, like the other taste stats.
+    count only with WORLD_MIN_VOTES votes. Listener correlations count
+    their own picks, like the genre taste stats.
     """
     idx = _index(data)
     by_id = {r["album_id"]: r for r in rows}
@@ -616,7 +616,7 @@ def world_comparison(data: ClubData, rows: list[dict[str, Any]]) -> dict[str, An
 
     listeners: dict[str, dict[str, Any]] = {}
     for lst in idx.listeners:
-        given = [rv for rv in idx.by_listener[lst] if not idx.is_self(rv)]
+        given = idx.by_listener[lst]
         p = [(rv.score, pop_of[rv.album_id]) for rv in given if rv.album_id in pop_of]
         c = [
             (rv.score, by_id[rv.album_id]["community"])
@@ -706,7 +706,7 @@ def _minutes_breakdown(data: ClubData, rows: list[dict[str, Any]], minutes: dict
     listeners = {}
     for lst in idx.listeners:
         pts = [(rv.score, minutes[rv.album_id]) for rv in idx.by_listener[lst]
-               if rv.album_id in minutes and not idx.is_self(rv)]
+               if rv.album_id in minutes]
         listeners[lst] = {
             "r": pearson([x for x, _ in pts], [y for _, y in pts]) if len(pts) >= WORLD_MIN_SHARED else None,
             "n": len(pts),

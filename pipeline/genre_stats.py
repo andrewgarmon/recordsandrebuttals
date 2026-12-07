@@ -93,7 +93,7 @@ def genre_breakdown(data: ClubData, rows: list[dict[str, Any]], decades: Sequenc
     # from the listener's own average (so harsh and generous scorers compare).
     tastes: dict[str, dict[str, Any]] = {}
     for lst in idx.listeners:
-        given = [r for r in idx.by_listener[lst] if not idx.is_self(r)]
+        given = idx.by_listener[lst]  # own picks count: picking a genre is part of liking it
         overall = mean([r.score for r in given])
         by_bucket: dict[str, list[tuple[float, float]]] = defaultdict(list)
         for r in given:
