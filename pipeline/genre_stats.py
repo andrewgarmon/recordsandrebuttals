@@ -27,6 +27,33 @@ def _wmean(pairs: Iterable[tuple[float, float]]) -> float | None:
     return sum(v * w for v, w in pairs) / total if total else None
 
 
+def prior_albums(groups: Iterable[tuple[list[tuple[float, float]], float]]) -> float | None:
+    """How many phantom albums at a listener's usual to blend into each genre
+    average so few-album genres don't win on luck (empirical Bayes shrinkage).
+
+    `groups` holds, per listener and genre, the (score, weight) pairs and how
+    far that average sits from the listener's usual. It's the noise within a
+    genre over the real spread between genres: noisy scores or genres that
+    barely differ mean more phantoms. None when the data can't say.
+    """
+    groups = [(pairs, lean) for pairs, lean in groups if pairs]
+    ss = dof = 0.0
+    for pairs, _ in groups:
+        avg = _wmean(pairs)
+        ss += sum(w * (v - avg) ** 2 for v, w in pairs)
+        dof += max(sum(w for _, w in pairs) - 1, 0)
+    if not dof:
+        return None
+    noise = ss / dof  # spread of one score around its genre average
+    num = den = 0.0
+    for pairs, lean in groups:
+        n = sum(w for _, w in pairs)
+        num += n * (lean * lean - noise / n)  # a lean's square, less what noise alone gives
+        den += n
+    spread = num / den  # spread of real leanings between genres
+    return noise / spread if spread > 0 else None
+
+
 def _add(counts: dict[str, float], key: str, w: float) -> None:
     counts[key] = round(counts.get(key, 0) + w, 4)  # shares are halves and quarters; keep float noise out
 
@@ -88,6 +115,7 @@ def genre_breakdown(data: ClubData, rows: list[dict[str, Any]], decades: Sequenc
     # Listener tastes: average score per genre bucket, and how far that sits
     # from the listener's own average (so harsh and generous scorers compare).
     tastes: dict[str, dict[str, Any]] = {}
+    groups: list[tuple[list[tuple[float, float]], float]] = []
     for lst in idx.listeners:
         given = idx.by_listener[lst]  # own picks count: picking a genre is part of liking it
         overall = mean([r.score for r in given])
@@ -102,6 +130,7 @@ def genre_breakdown(data: ClubData, rows: list[dict[str, Any]], decades: Sequenc
             for g in chart_genres
         }
         eligible = {g: v for g, v in affinity.items() if v is not None and g != OTHER}
+        groups += [(by_bucket[g], affinity[g]) for g in chart_genres if affinity[g] is not None]
         tastes[lst] = {
             "mean": overall,
             "avg": avg,
@@ -111,6 +140,19 @@ def genre_breakdown(data: ClubData, rows: list[dict[str, Any]], decades: Sequenc
             "favorite": _argbest(eligible, highest=True) if len(eligible) > 1 else [],
             "least_favorite": _argbest(eligible, highest=False) if len(eligible) > 1 else [],
         }
+
+    # Predicted: each genre average blended with `prior` albums at their usual,
+    # so one great Metal album doesn't outrank ten nearly-as-good Indie ones.
+    prior = prior_albums(groups)
+    for t in tastes.values():
+        t["predicted"] = {
+            g: (t["mean"] + t["affinity"][g] * t["counts"][g] / (t["counts"][g] + prior)
+                if prior is not None and t["affinity"][g] is not None else None)
+            for g in chart_genres
+        }
+        eligible = {g: v for g, v in t["predicted"].items() if v is not None and g != OTHER}
+        t["predicted_favorite"] = _argbest(eligible, highest=True) if len(eligible) > 1 else []
+        t["predicted_least_favorite"] = _argbest(eligible, highest=False) if len(eligible) > 1 else []
 
     by_requester: dict[str, dict[str, float]] = {}
     for req in idx.requesters:
@@ -170,7 +212,8 @@ def genre_breakdown(data: ClubData, rows: list[dict[str, Any]], decades: Sequenc
         "album_genre": {str(aid): max(b, key=b.get) for aid, b in bucket.items()},
         "album_shares": {str(aid): b for aid, b in bucket.items()},
         "tastes": tastes,
-        "min_reviews": GENRE_FEW_REVIEWS,  # the listener page fades genres with fewer of someone's scores
+        "min_reviews": GENRE_FEW_REVIEWS,
+        "prior_albums": round(prior, 1) if prior is not None else None,  # the listener page fades genres with fewer of someone's scores
         "by_requester": by_requester,
         # Distinct top-level genres each requester has picked.
         "variety": variety,

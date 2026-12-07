@@ -223,3 +223,33 @@ def test_one_score_is_enough_for_a_favorite_genre():
     reviews = [Review(1, "Z", 95.0)] + [Review(i, "Z", 60.0) for i in range(2, 5)]
     t = analytics.build_payload(ClubData(albums=albums, reviews=reviews, listeners=["Y", "Z"]))["genres"]["tastes"]["Z"]
     assert t["favorite"] == ["Rock"] and t["least_favorite"] == ["Pop"]
+
+
+def test_predicted_favorite_allows_for_genres_with_few_albums(monkeypatch):
+    # Z scores one Metal album 90, ten Rock albums 89 and ten Pop albums 60.
+    # On averages alone Metal wins; blended with 3 albums at Z's usual, Rock does.
+    import genre_stats
+    monkeypatch.setattr(genre_stats, "prior_albums", lambda groups: 3.0)
+    kinds = ["Metal"] + ["Rock"] * 10 + ["Pop"] * 10
+    albums = [Album(i, f"a{i}", f"a{i}", "Y", **one(g)) for i, g in enumerate(kinds, 1)]
+    reviews = [Review(i, "Z", {"Metal": 90.0, "Rock": 89.0, "Pop": 60.0}[g]) for i, g in enumerate(kinds, 1)]
+    g = analytics.build_payload(ClubData(albums=albums, reviews=reviews, listeners=["Y", "Z"]))["genres"]
+    t = g["tastes"]["Z"]
+    usual = (90 + 890 + 600) / 21
+    assert t["favorite"] == ["Metal"] and t["predicted_favorite"] == ["Rock"]
+    assert t["predicted_least_favorite"] == ["Pop"]
+    assert t["predicted"]["Metal"] == pytest.approx((90 + 3 * usual) / 4, abs=0.01)  # the usual is rounded
+    assert t["predicted"]["Rock"] == pytest.approx((890 + 3 * usual) / 13, abs=0.01)
+    assert g["prior_albums"] == 3.0
+
+
+def test_prior_albums_is_noise_over_real_spread():
+    import genre_stats
+    # Every score matches its genre average: no noise, so no phantom albums.
+    assert genre_stats.prior_albums([([(80.0, 1), (80.0, 1)], 5.0), ([(70.0, 1), (70.0, 1)], -5.0)]) == 0
+    # Scores 10 apart around averages that sit right at the usual: all noise, no real spread.
+    assert genre_stats.prior_albums([([(70.0, 1), (90.0, 1)], 0.0), ([(70.0, 1), (90.0, 1)], 0.0)]) is None
+    # Noise 200 per score (two at ±10, one degree of freedom); leans of ±20 over
+    # 2 albums each: real spread 400 - 200 / 2 = 300, so 200 / 300 phantom albums.
+    assert genre_stats.prior_albums([([(60.0, 1), (80.0, 1)], 20.0), ([(60.0, 1), (80.0, 1)], -20.0)]) == pytest.approx(2 / 3)
+    assert genre_stats.prior_albums([]) is None
