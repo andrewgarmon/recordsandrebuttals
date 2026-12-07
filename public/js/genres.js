@@ -62,14 +62,17 @@ function renderGenres() {
   }], { yaxis: { autorange: "reversed" }, xaxis: { side: "top" }, margin: { t: 40, r: 10, b: 10, l: 90 } });
 
   const list = (gs) => (gs.length ? gs.map(genreTag).join(" ") : "—");
+  // Our prediction, which allows for genres with few albums, when it differs.
+  const predicted = (gs, pred) => (pred.length && pred.join() !== gs.join() ? `<br><small class="muted">predicted: ${pred.map(esc).join(", ")}</small>` : "");
   renderTable($("#genre-favs"), [
     { key: "listener", label: "Listener" },
-    { key: "fav", label: "Favorite", html: (r) => `${list(r.fav)} <small>${r.favBy}</small>` },
-    { key: "least", label: "Least favorite", html: (r) => `${list(r.least)} <small>${r.leastBy}</small>` },
+    { key: "fav", label: "Favorite", html: (r) => `${list(r.fav)} <small>${r.favBy}</small>${predicted(r.fav, r.predFav)}` },
+    { key: "least", label: "Least favorite", html: (r) => `${list(r.least)} <small>${r.leastBy}</small>${predicted(r.least, r.predLeast)}` },
   ], L.map((l) => {
     const t = T[l];
     const by = (gs) => (gs.length ? `${t.affinity[gs[0]] > 0 ? "+" : ""}${fmt(t.affinity[gs[0]])}` : "");
-    return { listener: l, fav: t.favorite, least: t.least_favorite, favBy: by(t.favorite), leastBy: by(t.least_favorite) };
+    return { listener: l, fav: t.favorite, least: t.least_favorite, favBy: by(t.favorite), leastBy: by(t.least_favorite),
+      predFav: t.predicted_favorite || [], predLeast: t.predicted_least_favorite || [] };
   }));
 
   // Stacked bars: one segment per genre, 2px surface gaps between them.
