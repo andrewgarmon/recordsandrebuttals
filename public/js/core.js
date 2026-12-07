@@ -35,12 +35,15 @@ function cover(a, size = "") {
 // before slugs fall back to the number.
 const albumHref = (id) => `/album/${ALBUMS.get(id)?.slug ?? id}`;
 
-function albumBlock(id, { size = "", extra = "" } = {}) {
+// badge: a score shown as a chip on the cover, in its score color.
+function albumBlock(id, { size = "", extra = "", badge = null } = {}) {
   const a = ALBUMS.get(id);
   if (!a) return "";
   const year = a.release_year ? ` · ${a.release_year}` : "";
   const req = a.requester ? ` · picked by ${esc(a.requester)}` : "";
-  return `<a class="album" href="${albumHref(id)}">${cover(a, size)}<span class="meta"><strong>${esc(a.album)}</strong><br><small>${esc(a.artist)}${year}${req}</small></span>${extra}</a>`;
+  const art = badge === null || badge === undefined ? cover(a, size)
+    : `<span class="cover-wrap">${cover(a, size)}<span class="score-badge ${scoreClass(badge)}">${fmt(badge, 0)}</span></span>`;
+  return `<a class="album" href="${albumHref(id)}">${art}<span class="meta"><strong>${esc(a.album)}</strong><br><small>${esc(a.artist)}${year}${req}</small></span>${extra}</a>`;
 }
 
 function albumList(el, ids, valueFn) {
