@@ -6,6 +6,7 @@ INDEX = """<!doctype html>
 <head>
   <title>Records &amp; Rebuttals</title>
   <meta name="description" content="Scores, favorites and hot takes from the record club.">
+  <meta name="robots" content="noindex, nofollow">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Records &amp; Rebuttals">
   <meta name="twitter:card" content="summary">
@@ -55,6 +56,8 @@ def test_album_page_replaces_the_site_tags():
     assert html.count('property="og:type"') == 1 and 'content="website"' not in html
     assert html.count("twitter:card") == 1
     assert html.index("og:url") < html.index("</head>")
+    # Album pages stay out of search too.
+    assert '<meta name="robots" content="noindex, nofollow">' in html
 
 
 def test_html_in_a_name_is_escaped():
