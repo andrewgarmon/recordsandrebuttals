@@ -46,7 +46,7 @@ jobs:
         env:
           SHEETS_DOC_ID: ${{ secrets.SHEETS_DOC_ID }}
           SHEETS_GID: ${{ secrets.SHEETS_GID }}
-        run: python pipeline/build_data.py --out club-data.json --scale-out popularity-scale.json --places-out genre-places.json --previous previous.json
+        run: python pipeline/build_data.py --out club-data.json --scale-out popularity-scale.json --places-out genre-places.json --cards-out share-cards.json --previous previous.json
 
       - name: Write to KV
         env:
@@ -58,6 +58,8 @@ jobs:
           npx --yes wrangler@4.169.0 kv key put popularity-scale --path popularity-scale.json --binding CLUB_DATA --remote
           # The Worker places genres of albums looked up live with this (pipeline/genre_tree.py).
           npx --yes wrangler@4.169.0 kv key put genre-places --path genre-places.json --binding CLUB_DATA --remote
+          # Album links pasted into a chat preview from these (src/share.py).
+          npx --yes wrangler@4.169.0 kv key put share-cards --path share-cards.json --binding CLUB_DATA --remote
           # Last: the Worker keys its edge cache on this, so the new build shows within a minute.
           version=$(python -c "import json; print(json.load(open('club-data.json'))['generated_at'])")
           npx --yes wrangler@4.169.0 kv key put club-data-version "$version" --binding CLUB_DATA --remote

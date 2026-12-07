@@ -9,7 +9,8 @@
     // Pages are paths (/genres, /album/12): any path with no file behind it
     // gets index.html, and js/app.js shows the page the path names.
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*"]
+    // Album pages go through the Worker too, for their link-preview tags (src/share.py).
+    "run_worker_first": ["/api/*", "/album/*"]
   },
   // A shareable URL for every non-production build (each PR/branch). Set here
   // because Wrangler leaves the dashboard setting alone when this is unset, and
