@@ -119,3 +119,35 @@ def test_musicbrainz_searches_when_there_is_no_release_group():
     a = Album(1, "The Lanterns", "Glass Harbor")
     assert listen_links.from_musicbrainz([a], {1: None}, SimpleNamespace(get_json=get_json), no_pause) == {1: ORIG}
     assert len(calls) == 2
+
+
+def test_links_by_hand_win_and_skip_the_lookup():
+    albums = [Album(1, "The Lanterns", "Glass Harbor"), Album(2, "Velvet Static", "Low Tide")]
+    cache = listen_links.cache_from_payload({"albums": [
+        {"artist": "The Lanterns", "album": "Glass Harbor", "spotify": DELUXE, "spotify_checked": "2026-12-01"}]})
+    by_hand = listen_links.load_by_hand(f"# a comment\n\nthe lanterns | GLASS HARBOR | {ORIG}?si=abc&utm_source=copy-link\n")
+    looked = []
+
+    def source(left, rgs, http, pause):
+        looked.extend(a.album_id for a in left)
+        return {}
+
+    old = listen_links.SOURCES
+    listen_links.SOURCES = [source]
+    try:
+        out = listen_links.attach_links(ClubData(albums=albums), cache=cache, http=object(), today=TODAY,
+                                        pause=no_pause, by_hand=by_hand)
+    finally:
+        listen_links.SOURCES = old
+    assert [a.spotify for a in out.albums] == [ORIG, None]
+    assert looked == [2]
+
+
+def test_a_bad_line_by_hand_names_the_line():
+    import pytest
+    with pytest.raises(ValueError, match="line 2"):
+        listen_links.load_by_hand(f"The Lanterns | Glass Harbor | {ORIG}\nThe Lanterns | https://example.com\n")
+
+
+def test_the_real_file_parses():
+    assert all(listen_links.spotify_url(u) for u in listen_links.load_by_hand(listen_links.BY_HAND.read_text(encoding="utf-8")).values())

@@ -13,6 +13,9 @@ RETRY_DAYS, so a link added to MusicBrainz later (by hand or with Harmony)
 shows up within a few days of the edit being accepted. Albums with no link
 keep the site's Spotify search link.
 
+Links by hand (spotify_links.txt) come before all of these, on every
+build: for albums no source has, or to fix a wrong one.
+
 Each source is a function ``(albums, rgs, http, pause) -> {album_id: url}``
 taking the albums still without a link; add one to SOURCES to try it too.
 """
@@ -23,6 +26,7 @@ import re
 import sys
 import time
 import urllib.parse
+from pathlib import Path
 from dataclasses import replace
 from datetime import date, timedelta
 from typing import Any
@@ -108,6 +112,23 @@ def from_wikidata(albums, rgs: dict[int, str | None], http, pause) -> dict[int, 
 
 
 SOURCES = [from_musicbrainz, from_wikidata]
+BY_HAND = Path(__file__).with_name("spotify_links.txt")
+
+
+def load_by_hand(text: str) -> dict[str, str]:
+    """{album key: link} from spotify_links.txt ("Artist | Album | link" lines).
+    Raises ValueError naming the line for one that doesn't parse."""
+    out = {}
+    for n, line in enumerate(text.splitlines(), 1):
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        parts = [p.strip() for p in line.split("|")]
+        url = spotify_url(parts[-1]) if len(parts) == 3 and all(parts) else None
+        if url is None:
+            raise ValueError(f"spotify_links.txt line {n}: want 'Artist | Album | Spotify album link'")
+        out[lookups.album_key(parts[0], parts[1])] = url
+    return out
 
 
 def cache_from_payload(payload: dict | None) -> dict[str, dict[str, Any]]:
@@ -128,13 +149,18 @@ def _release_group(a) -> str | None:
 
 def attach_links(
     data: ClubData, *, cache: dict[str, dict[str, Any]] | None = None, http=None,
-    today: date | None = None, pause=time.sleep,
+    today: date | None = None, pause=time.sleep, by_hand: dict[str, str] | None = None,
 ) -> ClubData:
     """A copy of ``data`` with each album's Spotify link. Without ``http``,
-    links come from ``cache`` only."""
+    links come from ``cache`` and ``by_hand`` (default: spotify_links.txt) only."""
     cache = cache or {}
     today = today or date.today()
     known = {a.album_id: cache.get(lookups.album_key(a.artist, a.album)) or {} for a in data.albums}
+    by_hand = load_by_hand(BY_HAND.read_text(encoding="utf-8")) if by_hand is None else by_hand
+    # Links by hand win on every build, and those albums aren't looked up.
+    for a in data.albums:
+        if (url := by_hand.get(lookups.album_key(a.artist, a.album))):
+            known[a.album_id] = {"spotify": url, "spotify_checked": known[a.album_id].get("spotify_checked") or today.isoformat()}
 
     def due(a) -> bool:
         info = known[a.album_id]
@@ -142,7 +168,7 @@ def attach_links(
         days = REFRESH_DAYS if info.get("spotify") else RETRY_DAYS
         return checked is None or checked <= (today - timedelta(days=days)).isoformat()
 
-    todo = [a for a in data.albums if due(a)]
+    todo = [a for a in data.albums if due(a) and lookups.album_key(a.artist, a.album) not in by_hand]
     todo.sort(key=lambda a: known[a.album_id].get("spotify_checked") or "")  # never checked first, then oldest
     todo = todo[:MAX_LOOKUPS] if http is not None else []
     if todo:

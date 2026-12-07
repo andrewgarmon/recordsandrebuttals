@@ -1,0 +1,15 @@
+# Spotify links by hand, for albums MusicBrainz and Wikidata have no link
+# for, or the wrong one. One album per line:
+#
+#   Artist | Album | Spotify album link
+#
+# Artist and album as the sheet spells them (case and punctuation don't
+# matter). A copied link works as is: "?si=..." is dropped. These win over
+# every looked-up link, on every build (pipeline/listen_links.py).
+
+Feng Suave | Feng Suave | https://open.spotify.com/album/3EKwU9esAdmFjimaV1LERp
+Rage Against The Machine | Rage Against The Machine | https://open.spotify.com/album/4LaRYkT4oy47wEuQgkLBul
+Frank Zappa | Apostrophe (') | https://open.spotify.com/album/61eEIJPtxDANbzhNFKbqxF
+Sonny Boy Williamson II | More Real Folk Blues | https://open.spotify.com/album/5KTyzShPViB2hPWgzkCunV
+Little Brother | The Minstrel Show | https://open.spotify.com/album/3LBapZleXFpxvcLx0S7MWj
+Iron Maiden | The Number of the Beast | https://open.spotify.com/album/1GmhZDrn15PUncSANUoteo
