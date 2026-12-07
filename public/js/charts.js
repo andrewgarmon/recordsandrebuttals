@@ -40,7 +40,9 @@ function drawPendingCharts() {
 }
 document.getElementById("plotly-js")?.addEventListener("load", drawPendingCharts);
 
-// A trace with albumIds (one per point) opens that album's page on click.
+// A trace with albumIds (one per point) opens that album's page on click;
+// one with genreAxis ("x" or "y": the axis that names genres), or a genre
+// of its own (a stacked segment), opens that genre's page.
 function plot(id, traces, layout = {}) {
   if (!window.Plotly) {
     pendingCharts.set(id, [traces, layout]);
@@ -49,13 +51,14 @@ function plot(id, traces, layout = {}) {
   pendingCharts.delete(id);
   const el = document.getElementById(id);
   Plotly.react(el, traces, plotLayout(layout), { displayModeBar: false, responsive: true });
-  el.classList.toggle("clickable", traces.some((t) => t.albumIds));
+  el.classList.toggle("clickable", traces.some((t) => t.albumIds || t.genreAxis || t.genre));
   if (!el.dataset.clicks) {
     el.dataset.clicks = "1";
     el.on("plotly_click", (ev) => {
       const pt = ev.points?.[0];
       const aid = pt?.data.albumIds?.[pt.pointIndex];
-      if (aid !== undefined) navigate(albumHref(aid));
+      const href = aid !== undefined ? albumHref(aid) : genreHref(pt?.data.genre ?? pt?.[pt?.data.genreAxis]);
+      if (href) navigate(href);
     });
   }
 }

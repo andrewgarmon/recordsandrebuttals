@@ -14,7 +14,7 @@ function yearLede(Y, first) {
   s += `. We scored them <strong>${fmtInt(Y.review_count)}</strong> times and averaged <strong class="${scoreClass(Y.mean)}">${fmt(Y.mean)}</strong>`;
   s += Y.perfect_count ? `, with <strong>${plural(Y.perfect_count, "perfect score")}</strong>.` : ".";
   const [top, ...rest] = Y.top_genres;
-  if (top) s += ` We picked ${esc(top.genre)} most (<strong>${plural(top.album_count, "album")}</strong>)${rest.length ? `, then ${names(rest.map((g) => esc(g.genre)))}` : ""}.`;
+  if (top) s += ` We picked ${genreLink(top.genre)} most (<strong>${plural(top.album_count, "album")}</strong>)${rest.length ? `, then ${names(rest.map((g) => genreLink(g.genre)))}` : ""}.`;
   const most = sups({ most_scores: Y.most_scores }).most_scores;
   const n = most.listeners.length;
   if (n && most.value === Y.album_count) s += n > 3 ? ` <strong>${n}</strong> of us scored every one.` : ` ${bold(most.listeners)} scored every one.`;
