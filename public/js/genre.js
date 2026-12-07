@@ -37,10 +37,8 @@ function renderGenre(slug) {
     : "";
   $("#genre-hero").innerHTML = `<h2>${name}</h2>${[where && `${where}.`, kids].filter(Boolean).map((t) => `<p class="muted">${t}</p>`).join("")}`;
 
-  // Everyone who's scored a few of its albums (all of them, if it has fewer):
-  // one score is too few to call a taste once there are more to go on.
-  const need = Math.min(n, DATA.genres?.min_reviews ?? 3);
-  const tastes = people(Object.keys(G.tastes)).map((l) => ({ listener: l, ...G.tastes[l] })).filter((t) => t.n >= need);
+  // Everyone who's scored any of its albums.
+  const tastes = people(Object.keys(G.tastes)).map((l) => ({ listener: l, ...G.tastes[l] }));
   const a0 = ALBUMS.get(G.album_ids[0]);
   let lede;
   if (n === 1) {
@@ -59,7 +57,6 @@ function renderGenre(slug) {
 
   // How much each person likes it: their average on it minus their usual.
   $("#genre-lean-box").hidden = !tastes.length;
-  $("#genre-lean-need").textContent = need > 1 ? ` Only people who've scored at least ${need} of its albums.` : "";
   if (tastes.length) {
     const rows = [...tastes].sort((a, b) => a.lean - b.lean);
     plot("chart-genre-lean", [{
