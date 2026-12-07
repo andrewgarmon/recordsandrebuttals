@@ -155,5 +155,5 @@ def test_the_real_file_parses():
 
 def test_the_build_skips_a_bad_line_by_hand(capsys):
     text = f"The Lanterns | Glass Harbor | {ORIG}\nThe Lanterns | https://example.com\n"
-    assert listen_links.load_by_hand(text, strict=False) == {"the lanterns|glass harbor": ORIG}
+    assert listen_links.load_by_hand(text, strict=False) == {listen_links.lookups.album_key("The Lanterns", "Glass Harbor"): ORIG}
     assert "line 2" in capsys.readouterr().err
