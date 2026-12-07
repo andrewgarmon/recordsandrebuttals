@@ -100,6 +100,7 @@ details > summary { color: var(--pico-primary); }
 .hero .eyebrow { margin: 0 0 0.15rem; }
 .hero p { margin-bottom: 0.4rem; max-width: 40rem; }
 .hero .muted { color: var(--pico-muted-color); }
+.hero .listen { white-space: nowrap; }
 #world-summary { margin-bottom: 1rem; }
 .recent { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 1.25rem; }
 .recent figure { margin: 0; }

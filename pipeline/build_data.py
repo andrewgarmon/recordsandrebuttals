@@ -30,6 +30,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))  # album
 
 import analytics  # noqa: E402
 import genre_tree  # noqa: E402
+import listen_links  # noqa: E402
 import lookups  # noqa: E402
 import pop_sources  # noqa: E402
 import revisits  # noqa: E402
@@ -112,6 +113,9 @@ def build(csv_text: str, *, previous: dict | None = None, lookup: bool = True,
     get_json = lookups.per_run_cache(lookups.http_get_json) if lookup else None
     data = world.attach_world(data, cache=world.cache_from_payload(previous), get_json=get_json)
     data, scale = pop_sources.attach(data, previous, http=pop_sources.default_http(get_json) if lookup else None)
+    # After popularity: it reuses the release group ListenBrainz matched.
+    data = listen_links.attach_links(data, cache=listen_links.cache_from_payload(previous),
+                                     http=pop_sources.default_http(get_json) if lookup else None, today=today)
     payload = analytics.build_payload(data)
     payload["revisits"] = revisits.revisits(master, parse_snapshots(master, snapshots or {}, today))
     # Deezer's spelling of each album, for the sheet check (kept so later builds only look up new albums).
