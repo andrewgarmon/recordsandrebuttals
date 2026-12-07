@@ -37,23 +37,13 @@ function genreSentence(name, t) {
   const by = (g) => { const v = t.affinity[g]; return `<strong>${v > 0 ? "+" : "−"}${fmt(Math.abs(v))}</strong>`; };
   const part = (gs, word) => `${word} ${names(gs.map(genreTag))} (${by(gs[0])})`;
   if (!t.favorite.length) return `<p class="muted">Not enough albums yet to say which genres ${esc(name)} likes most.</p>`;
-  return `<p>${esc(name)}'s ${part(t.favorite, `favorite genre${t.favorite.length > 1 ? "s are" : " is"}`)} and ${part(t.least_favorite, `least favorite ${t.least_favorite.length > 1 ? "are" : "is"}`)}, against their usual <strong class="${scoreClass(t.mean)}">${fmt(t.mean)}</strong>.${predictedSentence(t)}</p>`;
-}
-
-// The predicted pick: allowing for genres with few albums (older payloads have none).
-function predictedSentence(t) {
-  const fav = t.predicted_favorite || [], least = t.predicted_least_favorite || [];
-  if (!fav.length) return "";
-  const same = (a, b) => a.join() === b.join();
-  if (same(fav, t.favorite) && same(least, t.least_favorite)) return " Our prediction agrees.";
-  const one = (gs, word) => `${word} ${names(gs.map(genreTag))}`;
-  return ` Allowing for genres with only a few albums, we'd predict their ${one(fav, `favorite${fav.length > 1 ? "s are" : " is"}`)} and ${one(least, `least favorite ${least.length > 1 ? "are" : "is"}`)}.`;
+  return `<p>${esc(name)}'s ${part(t.favorite, `favorite genre${t.favorite.length > 1 ? "s are" : " is"}`)} and ${part(t.least_favorite, `least favorite ${t.least_favorite.length > 1 ? "are" : "is"}`)}, against their usual <strong class="${scoreClass(t.mean)}">${fmt(t.mean)}</strong>.</p>`;
 }
 
 function genresSection(name) {
   const t = DATA.genres?.tastes?.[name];
   if (!t || t.mean === null) return "";
-  return `<article><header>Which genres ${esc(name)} likes<small>Their average in each genre${t.predicted ? `, and striped, our prediction: each average blended with ${fmt(DATA.genres.prior_albums, 0)} albums at their usual, so a few lucky albums can't decide it` : ""}. The dashed line is their usual; faded bars have fewer than ${genreMin()} albums.</small></header>
+  return `<article><header>Which genres ${esc(name)} likes<small>Their average in each genre. The dashed line is their usual; faded bars have fewer than ${genreMin()} albums.</small></header>
     ${genreSentence(name, t)}<div id="chart-listener-genres" class="chart"></div></article>`;
 }
 
@@ -64,31 +54,17 @@ function plotListenerGenres(name) {
   const few = (g) => t.counts[g] < genreMin();
   const muted = getComputedStyle(document.documentElement).getPropertyValue("--pico-muted-color").trim() || "#888";
   const albums = (n) => `${Number.isInteger(n) ? n : n.toFixed(1)} album${n === 1 ? "" : "s"}`;
-  const color = (g) => GENRE_COLORS[g] || GENRE_COLORS.Other;
-  const pred = t.predicted ? gs.map((g) => t.predicted[g]) : null;
-  const range = tightRange([...gs.map((g) => t.avg[g]), ...(pred || []), t.mean], 6);
-  const textColor = getComputedStyle(document.documentElement).getPropertyValue("--pico-color").trim() || "#333";
-  plot("chart-listener-genres", [...(pred ? [{
-    // First, so it sits under the solid bar in each pair.
-    // Starts at the axis's left edge (not 0) so its label can sit inside at the left,
-    // clear of the dashed line; the stripes are faint enough to read over.
-    type: "bar", orientation: "h", genreAxis: "y", y: gs, base: range[0], x: pred.map((v) => v - range[0]), name: "Predicted",
-    text: pred.map((v) => fmt(v)), textposition: "inside", insidetextanchor: "start", textfont: { color: textColor },
-    marker: { color: cardSurface(), pattern: { shape: "/", fgcolor: gs.map(color), solidity: 0.2 }, line: { color: gs.map(color), width: 1.5 } },
-    customdata: gs.map((g, i) => [fmt(pred[i]), albums(t.counts[g])]),
-    hovertemplate: "%{y}: predicted %{customdata[0]}, from %{customdata[1]}<extra></extra>",
-  }] : []), {
-    type: "bar", orientation: "h", genreAxis: "y", y: gs, x: gs.map((g) => t.avg[g]), name: "Average",
+  plot("chart-listener-genres", [{
+    type: "bar", orientation: "h", genreAxis: "y", y: gs, x: gs.map((g) => t.avg[g]),
     // A faded bar's label sits outside it: inside, its contrast is worked out for the unfaded color.
     text: gs.map((g) => fmt(t.avg[g])), textposition: gs.map((g) => (few(g) ? "outside" : "auto")), cliponaxis: false,
-    marker: { color: gs.map(color), opacity: gs.map((g) => (few(g) ? 0.35 : 1)), line: { color: cardSurface(), width: 2 } },
+    marker: { color: gs.map((g) => GENRE_COLORS[g] || GENRE_COLORS.Other), opacity: gs.map((g) => (few(g) ? 0.35 : 1)), line: { color: cardSurface(), width: 2 } },
     customdata: gs.map((g) => albums(t.counts[g])),
     hovertemplate: "%{y}: %{x:.1f} over %{customdata}<extra></extra>",
   }], {
-    xaxis: { range },
+    xaxis: { range: tightRange([...gs.map((g) => t.avg[g]), t.mean], 6) },
     margin: { t: 24, r: 10, b: 30, l: 100 },
-    barmode: "group", bargap: 0.25, bargroupgap: 0, showlegend: false,
-    height: Math.max(320, (pred ? 64 : 40) * gs.length + 60), // .chart's min-height is 320
+    height: Math.max(320, 40 * gs.length + 60), // .chart's min-height is 320
     shapes: [{ type: "line", xref: "x", yref: "paper", x0: t.mean, x1: t.mean, y0: 0, y1: 1, line: { dash: "dash", color: muted, width: 2 } }],
     annotations: [{ xref: "x", yref: "paper", x: t.mean, y: 1, yanchor: "bottom", text: `usual ${fmt(t.mean)}`, showarrow: false, font: { color: muted, size: 12 } }],
   });
