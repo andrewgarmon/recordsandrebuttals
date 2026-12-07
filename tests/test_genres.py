@@ -142,16 +142,16 @@ def test_genre_breakdown():
     assert by["Rock"]["album_count"] == 3 and by["Rock"]["requesters"] == {"A": 2, "B": 1}
     assert by["Rock"]["mean"] == pytest.approx(53.33, abs=0.01)
     assert by["Hip Hop"]["mean"] == pytest.approx(63.33, abs=0.01)
-    assert g["chart_genres"] == ["Hip Hop", "Rock", "Other"]  # Jazz (1 album) and Unknown fold in
-    assert g["album_genre"]["7"] == "Other" and g["album_genre"]["8"] == "Other"
+    assert g["chart_genres"] == ["Hip Hop", "Rock", "Jazz", "Other"]  # one Jazz album is enough; Unknown folds in
+    assert g["album_genre"]["7"] == "Jazz" and g["album_genre"]["8"] == "Other"
     assert g["unknown_count"] == 1
     assert g["superlatives"]["most_loved"]["genres"] == ["Hip Hop"]
-    assert g["superlatives"]["least_loved"]["genres"] == ["Rock"]
+    assert g["superlatives"]["least_loved"]["genres"] == ["Jazz"]  # one album is enough to rank
     assert g["superlatives"]["most_picked"]["genres"] == ["Hip Hop", "Rock"]  # tie kept
     assert g["superlatives"]["most_varied_picker"] == {
         "requesters": ["B", "C"], "value": 2.0, "active": {"requesters": ["B", "C"], "value": 2.0},
     }
-    assert g["by_requester"]["C"] == {"Hip Hop": 2, "Other": 1}
+    assert g["by_requester"]["C"] == {"Hip Hop": 2, "Jazz": 1}
 
 
 def test_tastes_count_own_picks():
@@ -159,7 +159,7 @@ def test_tastes_count_own_picks():
     t = g["tastes"]
     assert g["min_reviews"] == 3  # the listener page fades genres under it
     # A's own picks (1, 2, 8) count: A's rock is albums 1-3, against all eight scores.
-    assert t["A"]["counts"] == {"Hip Hop": 3, "Rock": 3, "Other": 2}
+    assert t["A"]["counts"] == {"Hip Hop": 3, "Rock": 3, "Jazz": 1, "Other": 1}
     assert t["A"]["avg"]["Rock"] == 90 and t["A"]["mean"] == pytest.approx(53.75)
     assert t["A"]["favorite"] == ["Rock"] and t["A"]["least_favorite"] == ["Hip Hop"]
     c = t["C"]
@@ -187,11 +187,11 @@ def test_a_fusion_counts_half_to_each_top_level():
     assert by["Pop"]["album_count"] == 4.5 and by["Rock"]["album_count"] == 1.5
     assert by["Pop"]["album_mean"] == pytest.approx((1.5 * 90 + 3 * 60) / 4.5)  # each album weighed by its share
     assert by["Rock"]["album_mean"] == 90 and by["Pop"]["requesters"] == {"Y": 4.5}
-    assert g["chart_genres"] == ["Pop", "Other"]  # 1.5 Rock albums fold into Other
-    assert g["other"]["album_count"] == 1.5
-    assert g["album_shares"]["1"] == {"Pop": 0.5, "Other": 0.5} and g["album_genre"]["1"] == "Pop"  # first on a tie
-    assert g["by_requester"]["Y"] == {"Pop": 4.5, "Other": 1.5}
-    assert g["tastes"]["Z"]["counts"] == {"Pop": 4.5, "Other": 1.5}
+    assert g["chart_genres"] == ["Pop", "Rock"]  # 1.5 Rock albums are enough for a chart genre
+    assert g["other"] is None
+    assert g["album_shares"]["1"] == {"Pop": 0.5, "Rock": 0.5} and g["album_genre"]["1"] == "Pop"  # first on a tie
+    assert g["by_requester"]["Y"] == {"Pop": 4.5, "Rock": 1.5}
+    assert g["tastes"]["Z"]["counts"] == {"Pop": 4.5, "Rock": 1.5}
 
 
 def test_camps_count_who_likes_a_genre_more_or_less_than_usual():
@@ -215,3 +215,11 @@ def test_no_genres_at_all():
     g = analytics.build_payload(ClubData(albums=[Album(1, "a", "b", "A")], reviews=[], listeners=["A"]))["genres"]
     assert g["chart_genres"] == ["Other"] and g["unknown_count"] == 1
     assert g["superlatives"]["most_loved"] == {"genres": [], "value": None}
+
+
+def test_one_score_is_enough_for_a_favorite_genre():
+    # Z scores one Rock album high and three Pop albums lower: Rock is still the favorite.
+    albums = [Album(i, f"a{i}", f"a{i}", "Y", **one("Rock" if i == 1 else "Pop")) for i in range(1, 5)]
+    reviews = [Review(1, "Z", 95.0)] + [Review(i, "Z", 60.0) for i in range(2, 5)]
+    t = analytics.build_payload(ClubData(albums=albums, reviews=reviews, listeners=["Y", "Z"]))["genres"]["tastes"]["Z"]
+    assert t["favorite"] == ["Rock"] and t["least_favorite"] == ["Pop"]

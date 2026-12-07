@@ -53,7 +53,6 @@ PROFILE_TAKES_N = 3  # hottest takes on each listener's page
 HIST_WIDTH = 5  # points per bar in the score histograms
 JOIN_RUN = 3  # a member joined at the first of this many heard albums in a row they scored
 WORLD_MIN_VOTES = 5  # MusicBrainz ratings with fewer votes are too noisy to compare
-WORLD_MIN_SHARED = 8  # albums needed before a correlation means anything
 WORLD_GAPS_N = 8
 # Band definitions live in src/albumfacts.py, shared with the Worker's live lookup.
 DEEP_CUT_BELOW = POPULARITY_BANDS[1][0]  # "deep cuts" in the picker stats
@@ -600,8 +599,7 @@ def world_comparison(data: ClubData, rows: list[dict[str, Any]]) -> dict[str, An
     comm = [r for r in scored if r["community"] is not None and r["community_votes"] >= WORLD_MIN_VOTES]
     pop_of = {r["album_id"]: r["popularity"] for r in pop}
 
-    def r_or_none(xs: list[float], ys: list[float]) -> float | None:
-        return pearson(xs, ys) if len(xs) >= WORLD_MIN_SHARED else None
+    r_or_none = pearson  # None with fewer than two albums, or no spread
 
     bands = []
     for low, label in POPULARITY_BANDS:
@@ -732,7 +730,7 @@ def _minutes_breakdown(data: ClubData, rows: list[dict[str, Any]], minutes: dict
         pts = [(rv.score, minutes[rv.album_id]) for rv in idx.by_listener[lst]
                if rv.album_id in minutes]
         listeners[lst] = {
-            "r": pearson([x for x, _ in pts], [y for _, y in pts]) if len(pts) >= WORLD_MIN_SHARED else None,
+            "r": pearson([x for x, _ in pts], [y for _, y in pts]),
             "n": len(pts),
         }
     by_r = {l: v["r"] for l, v in listeners.items() if v["r"] is not None}
@@ -746,8 +744,7 @@ def _minutes_breakdown(data: ClubData, rows: list[dict[str, Any]], minutes: dict
         "median_minutes": median(list(minutes.values())),
         "longest_ids": [int(k) for k in _argbest(keyed, highest=True)],
         "shortest_ids": [int(k) for k in _argbest(keyed, highest=False)],
-        "pearson_r": pearson([r["mean"] for r in scored], [minutes[r["album_id"]] for r in scored])
-        if len(scored) >= WORLD_MIN_SHARED else None,
+        "pearson_r": pearson([r["mean"] for r in scored], [minutes[r["album_id"]] for r in scored]),
         "trend": trend_line([minutes[r["album_id"]] for r in scored], [r["mean"] for r in scored]),
         "bands": bands,
         "listeners": listeners,
@@ -775,7 +772,7 @@ def track_length_breakdown(data: ClubData, rows: list[dict[str, Any]]) -> dict[s
     years, lengths = [r["release_year"] for r in dated], [minutes[r["album_id"]] for r in dated]
     return {
         **_minutes_breakdown(data, rows, minutes, TRACK_LENGTH_BANDS),
-        "year_r": pearson(years, lengths) if len(dated) >= WORLD_MIN_SHARED else None,
+        "year_r": pearson(years, lengths),
     }
 
 

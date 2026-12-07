@@ -165,13 +165,13 @@ def test_closest_calls_skip_scores_near_their_usual():
     assert misses[0] <= min(abs(r["score"] - r["predicted"]) for r in p["surprises"])
 
 
-def test_listeners_with_few_scores_are_not_predicted():
+def test_listeners_with_one_score_are_predicted():
     data = club()
     data.reviews.append(Review(1, "Rare", 80))
     data.listeners.append("Rare")
     p = predict.predictions(data)
-    assert "Rare" not in p["listeners"]
-    assert "Rare" not in {x["listener"] for x in p["upcoming"][0]["predictions"]}
+    assert "Rare" in p["listeners"]
+    assert "Rare" in {x["listener"] for x in p["upcoming"][0]["predictions"]}
 
 
 def test_no_reviews():

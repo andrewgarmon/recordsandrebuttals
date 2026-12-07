@@ -87,7 +87,7 @@ def test_reuses_lookups_from_previous_build(tmp_path, raw_csv, monkeypatch):
     assert payload["albums"][3]["subgenres"] == ["Art Rock"]
     assert payload["albums"][0]["listen"] == {"service": "Spotify", "url": "https://open.spotify.com/album/rg1xxxxxxxxxxxxxxxxxxx"}
     assert json.loads(places_out.read_text())["indierock"] == {"Indie Rock": 1.0}
-    assert payload["genres"]["chart_genres"] == ["Rock", "Other"]
+    assert payload["genres"]["chart_genres"] == ["Rock", "Alternative Rock"]
     assert [a["duration"] for a in payload["albums"]] == [10, 10, 10, 10]
     assert posts == [{"release_group_mbids": ["rg-1", "rg-2", "rg-3", "rg-4"]}]
     lb = [a["popularity_sources"]["listenbrainz"]["value"] for a in payload["albums"]]
