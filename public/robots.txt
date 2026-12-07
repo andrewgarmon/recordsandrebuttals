@@ -1,0 +1,5 @@
+# Pages carry a noindex tag, so they stay crawlable (a crawler has to see the
+# tag to honor it). The API is blocked outright: it serves data and cover
+# images, never pages.
+User-agent: *
+Disallow: /api/
