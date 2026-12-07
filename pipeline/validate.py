@@ -36,6 +36,8 @@ BIG_CHANGE = 40  # a revisit that moves this far may be a typo
 FUTURE_DAYS = 60  # the upcoming pick is dated ahead; much further is a typo
 OLDEST_RELEASE = 1900
 GROUP_REQUESTERS = {"group"}  # picks made by everyone together
+# Albums that aren't on Spotify at all, so a missing Spotify link isn't flagged (artist, album).
+NOT_ON_SPOTIFY = {lookups.album_key("Rhyme Asylum", "State of Lunacy")}
 
 
 class _Row:
@@ -114,9 +116,9 @@ def validate(master_csv: str, copies: dict[str, str] | None = None, today: date 
     ``spellings`` is Deezer's spelling of each album (``spelling.spellings``),
     for catching misspelled artists, titles and track picks. ``tree`` is the
     genre tree (the repo's when not given), for checking the Genre column.
-    ``listen`` is each album's listen link (None: MusicBrainz has no link
-    from any service), by ``lookups.album_key``; albums not in it haven't
-    been looked up yet.
+    ``listen`` is each album's listen link ({"service", "url"}, or None:
+    MusicBrainz has no link from any service), by ``lookups.album_key``;
+    albums not in it haven't been looked up yet.
     """
     today = today or date.today()
     issues: list[dict[str, Any]] = []
@@ -163,12 +165,19 @@ def _check_genres(layout: _Layout, rows: list[_Row], tree: genre_tree.Tree) -> l
 
 
 def _check_listen(rows: list[_Row], listen: dict[str, Any]) -> list[dict[str, Any]]:
-    """Albums MusicBrainz has no link for from any service, so the site shows none."""
+    """Albums MusicBrainz has no Spotify link for, even where the site falls
+    back to another service, unless they're known not to be on Spotify."""
     out = []
     for row in rows:
         key = lookups.album_key(row.meta("Artist"), row.meta("Album"))
-        if key in listen and not listen[key]:
-            out.append(_issue(MASTER, row, "check", "", "No streaming link on MusicBrainz, so the site shows none: add one there",
+        if key not in listen or key in NOT_ON_SPOTIFY:
+            continue
+        link = listen[key]
+        if not link:
+            out.append(_issue(MASTER, row, "check", "", "No Spotify link on MusicBrainz, and no other streaming link, so the site shows none: add it there",
+                              category="links"))
+        elif link.get("service") != "Spotify":
+            out.append(_issue(MASTER, row, "check", "", f"No Spotify link on MusicBrainz, so the site links {link.get('service')} instead: add it there",
                               category="links"))
     return out
 
