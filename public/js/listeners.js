@@ -55,7 +55,7 @@ function plotListenerGenres(name) {
   const muted = getComputedStyle(document.documentElement).getPropertyValue("--pico-muted-color").trim() || "#888";
   const albums = (n) => `${Number.isInteger(n) ? n : n.toFixed(1)} album${n === 1 ? "" : "s"}`;
   plot("chart-listener-genres", [{
-    type: "bar", orientation: "h", y: gs, x: gs.map((g) => t.avg[g]),
+    type: "bar", orientation: "h", genreAxis: "y", y: gs, x: gs.map((g) => t.avg[g]),
     // A faded bar's label sits outside it: inside, its contrast is worked out for the unfaded color.
     text: gs.map((g) => fmt(t.avg[g])), textposition: gs.map((g) => (few(g) ? "outside" : "auto")), cliponaxis: false,
     marker: { color: gs.map((g) => GENRE_COLORS[g] || GENRE_COLORS.Other), opacity: gs.map((g) => (few(g) ? 0.35 : 1)), line: { color: cardSurface(), width: 2 } },

@@ -10,6 +10,9 @@ const genreLink = (name) => {
   return href ? `<a href="${href}">${esc(name)}</a>` : esc(name);
 };
 
+// Genre names in bold, each linked to its page when it has one.
+const boldGenres = (list) => names(list.map((g) => `<strong>${genreLink(g)}</strong>`));
+
 function renderGenre(slug) {
   const G = DATA.genre_pages?.[slug];
   const parts = ["#genre-lean-box", "#genre-picks-box", "#genre-albums", "#genre-page-note"];
