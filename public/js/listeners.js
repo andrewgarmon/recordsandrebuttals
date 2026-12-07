@@ -29,6 +29,47 @@ function makeupsSection(name, p) {
     ${rest.length ? `<details><summary>${rest.length} more</summary><ul class="album-list makeups">${rest.map(item).join("")}</ul></details>` : ""}</article>`;
 }
 
+// Genres: favorite and least favorite (against their own usual, as on
+// Stats › Genres), then their average in each genre. Own picks don't count.
+// Fewer scores than min_reviews in a genre isn't a trend (older payloads: 3).
+const genreMin = () => DATA.genres?.min_reviews ?? 3;
+function genreSentence(name, t) {
+  const by = (g) => { const v = t.affinity[g]; return `<strong>${v > 0 ? "+" : "−"}${fmt(Math.abs(v))}</strong>`; };
+  const part = (gs, word) => `${word} ${names(gs.map(genreTag))} (${by(gs[0])})`;
+  if (!t.favorite.length) return `<p class="muted">Not enough albums yet to say which genres ${esc(name)} likes most.</p>`;
+  return `<p>${esc(name)}'s ${part(t.favorite, `favorite genre${t.favorite.length > 1 ? "s are" : " is"}`)} and ${part(t.least_favorite, `least favorite ${t.least_favorite.length > 1 ? "are" : "is"}`)}, against their usual <strong class="${scoreClass(t.mean)}">${fmt(t.mean)}</strong>.</p>`;
+}
+
+function genresSection(name) {
+  const t = DATA.genres?.tastes?.[name];
+  if (!t || t.mean === null) return "";
+  return `<article><header>Which genres ${esc(name)} likes<small>Their average in each genre, without their own picks. The dashed line is their usual; faded bars have fewer than ${genreMin()} albums.</small></header>
+    ${genreSentence(name, t)}<div id="chart-listener-genres" class="chart"></div></article>`;
+}
+
+function plotListenerGenres(name) {
+  const t = DATA.genres?.tastes?.[name];
+  if (!t || t.mean === null) return;
+  const gs = DATA.genres.chart_genres.filter((g) => t.avg[g] !== null && t.avg[g] !== undefined).sort((a, b) => t.avg[a] - t.avg[b]);
+  const few = (g) => t.counts[g] < genreMin();
+  const muted = getComputedStyle(document.documentElement).getPropertyValue("--pico-muted-color").trim() || "#888";
+  const albums = (n) => `${Number.isInteger(n) ? n : n.toFixed(1)} album${n === 1 ? "" : "s"}`;
+  plot("chart-listener-genres", [{
+    type: "bar", orientation: "h", y: gs, x: gs.map((g) => t.avg[g]),
+    // A faded bar's label sits outside it: inside, its contrast is worked out for the unfaded color.
+    text: gs.map((g) => fmt(t.avg[g])), textposition: gs.map((g) => (few(g) ? "outside" : "auto")), cliponaxis: false,
+    marker: { color: gs.map((g) => GENRE_COLORS[g] || GENRE_COLORS.Other), opacity: gs.map((g) => (few(g) ? 0.35 : 1)), line: { color: cardSurface(), width: 2 } },
+    customdata: gs.map((g) => albums(t.counts[g])),
+    hovertemplate: "%{y}: %{x:.1f} over %{customdata}<extra></extra>",
+  }], {
+    xaxis: { range: tightRange([...gs.map((g) => t.avg[g]), t.mean], 6) },
+    margin: { t: 24, r: 10, b: 30, l: 100 },
+    height: Math.max(320, 40 * gs.length + 60), // .chart's min-height is 320
+    shapes: [{ type: "line", xref: "x", yref: "paper", x0: t.mean, x1: t.mean, y0: 0, y1: 1, line: { dash: "dash", color: muted, width: 2 } }],
+    annotations: [{ xref: "x", yref: "paper", x: t.mean, y: 1, yanchor: "bottom", text: `usual ${fmt(t.mean)}`, showarrow: false, font: { color: muted, size: 12 } }],
+  });
+}
+
 function renderListenerProfile(name) {
   const p = DATA.profiles[name];
   if (!p) return;
@@ -41,6 +82,7 @@ function renderListenerProfile(name) {
       <article><header>Favorite album${p.favorite_album_ids.length > 1 ? "s (tied)" : ""}</header>${albums(p.favorite_album_ids)}</article>
       <article><header>Least favorite album${p.least_favorite_album_ids.length > 1 ? "s (tied)" : ""}</header>${albums(p.least_favorite_album_ids)}</article>
     </div>
+    ${genresSection(name)}
     <div class="grid">
       <article><header>Scores ${esc(name)} gave, by requester</header><div id="chart-given" class="chart"></div></article>
       <article><header>Scores ${esc(name)}'s picks got, by listener</header><div id="chart-received" class="chart"></div></article>
@@ -50,6 +92,7 @@ function renderListenerProfile(name) {
     plot(id, [{ type: "bar", x: labels, y: values, marker: { color: values.map((v) => (v === null ? "#999" : v)), colorscale: RYG, cmin: CMIN, cmax: CMAX } }], {
       yaxis: { range: tightRange(values) },
     });
+  plotListenerGenres(name);
   const reqs = people(DATA.requesters);
   bar("chart-given", reqs, reqs.map((r) => p.given_by_requester[r] ?? null));
   bar("chart-received", others, others.map((l) => p.received_by_listener[l] ?? null));
