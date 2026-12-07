@@ -21,9 +21,29 @@ function cardSurface() {
   return getComputedStyle(document.documentElement).getPropertyValue("--pico-card-background-color").trim() || "#fff";
 }
 
+// Charts asked for before Plotly arrived, or while their page was hidden
+// waiting for it: {id: [traces, layout]}. Drawn by drawPendingCharts.
+const pendingCharts = new Map();
+
+// Draws waiting charts whose page is showing. Runs when Plotly loads and
+// after each page is shown (a chart drawn in a hidden page gets the wrong width).
+function drawPendingCharts() {
+  if (!window.Plotly) return;
+  for (const [id, [traces, layout]] of pendingCharts) {
+    const el = document.getElementById(id);
+    if (!el) pendingCharts.delete(id);
+    else if (!el.closest("[hidden]")) plot(id, traces, layout);
+  }
+}
+document.getElementById("plotly-js")?.addEventListener("load", drawPendingCharts);
+
 // A trace with albumIds (one per point) opens that album's page on click.
 function plot(id, traces, layout = {}) {
-  if (!window.Plotly) return;
+  if (!window.Plotly) {
+    pendingCharts.set(id, [traces, layout]);
+    return;
+  }
+  pendingCharts.delete(id);
   const el = document.getElementById(id);
   Plotly.react(el, traces, plotLayout(layout), { displayModeBar: false, responsive: true });
   el.classList.toggle("clickable", traces.some((t) => t.albumIds));

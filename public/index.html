@@ -15,7 +15,9 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2.0.6/css/pico.min.css">
   <link rel="stylesheet" href="/style.css">
   <script>try { const t = localStorage.getItem("theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch (e) {}</script>
-  <script defer src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js"></script>
+  <!-- Plotly's cartesian bundle (bar, scatter, heatmap: all the site draws). Async, so pages
+       render without waiting for it; charts.js draws any chart asked for before it arrived. -->
+  <script async id="plotly-js" src="https://cdn.jsdelivr.net/npm/plotly.js-cartesian-dist-min@2.35.2/plotly-cartesian.min.js"></script>
   <script defer src="/header.js"></script>
   <!-- Plain scripts sharing one global scope, run in this order; js/app.js last. -->
   <script defer src="/js/core.js"></script>
