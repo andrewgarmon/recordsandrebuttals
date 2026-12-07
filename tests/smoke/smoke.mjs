@@ -33,7 +33,7 @@ try {
   const data = await (await fetch(`${BASE}/api/club-data`)).json();
   browser = await chromium.launch();
   const page = await browser.newPage();
-  // Offline: SMOKE_CDN_DIR=<a node_modules with @picocss/pico and plotly.js-dist-min>.
+  // Offline: SMOKE_CDN_DIR=<a node_modules with @picocss/pico and plotly.js-cartesian-dist-min>.
   if (process.env.SMOKE_CDN_DIR) {
     await page.route("https://cdn.jsdelivr.net/npm/**", (r) => {
       const m = /\/npm\/((?:@[^/]+\/)?[^/@]+)@[^/]+\/(.+)$/.exec(new URL(r.request().url()).pathname);

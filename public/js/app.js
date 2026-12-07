@@ -104,6 +104,7 @@ function show() {
     else window.scrollTo(0, scrollAt[r.key] ?? 0);
     current = r.key;
     r.after?.();
+    drawPendingCharts();
   }
 }
 
