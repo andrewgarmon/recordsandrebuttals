@@ -60,7 +60,7 @@ function albumAbout(a, P) {
 function renderAlbum(id) {
   const a = ALBUMS.get(id);
   const P = DATA.album_pages?.[id];
-  const parts = ["#album-scores-box", "#album-predict-box", "#album-about", "#album-nav"];
+  const parts = ["#album-scores-box", "#album-predict-box", "#album-makeups", "#album-about", "#album-nav"];
   if (!a || !P) {
     $("#album-hero").innerHTML = "";
     $("#album-lede").innerHTML = a ? "This album's page arrives with the next data refresh." : "There's no album here. <a href=\"/albums\">See them all.</a>";
@@ -101,6 +101,14 @@ function renderAlbum(id) {
   if (!scored && upcoming) renderTable($("#album-predict"), predictionCols(), byListener(upcoming.predictions), { sortKey: "predicted" });
 
   $("#album-about").innerHTML = albumAbout(a, P);
+
+  // Active members who joined before it and still owe it a score (the
+  // pipeline's makeups, as on each listener page).
+  const owing = Object.keys(DATA.profiles).filter((n) => !INACTIVE.has(n) && DATA.profiles[n].makeup_album_ids?.includes(id)).sort();
+  $("#album-makeups-box").hidden = !owing.length;
+  $("#album-makeups").innerHTML = owing.length
+    ? `Still to score it: ${names(owing.map((n) => `<a href="${listenerHref(n)}"><strong>${esc(n)}</strong></a>`))}.`
+    : "";
 
   const i = DATA.albums.findIndex((x) => x.album_id === id);
   const prev = DATA.albums[i - 1], next = DATA.albums[i + 1];
