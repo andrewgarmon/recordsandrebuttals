@@ -2,7 +2,9 @@
 // Routing and boot. Loads last: every page's render function is defined by now.
 
 const PAGES = ["overview", "albums", "tracks", "predict", "listeners", "genres", "world", "stats", "year", "revisits", "validate"];
-const rendered = new Set();
+// What each page's container shows now (a route key). Album and genre pages
+// share one container across addresses, so a seen address may need redrawing.
+const rendered = new Map();
 const RENDER = { overview: renderOverview, albums: renderAlbums, tracks: renderTracks, predict: renderPredict, listeners: renderListeners, genres: renderGenres, world: renderWorld, stats: renderStats, year: renderYear, revisits: renderRevisits, validate: renderValidate };
 
 // Pages are paths: "/albums" is a page; "/album/the-new-abnormal" is that album's page
@@ -99,8 +101,8 @@ function show() {
   $("#stats-nav").hidden = r.tab !== "stats";
   mark(document.querySelectorAll("#stats-nav a"), pageHref(r.nav || r.page));
   document.title = r.title || (r.page === "validate" ? "Sheet check · Records & Rebuttals" : "Records & Rebuttals");
-  if (DATA && !rendered.has(r.key)) {
-    rendered.add(r.key);
+  if (DATA && rendered.get(r.page) !== r.key) {
+    rendered.set(r.page, r.key);
     r.draw();
   }
   if (DATA) {
