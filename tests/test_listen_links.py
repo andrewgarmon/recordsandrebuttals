@@ -151,3 +151,9 @@ def test_a_bad_line_by_hand_names_the_line():
 
 def test_the_real_file_parses():
     assert all(listen_links.spotify_url(u) for u in listen_links.load_by_hand(listen_links.BY_HAND.read_text(encoding="utf-8")).values())
+
+
+def test_the_build_skips_a_bad_line_by_hand(capsys):
+    text = f"The Lanterns | Glass Harbor | {ORIG}\nThe Lanterns | https://example.com\n"
+    assert listen_links.load_by_hand(text, strict=False) == {"the lanterns|glass harbor": ORIG}
+    assert "line 2" in capsys.readouterr().err

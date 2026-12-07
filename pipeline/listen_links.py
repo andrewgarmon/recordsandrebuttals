@@ -115,9 +115,10 @@ SOURCES = [from_musicbrainz, from_wikidata]
 BY_HAND = Path(__file__).with_name("spotify_links.txt")
 
 
-def load_by_hand(text: str) -> dict[str, str]:
+def load_by_hand(text: str, *, strict: bool = True) -> dict[str, str]:
     """{album key: link} from spotify_links.txt ("Artist | Album | link" lines).
-    Raises ValueError naming the line for one that doesn't parse."""
+    A line that doesn't parse raises ValueError naming it, or with
+    ``strict=False`` (the build) is skipped with a warning."""
     out = {}
     for n, line in enumerate(text.splitlines(), 1):
         line = line.strip()
@@ -126,7 +127,11 @@ def load_by_hand(text: str) -> dict[str, str]:
         parts = [p.strip() for p in line.split("|")]
         url = spotify_url(parts[-1]) if len(parts) == 3 and all(parts) else None
         if url is None:
-            raise ValueError(f"spotify_links.txt line {n}: want 'Artist | Album | Spotify album link'")
+            problem = f"spotify_links.txt line {n}: want 'Artist | Album | Spotify album link'"
+            if strict:
+                raise ValueError(problem)
+            print(f"warning: {problem}; skipping it", file=sys.stderr)
+            continue
         out[lookups.album_key(parts[0], parts[1])] = url
     return out
 
@@ -156,7 +161,7 @@ def attach_links(
     cache = cache or {}
     today = today or date.today()
     known = {a.album_id: cache.get(lookups.album_key(a.artist, a.album)) or {} for a in data.albums}
-    by_hand = load_by_hand(BY_HAND.read_text(encoding="utf-8")) if by_hand is None else by_hand
+    by_hand = load_by_hand(BY_HAND.read_text(encoding="utf-8"), strict=False) if by_hand is None else by_hand
     # Links by hand win on every build, and those albums aren't looked up.
     for a in data.albums:
         if (url := by_hand.get(lookups.album_key(a.artist, a.album))):
