@@ -1,14 +1,14 @@
 "use strict";
 // Routing and boot. Loads last: every page's render function is defined by now.
 
-const PAGES = ["overview", "albums", "tracks", "predict", "listeners", "genres", "world", "stats", "revisits", "validate"];
+const PAGES = ["overview", "albums", "tracks", "predict", "listeners", "genres", "world", "stats", "year", "revisits", "validate"];
 const rendered = new Set();
-const RENDER = { overview: renderOverview, albums: renderAlbums, tracks: renderTracks, predict: renderPredict, listeners: renderListeners, genres: renderGenres, world: renderWorld, stats: renderStats, revisits: renderRevisits, validate: renderValidate };
+const RENDER = { overview: renderOverview, albums: renderAlbums, tracks: renderTracks, predict: renderPredict, listeners: renderListeners, genres: renderGenres, world: renderWorld, stats: renderStats, year: renderYear, revisits: renderRevisits, validate: renderValidate };
 
 // Pages are paths: "/albums" is a page; "/album/the-new-abnormal" is that album's page
 // (under the Albums tab); "/" is the Overview. Cloudflare serves index.html
 // for any of them (wrangler.jsonc: not_found_handling).
-const STATS_PAGES = ["genres", "tracks", "world", "revisits"];
+const STATS_PAGES = ["year", "genres", "tracks", "world", "revisits"];
 const pageHref = (page) => (page === "overview" ? "/" : STATS_PAGES.includes(page) ? `/stats/${page}` : `/${page}`);
 
 function route() {

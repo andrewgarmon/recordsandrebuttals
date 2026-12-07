@@ -39,6 +39,7 @@ import spelling  # noqa: E402
 import validate  # noqa: E402
 import sheet_parser  # noqa: E402
 import world  # noqa: E402
+import year_review  # noqa: E402
 
 
 def fetch_csv(doc_id: str, gid: str | None = None, sheet: str | None = None) -> str:
@@ -117,6 +118,7 @@ def build(csv_text: str, *, previous: dict | None = None, lookup: bool = True,
     data = listen_links.attach_links(data, cache=listen_links.cache_from_payload(previous),
                                      http=pop_sources.default_http(get_json) if lookup else None, today=today)
     payload = analytics.build_payload(data)
+    payload["year_review"] = analytics.round_floats(year_review.year_reviews(data, today))  # Stats › Year in review
     payload["revisits"] = revisits.revisits(master, parse_snapshots(master, snapshots or {}, today))
     # Deezer's spelling of each album, for the sheet check (kept so later builds only look up new albums).
     payload["spelling"] = spelling.spellings(

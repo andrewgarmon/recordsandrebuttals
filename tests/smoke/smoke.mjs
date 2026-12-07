@@ -13,7 +13,7 @@ import { chromium } from "playwright";
 
 const PORT = 8765;
 const BASE = `http://127.0.0.1:${PORT}`;
-const PAGES = ["/", "/albums", "/predict", "/listeners", "/stats", "/stats/genres", "/stats/tracks", "/stats/world", "/stats/revisits", "/validate"];
+const PAGES = ["/", "/albums", "/predict", "/listeners", "/stats", "/stats/year", "/stats/genres", "/stats/tracks", "/stats/world", "/stats/revisits", "/validate"];
 
 const server = spawn("python", ["scripts/preview.py", "tests/smoke/sheet.csv", "--port", String(PORT)], { stdio: "ignore" });
 const failures = [];

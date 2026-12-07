@@ -183,6 +183,7 @@ main article[data-toc], main article[id] { scroll-margin-top: calc(var(--header-
   .recent { grid-template-columns: repeat(3, 1fr); gap: 0.75rem; }
   .switch { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
   .switch button { padding: 0.4rem 0.5rem; }
+  #yr-switch { grid-template-columns: repeat(auto-fit, minmax(4rem, 1fr)); } /* one button per year, all on a row */
   #tabs {
     display: flex; flex-wrap: nowrap; overflow-x: auto; gap: 0.35rem;
     width: 100%; margin: 0 0 0.4rem; scrollbar-width: none;
