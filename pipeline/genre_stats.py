@@ -178,6 +178,7 @@ def genre_breakdown(data: ClubData, rows: list[dict[str, Any]], decades: Sequenc
         "album_genre": {str(aid): max(b, key=b.get) for aid, b in bucket.items()},
         "album_shares": {str(aid): b for aid, b in bucket.items()},
         "tastes": tastes,
+        "min_reviews": GENRE_MIN_REVIEWS,  # the scores a genre needs before it counts as a taste
         "by_requester": by_requester,
         # Distinct top-level genres each requester has picked.
         "variety": variety,

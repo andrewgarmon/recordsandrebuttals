@@ -155,7 +155,9 @@ def test_genre_breakdown():
 
 
 def test_tastes_exclude_self_scores():
-    t = analytics.build_payload(genre_club())["genres"]["tastes"]
+    g = analytics.build_payload(genre_club())["genres"]
+    t = g["tastes"]
+    assert g["min_reviews"] == 3  # the listener page fades genres under it
     # A's own picks (1, 2, 8) are left out: A's rock is just album 3.
     assert t["A"]["counts"]["Rock"] == 1
     assert t["A"]["avg"]["Rock"] == 90
