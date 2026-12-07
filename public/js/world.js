@@ -71,13 +71,14 @@ function renderWorld() {
     marker: { color: "#257de0", line: ring },
   }], { xaxis: { title: "Popularity of their typical pick", range: [0, 100] }, yaxis: { autorange: "reversed" }, margin: { t: 10, r: 10, b: 50, l: 80 } });
 
-  // Scatter: community rating vs club score, with a dashed "agree" line.
+  // Scatter: community rating vs club score, with a dotted "same score" line,
+  // labeled on the chart. No trend line: two lines read as one too many, and
+  // the summary above already says how closely we follow them.
   const rated = DATA.albums.filter((a) => a.community !== null && a.community_votes >= C.min_votes && a.mean !== null);
   $("#world-comm-r").textContent = `Albums above the dotted line, we liked more than they did. ${C.album_count} albums with ${C.min_votes}+ votes.`;
   const lo = Math.min(...rated.map((a) => Math.min(a.mean, a.community)), 100), hi = Math.max(...rated.map((a) => Math.max(a.mean, a.community)), 0);
   plot("chart-world-comm", [
     { type: "scatter", mode: "lines", x: [lo, hi], y: [lo, hi], line: { dash: "dot", color: "#9c9c9c", width: 2 }, hoverinfo: "skip", name: "Same score" },
-    ...trendTrace(C.trend),
     {
       type: "scatter", mode: "markers", name: "Albums",
       x: rated.map((a) => a.community), y: rated.map((a) => a.mean), albumIds: rated.map((a) => a.album_id),
@@ -86,7 +87,10 @@ function renderWorld() {
       hovertemplate: "%{text}<br>MusicBrainz %{x:.0f} (%{customdata} votes) · us %{y:.1f}<extra></extra>",
       marker: { size: 10, color: "#257de0", line: ring },
     },
-  ], { showlegend: false, xaxis: { title: "MusicBrainz community rating (stars × 20)" }, yaxis: { title: "Club average" } });
+  ], {
+    showlegend: false, xaxis: { title: "MusicBrainz community rating (stars × 20)" }, yaxis: { title: "Club average" },
+    annotations: [{ x: lo + 0.1 * (hi - lo), y: lo + 0.1 * (hi - lo), text: "Same score", showarrow: false, xanchor: "left", yanchor: "top", xshift: 6, font: { size: 12, color: "#9c9c9c" } }],
+  });
 
   const gapCols = [
     { key: "album", label: "Album", html: (r) => albumBlock(r.album_id, { size: "sm" }) },
