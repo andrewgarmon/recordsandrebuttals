@@ -25,10 +25,8 @@ function renderStats() {
   $("#stats-lede").innerHTML = lines.join(" ");
   renderToc($("#stats-toc"), $("#stats"));
 
-  const L = people(DATA.listeners);
-  heatmap("chart-matrix", L, people(DATA.requesters), (l, r) => DATA.listener_requester[l]?.[r] ?? null, { zmin: CMIN, zmax: CMAX });
-  const dev = DATA.deviation;
-  heatmap("chart-deviation", [...L, "average"], L, (a, b) => (a === "average" ? dev.average[b] : dev.matrix[a]?.[b]) ?? null, { colorscale: GYR });
+  // Older payloads (before the data rebuilds) have no histograms: leave those charts empty.
+  if (s.score_histogram) scoreHistogram("chart-score-hist", s.score_histogram);
 
   const titles = (ids) => ids.map((id) => esc(ALBUMS.get(id)?.album)).join(", ") || "—";
   renderTable($("#requester-table"), [
@@ -56,6 +54,13 @@ function renderStats() {
     // A decade with one album (or one tie) has no separate worst.
     { key: "worst_score", label: "Worst", html: (r) => (r.album_count > 1 && r.best_score !== r.worst_score ? albumsCell(r.worst_album_ids) : "—") },
   ], s.decades.map((d) => ({ ...d, best_score: scored(d.best_album_ids), worst_score: scored(d.worst_album_ids) })));
+  const yrs = s.release_years || [];
+  $("#release-years-lede").innerHTML = yrs.length ? `Each year's albums, from the oldest (<strong>${yrs[0].year}</strong>) to the newest (<strong>${yrs[yrs.length - 1].year}</strong>):` : "";
+  if (yrs.length) plot("chart-release-years", [{
+    type: "bar", x: yrs.map((y) => y.year), y: yrs.map((y) => y.count),
+    customdata: yrs.map((y) => plural(y.count, "album")), hovertemplate: "%{x}: %{customdata}<extra></extra>",
+    marker: { color: "#4c78a8" },
+  }], { yaxis: { rangemode: "tozero", dtick: 1 }, bargap: 0.15 });
 
   const yc = s.year_correlation;
   $("#pearson").textContent = yc.pearson_r === null ? "" : `Across the club, ${lean(yc.pearson_r, "newer albums score higher", "older albums score higher")}.`;
@@ -67,23 +72,6 @@ function renderStats() {
     marker: { size: 10, color: yc.points.map((p) => p.mean), colorscale: RYG, cmin: CMIN, cmax: CMAX },
   }], { showlegend: false, xaxis: { title: "Release year" }, yaxis: { title: "Avg score" } });
 
-  const tl = s.timeline;
-  plot("chart-timeline", [
-    { type: "scatter", mode: "lines", x: tl.map((t) => t.date), y: tl.map((t) => t.cumulative), line: { color: "#4c78a8" }, hoverinfo: "skip" },
-    {
-      type: "scatter", mode: "markers", x: tl.map((t) => t.date), y: tl.map((t) => t.cumulative), albumIds: tl.map((t) => t.album_id),
-      text: tl.map((t) => `${ALBUMS.get(t.album_id)?.album} — ${fmt(t.mean)}`), hovertemplate: "%{x}<br>%{text}<extra></extra>",
-      marker: { size: 9, color: tl.map((t) => t.mean), colorscale: RYG, cmin: CMIN, cmax: CMAX },
-    },
-  ], { showlegend: false, yaxis: { title: "Albums reviewed" } });
-
-  renderTable($("#hot-takes"), [
-    { key: "listener", label: "Listener" },
-    { key: "album", label: "Album", html: (r) => albumBlock(r.album_id, { size: "sm" }) },
-    { key: "score", label: "Score", num: true },
-    { key: "club_avg", label: "Everyone else", num: true },
-    { key: "delta", label: "Difference", num: true, html: (r) => `<span class="${r.delta < 0 ? "score-bad" : "score-good"}">${r.delta > 0 ? "+" : ""}${fmt(r.delta)}</span>` },
-  ], byListener(s.hot_takes));
   renderLength();
   renderTrackLength();
 }

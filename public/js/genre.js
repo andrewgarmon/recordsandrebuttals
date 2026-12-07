@@ -65,7 +65,7 @@ function renderGenre(slug) {
     plot("chart-genre-lean", [{
       type: "bar", orientation: "h", y: rows.map((t) => t.listener), x: rows.map((t) => t.lean),
       text: rows.map((t) => signed(t.lean)), textposition: "auto",
-      marker: { color: rows.map((t) => (t.lean < 0 ? "#ec4647" : "#257de0")), line: { color: cardSurface(), width: 2 } },
+      marker: { color: rows.map((t) => (t.lean < 0 ? RYG[0][1] : RYG[2][1])), line: { color: cardSurface(), width: 2 } },
       customdata: rows.map((t) => [fmt(t.avg), plural(t.n, "album")]),
       hovertemplate: "%{y}: averages %{customdata[0]} over %{customdata[1]}<extra></extra>",
     }], {

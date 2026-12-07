@@ -49,6 +49,8 @@ TOP_N = 25
 BOTTOM_N = 10
 SPREAD_N = 10
 HOT_TAKES_N = 10
+PROFILE_TAKES_N = 3  # hottest takes on each listener's page
+HIST_WIDTH = 5  # points per bar in the score histograms
 JOIN_RUN = 3  # a member joined at the first of this many heard albums in a row they scored
 WORLD_MIN_VOTES = 5  # MusicBrainz ratings with fewer votes are too noisy to compare
 WORLD_MIN_SHARED = 8  # albums needed before a correlation means anything
@@ -349,6 +351,7 @@ def listener_profiles(
     idx = _index(data)
     matrix = matrix if matrix is not None else listener_requester_matrix(data)
     deviation = deviation if deviation is not None else deviation_matrix(data)
+    takes = _all_takes(idx)
     profiles: dict[str, dict[str, Any]] = {}
     for lst in idx.listeners:
         given = idx.by_listener[lst]
@@ -364,6 +367,7 @@ def listener_profiles(
         for r in received:
             received_by[r.listener].append(r.score)
         joined, owed = makeups(idx, lst)
+        mine = [t for t in takes if t["listener"] == lst][:PROFILE_TAKES_N]
         profiles[lst] = {
             "review_count": len(given_scores),
             "avg_given": mean(given_scores),
@@ -376,6 +380,10 @@ def listener_profiles(
             "makeup_album_ids": owed,
             "avg_received": mean([r.score for r in received]),
             "received_count": len(received),
+            # Scores they gave (own picks included) and scores their picks got from others.
+            "given_histogram": score_histogram(given_scores),
+            "received_histogram": score_histogram(r.score for r in received),
+            "hot_takes": mine,
             "given_by_requester": dict(matrix.get(lst, {})),
             "received_by_listener": {
                 other: mean(received_by[other]) for other in idx.listeners if other != lst
@@ -515,28 +523,12 @@ def year_correlation(rows: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
-def timeline(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Reviewed albums in date order with a running count. Undated albums
-    and ones nobody has scored yet (the upcoming pick) are left out."""
-    dated = [r for r in rows if r["date"] and _is_iso_date(r["date"]) and r["mean"] is not None]
-    dated.sort(key=lambda r: (r["date"], r["album_id"]))
-    return [
-        {"date": r["date"], "album_id": r["album_id"], "mean": r["mean"], "cumulative": i}
-        for i, r in enumerate(dated, start=1)
-    ]
-
-
-def _is_iso_date(value: str) -> bool:
-    return len(value) == 10 and value[4] == "-" and value[7] == "-"
-
-
-def hot_takes(data: ClubData, n: int = HOT_TAKES_N) -> list[dict[str, Any]]:
-    """Single scores furthest from the rest of the club on that album.
+def _all_takes(idx: "_Index") -> list[dict[str, Any]]:
+    """Every score with what the others gave that album, hottest first.
 
     ``club_avg`` is the mean of the *other* listeners' scores, so a take
     isn't diluted by itself; albums with only one reviewer are skipped.
     """
-    idx = _index(data)
     takes = []
     for r in idx.reviews:
         others = [o.score for o in idx.by_album[r.album_id] if o.listener != r.listener]
@@ -553,7 +545,39 @@ def hot_takes(data: ClubData, n: int = HOT_TAKES_N) -> list[dict[str, Any]]:
             }
         )
     takes.sort(key=lambda t: (-abs(t["delta"]), t["album_id"], t["listener"]))
-    return takes[:n]
+    return takes
+
+
+def hot_takes(data: ClubData, n: int = HOT_TAKES_N) -> list[dict[str, Any]]:
+    """Single scores furthest from the rest of the club on that album."""
+    return _all_takes(_index(data))[:n]
+
+
+def score_histogram(scores: Iterable[float], width: int = HIST_WIDTH) -> list[dict[str, Any]]:
+    """How many scores fall in each ``width``-point band across the whole
+    scale, empty bands included. ``hi`` is inclusive; the top band takes the
+    perfect score too (95-100), so there's no bar for 100 alone."""
+    lows = list(range(int(SCORE_MIN), int(SCORE_MAX), width))
+    counts = [0] * len(lows)
+    for s in scores:
+        counts[min(len(lows) - 1, max(0, int((s - SCORE_MIN) // width)))] += 1
+    return [
+        {"lo": lo, "hi": SCORE_MAX if i == len(lows) - 1 else lo + width - 1, "count": c}
+        for i, (lo, c) in enumerate(zip(lows, counts))
+    ]
+
+
+def release_years(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Albums per release year, every year from the oldest to the newest
+    (empty years included, so gaps show). The same albums the decade
+    breakdown counts."""
+    by_year: dict[int, int] = defaultdict(int)
+    for r in rows:
+        if r["release_year"] is not None:
+            by_year[r["release_year"]] += 1
+    if not by_year:
+        return []
+    return [{"year": y, "count": by_year.get(y, 0)} for y in range(min(by_year), max(by_year) + 1)]
 
 
 # --------------------------------------------------------------------------
@@ -839,16 +863,14 @@ def build_payload(data: ClubData) -> dict[str, Any]:
         "albums": rows,
         "leaderboards": leaderboards(rows),
         "tracks": track_counts(data),
-        "listener_requester": matrix,
-        "deviation": deviation,
         "profiles": profiles,
         "stats": {
             "superlatives": superlatives(profiles, idx.inactive),
             "requesters": requester_leaderboard(data),
             "decades": decade_breakdown(data, rows),
             "year_correlation": year_correlation(rows),
-            "timeline": timeline(rows),
-            "hot_takes": hot_takes(data),
+            "score_histogram": score_histogram(r.score for r in idx.reviews),
+            "release_years": release_years(rows),
         },
         "genres": genre_breakdown(data, rows, [d["decade"] for d in decade_breakdown(data, rows)]),
         "world": world_comparison(data, rows),

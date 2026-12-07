@@ -302,22 +302,33 @@ def test_year_correlation(club):
     assert yc["pearson_r"] < 0  # the 1997 album scored lowest
 
 
-def test_timeline(club):
-    tl = analytics.timeline(analytics.album_stats(club))
-    assert [t["album_id"] for t in tl] == [1, 2, 3, 4]
-    assert [t["cumulative"] for t in tl] == [1, 2, 3, 4]
+def test_score_histogram_bands_and_perfect_scores():
+    h = analytics.score_histogram([0, 4, 5, 84, 95, 99, 100])
+    assert len(h) == 20 and h[0] == {"lo": 0, "hi": 4, "count": 2}
+    assert h[1]["count"] == 1 and h[16] == {"lo": 80, "hi": 84, "count": 1}
+    assert h[-1] == {"lo": 95, "hi": 100, "count": 3}  # 100 joins the top band
+    assert sum(b["count"] for b in analytics.score_histogram([])) == 0
 
 
-def test_timeline_sorts_by_date_and_skips_undated():
-    albums = [
-        Album(1, "A", "Late", date="2024-05-01"),
-        Album(2, "A", "Early", date="2023-01-01"),
-        Album(3, "A", "Undated"),
-        Album(4, "A", "Up next", date="2024-06-01"),  # no scores yet
-    ]
-    reviews = [Review(1, "X", 80), Review(2, "X", 70), Review(3, "X", 60)]
-    tl = analytics.timeline(analytics.album_stats(ClubData(albums, reviews, [])))
-    assert [t["album_id"] for t in tl] == [2, 1]
+def test_release_years_fill_gaps():
+    albums = [Album(1, "The Hollow Pines", "A", release_year=1990),
+              Album(2, "Marrow Lane", "B", release_year=1993),
+              Album(3, "Marrow Lane", "C", release_year=1990),
+              Album(4, "Velvet Oyster", "Undated")]
+    years = analytics.release_years(analytics.album_stats(ClubData(albums, [], [])))
+    assert years == [{"year": 1990, "count": 2}, {"year": 1991, "count": 0},
+                     {"year": 1992, "count": 0}, {"year": 1993, "count": 1}]
+    assert analytics.release_years([]) == []
+
+
+def test_profile_hot_takes_and_histograms(club):
+    profiles = analytics.listener_profiles(club)
+    alice = profiles["Alice"]
+    assert len(alice["hot_takes"]) <= analytics.PROFILE_TAKES_N
+    assert alice["hot_takes"][0]["album_id"] == 4 and alice["hot_takes"][0]["delta"] == -100
+    assert all(t["listener"] == "Alice" for t in alice["hot_takes"])
+    assert sum(b["count"] for b in alice["given_histogram"]) == alice["review_count"]
+    assert sum(b["count"] for b in alice["received_histogram"]) == alice["received_count"]
 
 
 def test_hot_takes(club):
@@ -352,10 +363,12 @@ def test_payload_is_json_serializable_and_complete(club):
     assert json.loads(text) == payload
     assert set(payload) >= {
         "score_scale", "listeners", "requesters", "overview", "albums", "leaderboards",
-        "tracks", "listener_requester", "deviation", "profiles", "stats", "predictions",
+        "tracks", "profiles", "stats", "predictions",
     }
     assert payload["score_scale"] == {"min": 0, "max": 100}
     assert payload["requesters"] == ["Alice", "Bob", "Carol"]
+    assert "timeline" not in payload["stats"] and "hot_takes" not in payload["stats"]
+    assert sum(b["count"] for b in payload["stats"]["score_histogram"]) == len(club.reviews)
 
 
 def test_empty_payload():

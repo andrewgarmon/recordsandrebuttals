@@ -53,6 +53,12 @@ function popBands() {
   return b.map(([low, label], i) => ({ label, low, mid: (low + (b[i + 1]?.[0] ?? 100)) / 2 }));
 }
 const popBandOf = (v) => popBands().filter((b) => v >= b.low).at(-1);
+// "Massive (top 25%)": a band's name with the share of our picks it covers.
+// Charts pass sep "<br>" to put the share on a second line.
+function popBandName(label, low, nextLow, sep = " ") {
+  const share = !low ? `bottom ${nextLow ?? 100}%` : nextLow === undefined ? `top ${100 - low}%` : `${low}–${nextLow}%`;
+  return `${label}${sep}(${share})`;
+}
 
 function predictionCols() {
   return [
@@ -80,7 +86,7 @@ function renderPredictForm(P) {
     `<label>Genre<select id="pf-genre1">${opts(P.levels.genre, "Unknown")}</select></label>`,
     `<label>Second genre<select id="pf-genre2">${opts(P.levels.genre, "None")}</select></label>`,
     `<label>Released<input id="pf-year" type="number" min="1900" max="${thisYear}" step="1" placeholder="Year" inputmode="numeric"></label>`,
-    `<label>Popularity<select id="pf-popularity"><option value="">Unknown</option>${popBands().map((b) => `<option value="${b.mid}">${esc(b.label)}</option>`).join("")}</select></label>`,
+    `<label>Popularity<select id="pf-popularity"><option value="">Unknown</option>${popBands().map((b, i, all) => `<option value="${b.mid}">${esc(popBandName(b.label, b.low, all[i + 1]?.low))}</option>`).join("")}</select></label>`,
   ].join("");
   const val = (id) => $(`#${id}`)?.value || "";
   predictDraw = () => {
