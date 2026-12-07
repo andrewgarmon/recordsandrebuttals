@@ -43,6 +43,7 @@ a.album:hover strong, a.recent-album:hover strong, .hero h2 a:hover { text-decor
 .cover-wrap .cover.md + .score-badge { right: 0.25rem; bottom: 0.25rem; font-size: 0.8rem; }
 /* A favorite and least favorite listed together (ties) get some room between them. */
 .grid > article > a.album + a.album { margin-top: 0.75rem; }
+td > a.album + a.album { margin-top: 0.5rem; }
 
 .album-list { padding-left: 1.4rem; margin: 0; }
 .album-list li { margin-bottom: 0.5rem; list-style: decimal; }
