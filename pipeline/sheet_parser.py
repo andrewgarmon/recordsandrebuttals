@@ -64,7 +64,7 @@ class Album:
     popularity_sources: Mapping[str, Mapping[str, Any]] = field(default_factory=dict)
     # Filled by pipeline/listen_links.py: the album's Spotify page, and when it was last looked for.
     spotify: str | None = None
-    spotify_checked: str | None = None
+    spotify_mb_checked: str | None = None
 
 
 @dataclass(frozen=True)

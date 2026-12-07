@@ -61,7 +61,7 @@ def test_reuses_lookups_from_previous_build(tmp_path, raw_csv, monkeypatch):
     def row(artist, album, rg, deezer):
         return {
             "artist": artist, "album": album, "duration": 10, "world_checked": TODAY,
-            "spotify": f"https://open.spotify.com/album/{rg.replace('-', '').ljust(22, 'x')}", "spotify_checked": TODAY,
+            "spotify": f"https://open.spotify.com/album/{rg.replace('-', '').ljust(22, 'x')}", "spotify_mb_checked": TODAY,
             "popularity_sources": {
                 "listenbrainz": {"value": None, "checked": TODAY, "release_groups": [rg]},
                 "deezer": {"value": deezer, "checked": TODAY},

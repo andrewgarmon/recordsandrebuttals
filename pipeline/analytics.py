@@ -168,7 +168,7 @@ def _album_row(idx: _Index, a: Album) -> dict[str, Any]:
         "community_votes": a.community_votes,
         "world_checked": a.world_checked,
         "spotify": a.spotify,
-        "spotify_checked": a.spotify_checked,
+        "spotify_mb_checked": a.spotify_mb_checked,
         "count": len(scores),
         "mean": mean(scores),
         "median": median(scores),

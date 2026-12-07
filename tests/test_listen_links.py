@@ -7,7 +7,6 @@ from sheet_parser import Album, ClubData
 TODAY = date(2026, 12, 6)
 ORIG = "https://open.spotify.com/album/" + "A" * 22
 DELUXE = "https://open.spotify.com/album/" + "B" * 22
-WIKI = "https://open.spotify.com/album/" + "C" * 22
 RG = "11111111-2222-3333-4444-555555555555"
 
 
@@ -40,7 +39,7 @@ def test_best_release_prefers_the_standard_edition_then_earliest():
     assert listen_links.best_release_link([], "Glass Harbor") is None
 
 
-def test_uses_listenbrainz_release_group_and_falls_back_to_wikidata():
+def test_uses_listenbrainz_release_group_and_gives_no_link_without_one():
     other = "99999999-2222-3333-4444-555555555555"
     albums = [Album(1, "The Lanterns", "Glass Harbor", popularity_sources=lb()),
               Album(2, "Velvet Static", "Low Tide", popularity_sources=lb(other))]
@@ -48,60 +47,54 @@ def test_uses_listenbrainz_release_group_and_falls_back_to_wikidata():
 
     def get_json(url):
         calls.append(url)
-        if "query.wikidata.org" in url:
-            return {"results": {"bindings": [{"rg": {"value": other}, "sp": {"value": "C" * 22}}]}}
         # MusicBrainz has a link for the first album's releases only.
         return {"releases": [release("Glass Harbor", ORIG)] if RG in url else []}
 
     out = listen_links.attach_links(ClubData(albums=albums), http=SimpleNamespace(get_json=get_json), today=TODAY, pause=no_pause)
-    assert [a.spotify for a in out.albums] == [ORIG, WIKI]
-    assert {a.spotify_checked for a in out.albums} == {"2026-12-06"}
-    assert not any("release-group/?" in u for u in calls)  # no search: ListenBrainz had the group
+    assert [a.spotify for a in out.albums] == [ORIG, None]
+    assert {a.spotify_mb_checked for a in out.albums} == {"2026-12-06"}
+    assert all("musicbrainz.org" in u and "release-group/?" not in u for u in calls)  # no search: ListenBrainz had the group
 
 
-def test_cached_links_are_reused_and_rechecked_on_schedule():
+def test_cached_links_are_reused_and_rechecked_on_schedule(monkeypatch):
     albums = [Album(1, "The Lanterns", "Glass Harbor"), Album(2, "Velvet Static", "Low Tide"),
               Album(3, "Paper Kites Club", "Signal Fire")]
     payload = {"albums": [
-        {"artist": "The Lanterns", "album": "Glass Harbor", "spotify": ORIG, "spotify_checked": "2026-11-01"},  # fresh
-        {"artist": "Velvet Static", "album": "Low Tide", "spotify": None, "spotify_checked": "2026-12-05"},  # retried soon
-        {"artist": "Paper Kites Club", "album": "Signal Fire", "spotify": None, "spotify_checked": "2026-12-01"},  # due
+        {"artist": "The Lanterns", "album": "Glass Harbor", "spotify": ORIG, "spotify_mb_checked": "2026-11-01"},  # fresh
+        {"artist": "Velvet Static", "album": "Low Tide", "spotify": None, "spotify_mb_checked": "2026-12-05"},  # retried soon
+        {"artist": "Paper Kites Club", "album": "Signal Fire", "spotify": None, "spotify_mb_checked": "2026-12-01"},  # due
     ]}
-    cache = listen_links.cache_from_payload(payload)
     looked = []
-
-    def source(left, rgs, http, pause):
-        looked.extend(a.album_id for a in left)
-        return {3: DELUXE}
-
-    old = listen_links.SOURCES
-    listen_links.SOURCES = [source]
-    try:
-        out = listen_links.attach_links(ClubData(albums=albums), cache=cache, http=object(), today=TODAY, pause=no_pause)
-    finally:
-        listen_links.SOURCES = old
+    monkeypatch.setattr(listen_links, "from_musicbrainz", lambda left, rgs, http, pause: looked.extend(a.album_id for a in left) or {3: DELUXE})
+    out = listen_links.attach_links(ClubData(albums=albums), cache=listen_links.cache_from_payload(payload),
+                                    http=object(), today=TODAY, pause=no_pause)
     assert looked == [3]
     assert [a.spotify for a in out.albums] == [ORIG, None, DELUXE]
-    assert [a.spotify_checked for a in out.albums] == ["2026-11-01", "2026-12-05", "2026-12-06"]
+    assert [a.spotify_mb_checked for a in out.albums] == ["2026-11-01", "2026-12-05", "2026-12-06"]
 
 
-def test_a_failed_recheck_keeps_the_old_link():
-    albums = [Album(1, "The Lanterns", "Glass Harbor")]
-    old = listen_links.SOURCES
-    listen_links.SOURCES = [lambda left, rgs, http, pause: {}]
-    try:
-        cache = listen_links.cache_from_payload({"albums": [
-            {"artist": "The Lanterns", "album": "Glass Harbor", "spotify": ORIG, "spotify_checked": "2026-01-01"}]})
-        a = listen_links.attach_links(ClubData(albums=albums), cache=cache, http=object(), today=TODAY).albums[0]
-    finally:
-        listen_links.SOURCES = old
-    assert (a.spotify, a.spotify_checked) == (ORIG, "2026-12-06")
+def test_a_link_gone_from_musicbrainz_goes_but_a_failed_lookup_changes_nothing(monkeypatch):
+    albums = [Album(1, "The Lanterns", "Glass Harbor"), Album(2, "Velvet Static", "Low Tide")]
+    cache = listen_links.cache_from_payload({"albums": [
+        {"artist": "The Lanterns", "album": "Glass Harbor", "spotify": ORIG, "spotify_mb_checked": "2026-01-01"},
+        {"artist": "Velvet Static", "album": "Low Tide", "spotify": DELUXE, "spotify_mb_checked": "2026-01-01"}]})
+    # MusicBrainz answered for album 1 (no link now); album 2's lookup failed.
+    monkeypatch.setattr(listen_links, "from_musicbrainz", lambda left, rgs, http, pause: {1: None})
+    out = listen_links.attach_links(ClubData(albums=albums), cache=cache, http=object(), today=TODAY).albums
+    assert [(a.spotify, a.spotify_mb_checked) for a in out] == [(None, "2026-12-06"), (DELUXE, "2026-01-01")]
+
+
+def test_links_cached_before_this_field_are_looked_up_again():
+    # Earlier builds wrote "spotify_checked", and some of those links came from Wikidata.
+    cache = listen_links.cache_from_payload({"albums": [
+        {"artist": "The Lanterns", "album": "Glass Harbor", "spotify": ORIG, "spotify_checked": "2026-12-06"}]})
+    assert cache == {}
 
 
 def test_without_network_links_come_from_the_cache_only():
     albums = [Album(1, "The Lanterns", "Glass Harbor"), Album(2, "Velvet Static", "Low Tide")]
     cache = listen_links.cache_from_payload({"albums": [
-        {"artist": "The Lanterns", "album": "Glass Harbor", "spotify": ORIG, "spotify_checked": "2020-01-01"}]})
+        {"artist": "The Lanterns", "album": "Glass Harbor", "spotify": ORIG, "spotify_mb_checked": "2020-01-01"}]})
     out = listen_links.attach_links(ClubData(albums=albums), cache=cache, http=None, today=TODAY)
     assert [a.spotify for a in out.albums] == [ORIG, None]
 
@@ -119,3 +112,11 @@ def test_musicbrainz_searches_when_there_is_no_release_group():
     a = Album(1, "The Lanterns", "Glass Harbor")
     assert listen_links.from_musicbrainz([a], {1: None}, SimpleNamespace(get_json=get_json), no_pause) == {1: ORIG}
     assert len(calls) == 2
+
+
+def test_musicbrainz_failures_are_left_out():
+    def get_json(url):
+        raise OSError("connection reset")
+
+    a = Album(1, "The Lanterns", "Glass Harbor")
+    assert listen_links.from_musicbrainz([a], {1: RG}, SimpleNamespace(get_json=get_json), no_pause) == {}

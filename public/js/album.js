@@ -1,13 +1,9 @@
 "use strict";
 // One album (/album/<slug>).
 
-// The album's own Spotify page when the pipeline found it (pipeline/listen_links.py), else a search.
-function spotifyHref(a) {
-  return a.spotify || `https://open.spotify.com/search/${encodeURIComponent(`${a.artist} ${a.album}`)}`;
-}
-
+// The album's own Spotify page, when MusicBrainz has one (pipeline/listen_links.py); else nothing.
 function listenLinks(a) {
-  return `Listen on <a href="${esc(spotifyHref(a))}" target="_blank" rel="noopener">Spotify</a>`;
+  return a.spotify ? `Listen on <a href="${esc(a.spotify)}" target="_blank" rel="noopener">Spotify</a>` : "";
 }
 
 function albumLede(a, P) {
@@ -78,7 +74,7 @@ function renderAlbum(id) {
       <div>
         <h2>${esc(a.album)}</h2>
         <p class="muted">${bits.join(" · ")}</p>
-        <p>${listenLinks(a)}.</p>
+        ${a.spotify ? `<p>${listenLinks(a)}.</p>` : ""}
       </div>
     </div>`;
   $("#album-lede").innerHTML = albumLede(a, P);
