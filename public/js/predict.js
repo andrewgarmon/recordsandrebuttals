@@ -272,5 +272,5 @@ function renderPredict() {
     `then adjusts for the album: its genre and subgenres, whose pick it is (people score their own picks higher), how popular it is, how old the record was when picked, and how our scores have drifted lately. ` +
     `Each adjustment combines the whole club's taste with the listener's own, leaning on the club's where they've heard few albums like it, and recent albums count more than old ones. ` +
     `A score far off what the model expected counts for less, so one bomb doesn't redraw someone's taste. ` +
-    `Decade, length, track length, outside ratings and recent runs of high or low scores were tested and left out: they didn't improve guesses. Listeners with fewer than 5 scores aren't predicted.`;
+    `Decade, length, track length, outside ratings and recent runs of high or low scores were tested and left out: they didn't improve guesses.`;
 }

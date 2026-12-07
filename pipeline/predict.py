@@ -68,7 +68,7 @@ REWEIGHTS = 10          # robust refits at most (each is a full ridge fit)
 SWEEPS = 400            # coordinate-descent sweeps at most
 TOLERANCE = 1e-6
 
-MIN_REVIEWS = 5  # listeners with fewer scores aren't predicted
+MIN_REVIEWS = 1  # everyone who has scored anything is predicted
 SURPRISES_N = 12
 CLOSEST_N = 12
 CLOSEST_MIN_SWING = 5  # a "closest call" is a score at least this far from the person's usual

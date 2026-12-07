@@ -14,9 +14,8 @@ from typing import Any
 from core import _argbest, _index, _pick, mean
 from sheet_parser import ClubData
 
-GENRE_MIN_ALBUMS = 3  # genres with fewer albums fold into "Other" in charts
-GENRE_MAX = 7  # at most this many named genres in charts (+ "Other")
-GENRE_MIN_REVIEWS = 3  # a listener's favorite genre needs this many of their scores
+GENRE_MAX = 7  # at most this many named genres in charts (+ "Other"): the palette has 8 colors
+GENRE_FEW_REVIEWS = 3  # the listener page fades a genre with fewer of their scores (shown, not hidden)
 OTHER = "Other"
 UNKNOWN = "Unknown"
 
@@ -76,10 +75,7 @@ def genre_breakdown(data: ClubData, rows: list[dict[str, Any]], decades: Sequenc
     genres = [stats(g, ms) for g, ms in members.items()]
     genres.sort(key=lambda g: (g["genre"] == UNKNOWN, -g["album_count"], g["genre"]))
 
-    named = [
-        g["genre"] for g in genres
-        if g["genre"] != UNKNOWN and g["album_count"] >= GENRE_MIN_ALBUMS
-    ][:GENRE_MAX]
+    named = [g["genre"] for g in genres if g["genre"] != UNKNOWN][:GENRE_MAX]
     # Each album's shares of the chart's genres, the rest folded into Other.
     bucket: dict[int, dict[str, float]] = {}
     for aid, sh in shares.items():
@@ -105,10 +101,7 @@ def genre_breakdown(data: ClubData, rows: list[dict[str, Any]], decades: Sequenc
             g: (avg[g] - overall if avg[g] is not None and overall is not None else None)
             for g in chart_genres
         }
-        eligible = {
-            g: v for g, v in affinity.items()
-            if v is not None and g != OTHER and weight[g] >= GENRE_MIN_REVIEWS
-        }
+        eligible = {g: v for g, v in affinity.items() if v is not None and g != OTHER}
         tastes[lst] = {
             "mean": overall,
             "avg": avg,
@@ -149,14 +142,13 @@ def genre_breakdown(data: ClubData, rows: list[dict[str, Any]], decades: Sequenc
         return _pick(values, highest=True, key="requesters", inactive=idx.inactive)
 
     # Camps: how many listeners like each genre more than their usual, and how
-    # many less (each with GENRE_MIN_REVIEWS of it). The most even split, with
+    # many less (anyone who's scored any of it). The most even split, with
     # at least one each side, splits us into camps; a tie goes to the genre
     # whose leanings sit furthest apart.
     def split_by(listeners: Iterable[str]) -> tuple[dict[str, dict[str, int]], dict[str, Any]]:
         camps, gaps = {}, {}
         for g in named:
-            leans = [tastes[l]["affinity"][g] for l in listeners
-                     if tastes[l]["affinity"].get(g) is not None and tastes[l]["counts"][g] >= GENRE_MIN_REVIEWS]
+            leans = [tastes[l]["affinity"][g] for l in listeners if tastes[l]["affinity"].get(g) is not None]
             camps[g] = {"more": sum(v > 0 for v in leans), "less": sum(v < 0 for v in leans)}
             gaps[g] = (max(leans) - min(leans)) if leans else 0.0
         even = {g: (min(c["more"], c["less"]), gaps[g]) for g, c in camps.items() if min(c["more"], c["less"]) > 0}
@@ -178,7 +170,7 @@ def genre_breakdown(data: ClubData, rows: list[dict[str, Any]], decades: Sequenc
         "album_genre": {str(aid): max(b, key=b.get) for aid, b in bucket.items()},
         "album_shares": {str(aid): b for aid, b in bucket.items()},
         "tastes": tastes,
-        "min_reviews": GENRE_MIN_REVIEWS,  # the scores a genre needs before it counts as a taste
+        "min_reviews": GENRE_FEW_REVIEWS,  # the listener page fades genres with fewer of someone's scores
         "by_requester": by_requester,
         # Distinct top-level genres each requester has picked.
         "variety": variety,
