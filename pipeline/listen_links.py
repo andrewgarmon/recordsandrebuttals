@@ -33,7 +33,7 @@ from sheet_parser import ClubData
 
 REFRESH_DAYS = 90  # an album with a link: re-checked this often, in case it was corrected
 RETRY_DAYS = 3  # an album without one: tried again this often, so new MusicBrainz links show up soon
-MAX_LOOKUPS = 30  # albums looked up per run (two MusicBrainz requests each); the rest wait their turn
+MAX_LOOKUPS = 150  # albums looked up per run (one or two MusicBrainz requests each, about 3 minutes for 150); the rest wait their turn
 SPOTIFY_ALBUM = re.compile(r"^https://open\.spotify\.com/(?:intl-[a-z-]+/)?album/([A-Za-z0-9]{22})(?:[/?#].*)?$")
 WIKIDATA_SPARQL = "https://query.wikidata.org/sparql"
 
