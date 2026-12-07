@@ -124,7 +124,8 @@ def build(csv_text: str, *, previous: dict | None = None, lookup: bool = True,
         get_json=get_json, today=today,
     )
     payload["subgenre_paths"] = sheet_genres.paths(data, tree)  # where each subgenre sits, for album pages
-    payload["validation"] = validate.validate(csv_text, snapshots or {}, today, payload["spelling"], tree)  # shown at /validate
+    spotify = {lookups.album_key(a.artist, a.album): a.spotify for a in data.albums if a.spotify_mb_checked}
+    payload["validation"] = validate.validate(csv_text, snapshots or {}, today, payload["spelling"], tree, spotify)  # shown at /validate
     # Which sources make up popularity, and the scale the Worker scores
     # looked-up albums against (also written to its own KV key; see main).
     payload["popularity_sources"] = pop_sources.describe()
