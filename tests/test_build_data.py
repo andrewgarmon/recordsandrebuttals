@@ -61,7 +61,7 @@ def test_reuses_lookups_from_previous_build(tmp_path, raw_csv, monkeypatch):
     def row(artist, album, rg, deezer):
         return {
             "artist": artist, "album": album, "duration": 10, "world_checked": TODAY,
-            "spotify": f"https://open.spotify.com/album/{rg.replace('-', '').ljust(22, 'x')}", "spotify_mb_checked": TODAY,
+            "listen": {"service": "Spotify", "url": f"https://open.spotify.com/album/{rg.replace('-', '').ljust(22, 'x')}"}, "listen_checked": TODAY,
             "popularity_sources": {
                 "listenbrainz": {"value": None, "checked": TODAY, "release_groups": [rg]},
                 "deezer": {"value": deezer, "checked": TODAY},
@@ -85,7 +85,7 @@ def test_reuses_lookups_from_previous_build(tmp_path, raw_csv, monkeypatch):
     assert [a["genre"] for a in payload["albums"]] == ["Rock", "Rock", "Rock", "Alternative Rock"]
     assert payload["albums"][3]["genres"] == ["Alternative Rock", "Rock"]
     assert payload["albums"][3]["subgenres"] == ["Art Rock"]
-    assert payload["albums"][0]["spotify"] == "https://open.spotify.com/album/rg1xxxxxxxxxxxxxxxxxxx"
+    assert payload["albums"][0]["listen"] == {"service": "Spotify", "url": "https://open.spotify.com/album/rg1xxxxxxxxxxxxxxxxxxx"}
     assert json.loads(places_out.read_text())["indierock"] == {"Indie Rock": 1.0}
     assert payload["genres"]["chart_genres"] == ["Rock", "Other"]
     assert [a["duration"] for a in payload["albums"]] == [10, 10, 10, 10]

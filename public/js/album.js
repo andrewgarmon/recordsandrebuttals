@@ -1,9 +1,9 @@
 "use strict";
 // One album (/album/<slug>).
 
-// The album's own Spotify page, when MusicBrainz has one (pipeline/listen_links.py); else nothing.
+// Where to listen, when MusicBrainz has a link (pipeline/listen_links.py picks the service); else nothing.
 function listenLinks(a) {
-  return a.spotify ? `Listen on <a href="${esc(a.spotify)}" target="_blank" rel="noopener">Spotify</a>` : "";
+  return a.listen ? `Listen on <a href="${esc(a.listen.url)}" target="_blank" rel="noopener">${esc(a.listen.service)}</a>` : "";
 }
 
 function albumLede(a, P) {
@@ -74,7 +74,7 @@ function renderAlbum(id) {
       <div>
         <h2>${esc(a.album)}</h2>
         <p class="muted">${bits.join(" · ")}</p>
-        ${a.spotify ? `<p>${listenLinks(a)}.</p>` : ""}
+        ${a.listen ? `<p>${listenLinks(a)}.</p>` : ""}
       </div>
     </div>`;
   $("#album-lede").innerHTML = albumLede(a, P);
