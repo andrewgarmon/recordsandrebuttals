@@ -21,7 +21,8 @@ const fail = (msg) => failures.push(msg);
 
 async function serverUp() {
   for (let i = 0; i < 100; i++) {
-    try { if ((await fetch(`${BASE}/api/club-data`)).ok) return; } catch { /* not listening yet */ }
+    // Read the body: an unread one can crash Node's fetch when the server closes the connection.
+    try { const r = await fetch(`${BASE}/api/club-data`); await r.arrayBuffer(); if (r.ok) return; } catch { /* not listening yet */ }
     await new Promise((r) => setTimeout(r, 100));
   }
   throw new Error("preview server didn't start");

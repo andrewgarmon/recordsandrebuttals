@@ -185,18 +185,15 @@
       <p id="stats-lede" class="lede"></p>
       <nav id="stats-toc" class="toc" aria-label="On this page"></nav>
       <article data-toc="Best pickers"><header>Who picks the best records?<small>What each person's picks average from everyone else. Their own scores don't count.</small></header><div class="table-wrap"><table id="requester-table" class="striped"></table></div></article>
-      <article data-toc="Whose picks we like"><header>Whose picks each of us likes<small>Each row is a listener, each column whose pick it was.</small></header><div id="chart-matrix" class="chart"></div></article>
-      <article data-toc="Who agrees">
-        <header>Who agrees with whom<small>The typical gap between two people's scores on albums they both heard. Smaller means more alike.</small></header>
-        <div id="chart-deviation" class="chart"></div>
-      </article>
+      <article data-toc="Scores"><header>How the club scores<small>Every score anyone has given, in bands of 5.</small></header><div id="chart-score-hist" class="chart"></div></article>
       <article data-toc="Decades">
         <header>How each decade does<small>Best and worst by club average.</small></header>
         <div id="chart-decades" class="chart"></div>
         <div class="table-wrap"><table id="decade-table" class="striped"></table></div>
+        <p id="release-years-lede"></p>
+        <div id="chart-release-years" class="chart"></div>
       </article>
       <article data-toc="Old vs. new"><header>Old vs. new<small id="pearson"></small></header><div id="chart-years" class="chart"></div></article>
-      <article data-toc="Timeline"><header>Club timeline</header><div id="chart-timeline" class="chart"></div></article>
       <article data-toc="Album length">
         <header>Album length<small id="length-r"></small></header>
         <p id="length-lede"></p>
@@ -215,7 +212,6 @@
         </div>
         <details><summary>Each listener</summary><div class="table-wrap"><table id="track-listeners" class="striped"></table></div></details>
       </article>
-      <article data-toc="Hottest takes"><header>Hottest takes<small>Scores furthest from what everyone else gave the same album.</small></header><div class="table-wrap"><table id="hot-takes" class="striped"></table></div></article>
     </section>
 
     <!-- One calendar year, looked back on. -->

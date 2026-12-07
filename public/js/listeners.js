@@ -70,6 +70,16 @@ function plotListenerGenres(name) {
   });
 }
 
+// Their scores furthest from what everyone else gave the same album.
+function takesSection(name, p) {
+  const takes = p.hot_takes || [];
+  if (!takes.length) return "";
+  const item = (t) => `<li>${albumBlock(t.album_id, { size: "sm", extra:
+    `<span class="score ${t.delta < 0 ? "score-bad" : "score-good"}"><small class="muted">gave</small> ${fmt(t.score, 0)}<br><small class="muted">others ${fmt(t.club_avg, 0)}</small></span>` })}</li>`;
+  return `<article><header>${esc(name)}'s hottest takes<small>Their scores furthest from what everyone else gave the same album.</small></header>
+    <ol class="album-list">${takes.map(item).join("")}</ol></article>`;
+}
+
 function renderListenerProfile(name) {
   const p = DATA.profiles[name];
   if (!p) return;
@@ -82,6 +92,11 @@ function renderListenerProfile(name) {
       <article><header>Favorite album${p.favorite_album_ids.length > 1 ? "s (tied)" : ""}</header>${albums(p.favorite_album_ids)}</article>
       <article><header>Least favorite album${p.least_favorite_album_ids.length > 1 ? "s (tied)" : ""}</header>${albums(p.least_favorite_album_ids)}</article>
     </div>
+    ${takesSection(name, p)}
+    <div class="grid">
+      <article><header>How ${esc(name)} scores<small>Every score they've given, in bands of 5.</small></header><div id="chart-given-hist" class="chart"></div></article>
+      ${p.received_count ? `<article><header>What ${esc(name)}'s picks get<small>Everyone else's scores on their picks.</small></header><div id="chart-received-hist" class="chart"></div></article>` : ""}
+    </div>
     ${genresSection(name)}
     <div class="grid">
       <article><header>Scores ${esc(name)} gave, by requester</header><div id="chart-given" class="chart"></div></article>
@@ -93,6 +108,9 @@ function renderListenerProfile(name) {
       yaxis: { range: tightRange(values) },
     });
   plotListenerGenres(name);
+  const range = histRange(p.given_histogram, p.received_count ? p.received_histogram : []);
+  scoreHistogram("chart-given-hist", p.given_histogram, range);
+  if (p.received_count) scoreHistogram("chart-received-hist", p.received_histogram, range);
   const reqs = people(DATA.requesters);
   bar("chart-given", reqs, reqs.map((r) => p.given_by_requester[r] ?? null));
   bar("chart-received", others, others.map((l) => p.received_by_listener[l] ?? null));

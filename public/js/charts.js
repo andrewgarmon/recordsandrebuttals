@@ -84,15 +84,22 @@ function tightRange(values, pad = 4) {
 }
 
 const RYG = [[0, "#c8453b"], [0.5, "#e8c547"], [1, "#2e9d5b"]];
-const GYR = [[0, "#2e9d5b"], [0.5, "#e8c547"], [1, "#c8453b"]];
-
-function heatmap(id, rowNames, colNames, getValue, { colorscale = RYG, zmin, zmax, digits = 1 } = {}) {
-  const z = rowNames.map((r) => colNames.map((c) => getValue(r, c)));
-  const text = z.map((row) => row.map((v) => (v === null ? "" : Number(v).toFixed(digits))));
+// Score histograms (the pipeline's bands: {lo, hi, count}), each bar colored
+// by its band's score. Charts drawn side by side share a range, from the
+// lowest band any of them uses up to the top of the scale.
+function histRange(...hists) {
+  const used = hists.flat().filter((b) => b.count);
+  return used.length ? [Math.min(...used.map((b) => b.lo)), SCALE.max + 1] : [AXIS_MIN, SCALE.max + 1];
+}
+function scoreHistogram(id, bins, range = histRange(bins)) {
+  const shownBins = bins.filter((b) => b.lo >= range[0]);
+  const mid = (b) => (b.lo + b.hi + 1) / 2;
   plot(id, [{
-    type: "heatmap", x: colNames, y: rowNames, z, text, texttemplate: "%{text}",
-    colorscale, zmin, zmax, hoverongaps: false, showscale: false,
-  }], { yaxis: { autorange: "reversed" }, margin: { t: 10, r: 10, b: 60, l: 90 } });
+    type: "bar", x: shownBins.map(mid), y: shownBins.map((b) => b.count), width: shownBins.map((b) => b.hi + 1 - b.lo),
+    customdata: shownBins.map((b) => `${b.lo}–${b.hi}`),
+    hovertemplate: "%{customdata}: %{y}<extra></extra>",
+    marker: { color: shownBins.map(mid), colorscale: RYG, cmin: CMIN, cmax: CMAX, line: { color: cardSurface(), width: 1 } },
+  }], { xaxis: { range, dtick: 10 }, yaxis: { rangemode: "tozero" }, bargap: 0 });
 }
 
 // ---------------------------------------------------------------------------
