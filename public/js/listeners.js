@@ -30,7 +30,7 @@ function makeupsSection(name, p) {
 }
 
 // Genres: favorite and least favorite (against their own usual, as on
-// Stats › Genres), then their average in each genre. Own picks don't count.
+// Stats › Genres), then their average in each genre, their own picks included.
 // Fewer scores than min_reviews in a genre isn't a trend (older payloads: 3).
 const genreMin = () => DATA.genres?.min_reviews ?? 3;
 function genreSentence(name, t) {
@@ -43,7 +43,7 @@ function genreSentence(name, t) {
 function genresSection(name) {
   const t = DATA.genres?.tastes?.[name];
   if (!t || t.mean === null) return "";
-  return `<article><header>Which genres ${esc(name)} likes<small>Their average in each genre, without their own picks. The dashed line is their usual; faded bars have fewer than ${genreMin()} albums.</small></header>
+  return `<article><header>Which genres ${esc(name)} likes<small>Their average in each genre. The dashed line is their usual; faded bars have fewer than ${genreMin()} albums.</small></header>
     ${genreSentence(name, t)}<div id="chart-listener-genres" class="chart"></div></article>`;
 }
 

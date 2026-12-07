@@ -154,22 +154,18 @@ def test_genre_breakdown():
     assert g["by_requester"]["C"] == {"Hip Hop": 2, "Other": 1}
 
 
-def test_tastes_exclude_self_scores():
+def test_tastes_count_own_picks():
     g = analytics.build_payload(genre_club())["genres"]
     t = g["tastes"]
     assert g["min_reviews"] == 3  # the listener page fades genres under it
-    # A's own picks (1, 2, 8) are left out: A's rock is just album 3.
-    assert t["A"]["counts"]["Rock"] == 1
-    assert t["A"]["avg"]["Rock"] == 90
-    # ...too few rock scores to count, so rap is A's only ranked genre, and
-    # one genre isn't a preference: no favorite or least favorite.
-    assert t["A"]["favorite"] == [] and t["A"]["least_favorite"] == []
-    # B has only two scores in each named genre once self-picks are out.
-    assert t["B"]["counts"] == {"Hip Hop": 2, "Rock": 2, "Other": 2} and t["B"]["favorite"] == []
+    # A's own picks (1, 2, 8) count: A's rock is albums 1-3, against all eight scores.
+    assert t["A"]["counts"] == {"Hip Hop": 3, "Rock": 3, "Other": 2}
+    assert t["A"]["avg"]["Rock"] == 90 and t["A"]["mean"] == pytest.approx(53.75)
+    assert t["A"]["favorite"] == ["Rock"] and t["A"]["least_favorite"] == ["Hip Hop"]
     c = t["C"]
-    assert c["counts"]["Rock"] == 3 and c["counts"]["Hip Hop"] == 1  # own rap picks out
+    assert c["counts"]["Hip Hop"] == 3  # C's own rap picks (5, 6) included
     assert c["affinity"]["Rock"] == pytest.approx(40 - c["mean"], abs=0.01)
-    assert c["favorite"] == [] and c["least_favorite"] == []
+    assert c["favorite"] == ["Hip Hop"] and c["least_favorite"] == ["Rock"]
 
 
 def test_favorite_and_least_favorite_genre():

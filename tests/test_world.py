@@ -132,8 +132,8 @@ def test_world_comparison():
     sup = w["superlatives"]
     assert sup["most_mainstream"]["listeners"] == ["X"] and sup["biggest_hipster"]["listeners"] == ["Y"]
     assert w["listeners"]["X"]["popularity_r"] > 0.9 and w["listeners"]["Y"]["popularity_r"] < -0.9
-    # Z requested everything, so Z's own scores are all excluded.
-    assert w["listeners"]["Z"]["popularity_n"] == 0 and w["listeners"]["Z"]["popularity_r"] is None
+    # Z requested everything; own picks count, but Z's flat 70s don't correlate.
+    assert w["listeners"]["Z"]["popularity_n"] == 10 and w["listeners"]["Z"]["popularity_r"] is None
     c = w["community"]
     assert c["album_count"] == 9  # album 1 has only 2 votes
     ids = [d["album_id"] for d in c["we_loved_more"]] + [d["album_id"] for d in c["world_loved_more"]]
