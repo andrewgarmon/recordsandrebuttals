@@ -29,6 +29,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))  # albumfacts, art
 
 import analytics  # noqa: E402
+import genre_pages  # noqa: E402
 import genre_tree  # noqa: E402
 import listen_links  # noqa: E402
 import lookups  # noqa: E402
@@ -127,6 +128,7 @@ def build(csv_text: str, *, previous: dict | None = None, lookup: bool = True,
         get_json=get_json, today=today,
     )
     payload["subgenre_paths"] = sheet_genres.paths(data, tree)  # where each subgenre sits, for album pages
+    payload["genre_pages"] = analytics.round_floats(genre_pages.genre_pages(data, tree, payload["albums"]))  # /genre/<slug>
     listen = {lookups.album_key(a.artist, a.album): a.listen for a in data.albums if a.listen_checked}
     payload["validation"] = validate.validate(csv_text, snapshots or {}, today, payload["spelling"], tree, listen)  # shown at /validate
     # Which sources make up popularity, and the scale the Worker scores

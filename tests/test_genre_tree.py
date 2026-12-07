@@ -99,3 +99,11 @@ def test_repo_tree():
     assert {"Rock", "Alternative Rock", "Indie Rock", "Punk / Post-Punk / Hardcore", "Hip Hop", "Metal", "Pop", "R&B / Soul / Funk"} <= set(tree.top_levels())
     assert tree.tops("Slacker Rock") == ["Indie Rock"]
     assert tree.weights("Pop Rock") == {"Pop": 0.5, "Rock": 0.5}
+
+
+def test_ancestors_follow_every_parent_nearest_first():
+    assert TREE.ancestors("Slacker Rock") == ["Slacker Rock", "Indie Rock", "Alternative Rock", "Rock"]
+    assert TREE.ancestors("jangle pop") == ["Jangle Pop", "Pop Rock", "Rock", "Pop"]
+    assert TREE.ancestors("Ska Punk") == ["Ska Punk", "Punk Rock", "Ska", "Punk", "Reggae"]
+    assert TREE.ancestors("Polka") == []
+    assert TREE.parents("Pop Rock") == ["Rock", "Pop"] and TREE.parents("Rock") == [] and TREE.parents("Polka") == []

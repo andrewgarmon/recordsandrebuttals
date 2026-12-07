@@ -21,6 +21,12 @@ function route() {
     const a = ALBUMS.get(id);
     return { key: location.pathname, page: "album", tab: "albums", title: a && `${a.album} · Records & Rebuttals`, draw: () => renderAlbum(id) };
   }
+  // A genre's page ("/genre/shoegaze") sits under Stats › Genres.
+  const g = /^genre\/([a-z0-9-]+)$/.exec(path);
+  if (g) {
+    const G = DATA?.genre_pages?.[g[1]];
+    return { key: location.pathname, page: "genre", tab: "stats", nav: "genres", title: G && `${G.name} · Records & Rebuttals`, draw: () => renderGenre(g[1]) };
+  }
   const who = /^listeners\/([^/]+)$/.exec(path);
   if (path === "listeners" || who) {
     const slug = who ? listenerSlug(decodeURIComponent(who[1])) : null;
@@ -45,7 +51,7 @@ function isAppPath(path) {
   const m = /^\/(?:([a-z]+)(?:\/([^/]+))?)?\/?$/.exec(path);
   if (!m) return false;
   if (!m[1]) return true;
-  if (m[1] === "album") return /^[a-z0-9-]+$/.test(m[2] || "");
+  if (m[1] === "album" || m[1] === "genre") return /^[a-z0-9-]+$/.test(m[2] || "");
   if (m[1] === "albums") return !m[2] || /^\w+$/.test(m[2]);
   if (m[1] === "listeners") return true;
   if (m[1] === "stats") return !m[2] || STATS_PAGES.includes(m[2]);
@@ -84,14 +90,14 @@ let shownPath = null; // the path show() last drew, to tell page changes from in
 function show() {
   const r = route();
   shownPath = location.pathname;
-  [...PAGES, "album"].forEach((p) => ($(`#${p}`).hidden = p !== r.page));
+  [...PAGES, "album", "genre"].forEach((p) => ($(`#${p}`).hidden = p !== r.page));
   const mark = (links, href) => links.forEach((a) => {
     if (a.getAttribute("href") === href) a.setAttribute("aria-current", "page");
     else a.removeAttribute("aria-current");
   });
   mark(document.querySelectorAll("#tabs a"), pageHref(r.tab));
   $("#stats-nav").hidden = r.tab !== "stats";
-  mark(document.querySelectorAll("#stats-nav a"), pageHref(r.page));
+  mark(document.querySelectorAll("#stats-nav a"), pageHref(r.nav || r.page));
   document.title = r.title || (r.page === "validate" ? "Sheet check · Records & Rebuttals" : "Records & Rebuttals");
   if (DATA && !rendered.has(r.key)) {
     rendered.add(r.key);
@@ -121,6 +127,7 @@ async function boot() {
     ALBUMS = new Map(DATA.albums.map((a) => [a.album_id, a]));
     ALBUM_SLUGS = new Map(DATA.albums.filter((a) => a.slug).map((a) => [a.slug, a.album_id]));
     INACTIVE = new Set(DATA.inactive_listeners || []);
+    GENRE_SLUGS = new Map(Object.entries(DATA.genre_pages || {}).map(([slug, g]) => [g.name, slug]));
     setupActiveToggle();
     $('#stats-nav a[href="/stats/revisits"]').parentElement.hidden = !DATA.revisits?.snapshots?.length;
     // Older payloads (before genres) still render; Stats › Genres says so.

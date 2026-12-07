@@ -105,6 +105,9 @@ function renderGenres() {
     return { ...g, camp, split: camp ? Math.min(camp.more, camp.less) : null };
   }), { sortKey: "album_count" });
 
+  $("#genre-index").innerHTML = genreIndex();
+  $("#genre-index-box").hidden = !DATA.genre_pages;
+
   const other = G.genres.filter((g) => !cg.includes(g.genre)).map((g) => g.genre);
   $("#genre-note").textContent =
     "Genres are RateYourMusic's, from the sheet, grouped into the club's top-level genres." +

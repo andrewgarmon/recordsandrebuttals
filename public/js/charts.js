@@ -130,5 +130,7 @@ function assignGenreColors(genres) {
 
 function genreTag(g) {
   const bucket = DATA.genres?.chart_genres.includes(g) ? g : "Other";
-  return `<span class="tag"><span class="swatch" style="background:${GENRE_COLORS[bucket] || GENRE_COLORS.Other}"></span>${esc(g)}</span>`;
+  const inner = `<span class="swatch" style="background:${GENRE_COLORS[bucket] || GENRE_COLORS.Other}"></span>${esc(g)}`;
+  const href = genreHref(g);
+  return href ? `<a class="tag" href="${href}">${inner}</a>` : `<span class="tag">${inner}</span>`;
 }
