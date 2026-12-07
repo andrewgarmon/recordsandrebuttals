@@ -5,6 +5,7 @@ One regression for the whole club, with a personal adjustment on top::
     predicted = club average
               + listener's anchor        (their usual, pulled toward the club's)
               + genre                    (by the primary genre's shares: Pop Rock is half Pop, half Rock)
+              + subgenre                 (the Genre column's other names: Boom Bap, Pop Rock, ...)
               + requester                (whose pick it is: others' picks only)
               + own pick                 (when they picked it themselves)
               + popularity               (0-100 among our picks, src/popularity.py)
@@ -16,12 +17,17 @@ all fit together by ridge regression: penalties keep each effect small
 unless the scores clearly back it, and keep personal effects close to the
 club's where a listener has said little. Recent albums count a little more
 than old ones (weights halve every ``HALF_LIFE`` albums back), since taste
-and scoring habits drift.
+and scoring habits drift. The fit is robust (Huber): a score more than
+``HUBER`` points from what the model expected counts for less, so one bomb
+(a 40 from someone who likes the genre) doesn't drag a whole taste with it.
 
 The features and settings were chosen by testing models against the club's
 real scores (predicting each album from earlier ones only, the way a new
 pick is predicted): decade, length and MusicBrainz ratings didn't help and
-are left out; own pick, genre, record age, popularity and trend did.
+are left out; so are momentum (a listener's or the club's recent run of
+high or low scores, or their last score), track length and track count.
+Own pick, genre, subgenre, record age, popularity, trend and the robust
+fit did.
 
 The backtest hides one album at a time (every listener's score on it), fits
 on the rest, and predicts the hidden scores. Pure standard library, like
@@ -37,9 +43,10 @@ from albumfacts import GENRES_PER_ALBUM, POPULARITY_BANDS, band
 from core import SCORE_MAX, SCORE_MIN, _index, pearson
 from sheet_parser import Album, ClubData
 
-FACTORS = ("genre", "requester", "own", "popularity", "age", "trend")
+FACTORS = ("genre", "subgenre", "requester", "own", "popularity", "age", "trend")
 FACTOR_LABELS = {
     "genre": "Genre",
+    "subgenre": "Subgenre",
     "requester": "Requester",
     "own": "Own pick",
     "popularity": "Popularity",
@@ -56,6 +63,8 @@ LAMBDA_CLUB = 10.0      # club-wide effects
 LAMBDA_PERSONAL = 10.0  # a listener's own effects, on top of the club's
 LAMBDA_ANCHOR = 5.0     # a listener's anchor, away from the club average
 HALF_LIFE = 40.0
+HUBER = 8.0             # points: misses bigger than this are down-weighted
+REWEIGHTS = 10          # robust refits at most (each is a full ridge fit)
 SWEEPS = 400            # coordinate-descent sweeps at most
 TOLERANCE = 1e-6
 
@@ -107,6 +116,7 @@ def album_inputs(album: Album) -> dict[str, Any]:
     """What the model needs to know about an album, before anyone scores it."""
     return {
         "genre": dict(album.genre_shares),
+        "subgenre": list(album.subgenres),
         "requester": album.requester,
         "popularity": album.popularity,
         "age": _age(album),
@@ -121,6 +131,8 @@ def features(inputs: dict[str, Any], listener: str, sc: dict[str, list[float]]) 
     genres = inputs.get("genre") or []
     shares = genres if isinstance(genres, dict) else {g: 1 / len(genres) for g in genres}
     out += [("genre", g, w) for g, w in shares.items()]
+    subs = inputs.get("subgenre") or []
+    out += [("subgenre", g, 1 / len(subs)) for g in subs]
     req = inputs.get("requester")
     if req == listener:
         out.append(("own", OWN_PICK, 1.0))
@@ -178,7 +190,9 @@ class Model:
 
 
 def fit(rows: list[Row], sc: dict[str, list[float]], start: Model | None = None) -> Model:
-    """Weighted ridge regression, solved by coordinate descent.
+    """Weighted ridge regression with a Huber loss: coordinate descent,
+    refit with each row's weight cut to ``HUBER / |miss|`` where it missed
+    by more than ``HUBER``, until the weights settle.
 
     ``start`` warm-starts from an earlier fit, which the backtest uses to
     refit quickly with one album left out.
@@ -219,19 +233,26 @@ def fit(rows: list[Row], sc: dict[str, list[float]], start: Model | None = None)
         if theta[key]:
             for i, x in members:
                 resid[i] -= x * theta[key]
-    denom = {key: sum(wt[i] * x * x for i, x in members) + penalty[key] for key, members in cols.items()}
 
-    for _ in range(SWEEPS):
-        biggest = 0.0
-        for key, members in cols.items():
-            old = theta[key]
-            new = sum(wt[i] * x * (resid[i] + x * old) for i, x in members) / denom[key]
-            if new != old:
-                for i, x in members:
-                    resid[i] -= x * (new - old)
-                theta[key] = new
-                biggest = max(biggest, abs(new - old))
-        if biggest < TOLERANCE:
+    robust = list(wt)
+    for _ in range(REWEIGHTS):
+        denom = {key: sum(robust[i] * x * x for i, x in members) + penalty[key] for key, members in cols.items()}
+        for _ in range(SWEEPS):
+            biggest = 0.0
+            for key, members in cols.items():
+                old = theta[key]
+                new = sum(robust[i] * x * (resid[i] + x * old) for i, x in members) / denom[key]
+                if new != old:
+                    for i, x in members:
+                        resid[i] -= x * (new - old)
+                    theta[key] = new
+                    biggest = max(biggest, abs(new - old))
+            if biggest < TOLERANCE:
+                break
+        reweighted = [w * min(1.0, HUBER / abs(r)) if r else w for w, r in zip(wt, resid)]
+        settled = max(abs(a - b) / w for a, b, w in zip(reweighted, robust, wt)) < 1e-3
+        robust = reweighted
+        if settled:
             break
 
     anchors: dict[str, float] = {}
@@ -304,8 +325,8 @@ def _accuracy(results: list[dict[str, Any]], listeners: list[str]) -> dict[str, 
 
 def _level_text(factor: str, inputs: dict[str, Any], feats: list[Feature]) -> list[str]:
     """How the page names an album's level for a factor ("Jazz", "Well known", ...)."""
-    if factor == "genre":
-        return [lv for f, lv, _ in feats if f == "genre"]
+    if factor in ("genre", "subgenre"):
+        return [lv for f, lv, _ in feats if f == factor]
     if factor == "requester":
         return [inputs["requester"]]
     if factor == "own":
@@ -352,7 +373,7 @@ def predictions(data: ClubData) -> dict[str, Any]:
             })
         preds.sort(key=lambda p: (-p["predicted"], p["listener"]))
         # ``details`` is what the "Try an album" form fills itself from.
-        details = {"genre": list(inputs["genre"])[:GENRES_PER_ALBUM], "year": a.release_year, "popularity": a.popularity}
+        details = {"genre": list(inputs["genre"])[:GENRES_PER_ALBUM], "subgenre": inputs["subgenre"], "year": a.release_year, "popularity": a.popularity}
         upcoming.append({"album_id": a.album_id, "requester": a.requester, "details": details, "predictions": preds})
 
     surprises = sorted(results, key=lambda r: (-abs(r["score"] - r["predicted"]), r["album_id"], r["listener"]))

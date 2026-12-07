@@ -31,17 +31,18 @@ def fitted(data):
 
 
 def test_features_mark_own_picks_and_scale_numbers():
-    albums = [Album(1, "A", "B", "X", date="2024-01-01", release_year=1974, genres=("Rock", "Pop", "Jazz"), genre_shares=(("Rock", 0.5), ("Pop", 0.5)), popularity=75.0),
+    albums = [Album(1, "A", "B", "X", date="2024-01-01", release_year=1974, genres=("Rock", "Pop", "Jazz"), genre_shares=(("Rock", 0.5), ("Pop", 0.5)), subgenres=("Pop Rock", "Jangle Pop"), popularity=75.0),
               Album(2, "A", "C", "Y", date="2024-02-01", release_year=2024)]
     sc = predict.scales(albums)
     assert sc["age"] == [25.0, 25.0] and sc["trend"] == [1.5, 0.5]
     inputs = predict.album_inputs(albums[0])
-    assert inputs == {"genre": {"Rock": 0.5, "Pop": 0.5}, "requester": "X", "popularity": 75.0, "age": 50, "trend": 1}
+    assert inputs == {"genre": {"Rock": 0.5, "Pop": 0.5}, "subgenre": ["Pop Rock", "Jangle Pop"], "requester": "X", "popularity": 75.0, "age": 50, "trend": 1}
     mine = predict.features(inputs, "X", sc)
     assert ("own", predict.OWN_PICK, 1.0) in mine and not any(f == "requester" for f, _, _ in mine)
     theirs = dict(((f, lv), x) for f, lv, x in predict.features(inputs, "Y", sc))
     assert theirs[("requester", "X")] == 1.0
     assert theirs[("genre", "Rock")] == theirs[("genre", "Pop")] == 0.5
+    assert theirs[("subgenre", "Pop Rock")] == theirs[("subgenre", "Jangle Pop")] == 0.5
     # The form's plain list of genres shares evenly.
     assert [x for f, _, x in predict.features({"genre": ["Rock", "Jazz"]}, "Y", sc) if f == "genre"] == [0.5, 0.5]
     assert theirs[("popularity", "popularity")] == approx(0.5)
@@ -86,6 +87,26 @@ def test_unknown_listener_or_level_falls_back_to_the_club():
     assert model.predict("Newcomer", [("genre", "Jazz", 1.0)])[0] != approx(model.club_mean)
 
 
+def test_one_bomb_moves_a_taste_less_than_a_plain_fit_would():
+    # Z scores jazz like rock, then gives one jazz album a 20. A squared-error
+    # fit lets that one miss drag Z's jazz taste; the robust fit counts it for less.
+    def jazz_gap(bomb, huber):
+        data = club(upcoming=False)
+        if bomb:
+            first_jazz = next(a.album_id for a in data.albums if a.genres == ("Jazz",))
+            data.reviews = [Review(r.album_id, r.listener, 20.0) if (r.album_id, r.listener) == (first_jazz, "Z") else r for r in data.reviews]
+        saved, predict.HUBER = predict.HUBER, huber
+        try:
+            model, _ = fitted(data)
+        finally:
+            predict.HUBER = saved
+        return model.effect("Z", "genre", "Jazz") - model.effect("Z", "genre", "Rock")
+
+    robust = jazz_gap(False, predict.HUBER) - jazz_gap(True, predict.HUBER)
+    squared = jazz_gap(False, float("inf")) - jazz_gap(True, float("inf"))
+    assert 0 < robust < squared / 3
+
+
 def test_warm_start_reaches_the_same_answer():
     data = club()
     sc = predict.scales(data.albums)
@@ -111,7 +132,7 @@ def test_predictions_cover_the_upcoming_album_and_beat_the_average():
     p = predict.predictions(club())
     assert [u["album_id"] for u in p["upcoming"]] == [41]
     assert p["upcoming"][0]["requester"] == "Y"
-    assert p["upcoming"][0]["details"] == {"genre": ["Jazz"], "year": None, "popularity": None}
+    assert p["upcoming"][0]["details"] == {"genre": ["Jazz"], "subgenre": [], "year": None, "popularity": None}
     preds = {x["listener"]: x for x in p["upcoming"][0]["predictions"]}
     assert preds["X"]["predicted"] > preds["Z"]["predicted"]  # X loves jazz
     assert {r["factor"] for x in preds.values() for r in x["reasons"]} <= set(p["factors_used"]) | {"anchor"}
@@ -126,11 +147,13 @@ def test_predictions_cover_the_upcoming_album_and_beat_the_average():
 
 def test_reasons_name_levels():
     data = club(upcoming=False)
-    data.albums.append(Album(41, "N", "P", "X", date="2025-01-01", release_year=1975, genres=("Rock",), genre_shares=(("Rock", 1.0),), popularity=80.0))
+    data.albums.append(Album(41, "N", "P", "X", date="2025-01-01", release_year=1975, genres=("Rock",), genre_shares=(("Rock", 1.0),), subgenres=("Hard Rock",), popularity=80.0))
     p = predict.predictions(data)
-    assert p["upcoming"][0]["details"] == {"genre": ["Rock"], "year": 1975, "popularity": 80.0}
+    assert p["upcoming"][0]["details"] == {"genre": ["Rock"], "subgenre": ["Hard Rock"], "year": 1975, "popularity": 80.0}
     reasons = {r["factor"]: r["levels"] for r in p["upcoming"][0]["predictions"][0]["reasons"]}
     assert reasons["popularity"] == ["Massive"] and reasons["age"] == ["50"] and reasons["genre"] == ["Rock"]
+    # Nobody has scored Hard Rock, so its effect is zero, but it's still named.
+    assert reasons["subgenre"] == ["Hard Rock"]
 
 
 def test_closest_calls_skip_scores_near_their_usual():

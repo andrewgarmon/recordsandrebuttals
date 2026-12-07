@@ -19,11 +19,13 @@ function whyText(reasons) {
 }
 
 // Same arithmetic as predict.features and predict.Model.predict in the
-// pipeline. ``inputs``: {genre: [..], requester, popularity, age, trend}.
+// pipeline. ``inputs``: {genre: [..], subgenre: [..], requester, popularity, age, trend}.
 function predictFeatures(inputs, listener) {
   const P = DATA.predictions, sc = P.model.scales, out = [];
   const genres = inputs.genre || [];
   genres.forEach((g) => out.push(["genre", g, 1 / genres.length]));
+  const subs = inputs.subgenre || [];
+  subs.forEach((g) => out.push(["subgenre", g, 1 / subs.length]));
   if (inputs.requester && inputs.requester === listener) out.push(["own", P.own_pick, 1]);
   else if (inputs.requester) out.push(["requester", inputs.requester, 1]);
   for (const f of ["popularity", "age", "trend"]) {
@@ -63,6 +65,9 @@ function predictionCols() {
 
 // Redraws the "Try an album" table from the form; set by renderPredictForm.
 let predictDraw = () => {};
+// The filled album's subgenres. The form has no field for them, so they
+// come only with an album (the next pick) and go once a genre is changed.
+let formSubgenres = [];
 
 // Builds the "Try an album" form, with every field blank. The album is
 // scored as the next pick, picked this year.
@@ -84,6 +89,7 @@ function renderPredictForm(P) {
     const inputs = {
       requester: val("pf-requester") || null,
       genre: [...new Set([val("pf-genre1"), val("pf-genre2")].filter(Boolean))],
+      subgenre: formSubgenres,
       popularity: pop ? Number(pop) : null,
       age: year >= 1900 && year <= thisYear ? thisYear - year : null,
       trend: P.next_trend,
@@ -93,6 +99,7 @@ function renderPredictForm(P) {
       const own = inputs.requester === l;
       const levels = {
         genre: inputs.genre,
+        subgenre: inputs.subgenre,
         requester: inputs.requester && !own ? [inputs.requester] : [],
         own: own ? [P.own_pick] : [],
         popularity: inputs.popularity !== null ? [popBandOf(inputs.popularity).label] : [],
@@ -106,7 +113,12 @@ function renderPredictForm(P) {
     });
     renderTable($("#predict-try"), predictionCols(), preds, { sortKey: "predicted" });
   };
-  $("#predict-form").querySelectorAll("select, input").forEach((s) => s.addEventListener("input", predictDraw));
+  $("#predict-form").querySelectorAll("select, input").forEach((s) =>
+    s.addEventListener("input", () => {
+      if (s.id.startsWith("pf-genre")) formSubgenres = [];
+      predictDraw();
+    }),
+  );
   predictDraw();
 }
 
@@ -128,6 +140,7 @@ function fillPredictForm(details, requester) {
   set("pf-genre1", genres[0]);
   set("pf-genre2", genres[1]);
   set("pf-year", d.year);
+  formSubgenres = d.subgenre || [];
   // A known score is kept exactly (as an extra choice, "Massive (79)"), not
   // rounded to its band's middle, so the guesses match the pipeline's.
   const pop = $("#pf-popularity");
@@ -250,7 +263,8 @@ function renderPredict() {
 
   $("#predict-note").textContent =
     `Each guess starts from the listener's usual score, pulled a little toward the club's (an unusually high or low average is partly luck of the draw), ` +
-    `then adjusts for the album: its genre, whose pick it is (people score their own picks higher), how popular it is, how old the record was when picked, and how our scores have drifted lately. ` +
+    `then adjusts for the album: its genre and subgenres, whose pick it is (people score their own picks higher), how popular it is, how old the record was when picked, and how our scores have drifted lately. ` +
     `Each adjustment combines the whole club's taste with the listener's own, leaning on the club's where they've heard few albums like it, and recent albums count more than old ones. ` +
-    `Decade, length and outside ratings were tested and left out: they didn't improve guesses. Listeners with fewer than 5 scores aren't predicted.`;
+    `A score far off what the model expected counts for less, so one bomb doesn't redraw someone's taste. ` +
+    `Decade, length, track length, outside ratings and recent runs of high or low scores were tested and left out: they didn't improve guesses. Listeners with fewer than 5 scores aren't predicted.`;
 }
