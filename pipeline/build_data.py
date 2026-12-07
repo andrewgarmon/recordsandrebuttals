@@ -34,6 +34,7 @@ import listen_links  # noqa: E402
 import lookups  # noqa: E402
 import pop_sources  # noqa: E402
 import revisits  # noqa: E402
+import share_cards  # noqa: E402
 import sheet_genres  # noqa: E402
 import spelling  # noqa: E402
 import validate  # noqa: E402
@@ -145,6 +146,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out", type=Path, default=Path("club-data.json"))
     parser.add_argument("--scale-out", type=Path, help="also write the popularity scale here (for the Worker's KV)")
     parser.add_argument("--places-out", type=Path, help="also write the genre tree's placements here (for the Worker's KV)")
+    parser.add_argument("--cards-out", type=Path, help="also write each album's link-preview card here (for the Worker's KV)")
     parser.add_argument("--previous", type=Path, help="last build, to reuse its lookups")
     parser.add_argument("--snapshot", action="append", default=[], metavar="TAB=CSV",
                         help="a local CSV of an anniversary copy, e.g. 'Albums 24-25=old.csv' (with --csv)")
@@ -179,6 +181,8 @@ def main(argv: list[str] | None = None) -> int:
         # The genre tree's placements, so the Worker's live lookups land in the same top levels.
         places = genre_tree.load_tree().places()
         args.places_out.write_text(json.dumps(places, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    if args.cards_out:
+        args.cards_out.write_text(json.dumps(share_cards.share_cards(payload), ensure_ascii=False, allow_nan=False, separators=(",", ":")), encoding="utf-8")
     ov = payload["overview"]
     print(f"wrote {args.out}: {ov['album_count']} albums, {ov['review_count']} reviews, "
           f"{ov['listener_count']} listeners")

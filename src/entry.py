@@ -5,6 +5,7 @@ Routes:
   GET /api/album-art?artist=...&album=...  cover image (R2 if bound, else edge cache)
   GET /api/album-lookup?artist=...&album=... genre, decade, popularity, length of any
                                            album, for the Predict page (edge-cached)
+  GET /album/<slug>                        index.html with the album's link-preview tags
   everything else                          static files from ./public
 
 The stats are built off-Worker by pipeline/build_data.py (a scheduled
@@ -21,6 +22,7 @@ from workers import Response, WorkerEntrypoint, fetch
 
 import albumfacts
 import art
+import share
 
 CLUB_DATA_TTL = 300  # 5 minutes
 CLUB_DATA_KEY = "club-data"
@@ -30,6 +32,7 @@ CLUB_DATA_KEY = "club-data"
 CLUB_DATA_VERSION_KEY = "club-data-version"
 POPULARITY_SCALE_KEY = "popularity-scale"  # written next to club-data by the refresh Action
 GENRE_PLACES_KEY = "genre-places"  # the genre tree's map, from the same Action
+SHARE_CARDS_KEY = "share-cards"  # each album's link-preview card, from the same Action
 ART_TTL = 7 * 24 * 3600  # 7 days (edge cache, when R2 isn't bound)
 ART_MISS_TTL = 24 * 3600  # remember "no cover found" for a day
 R2_ART_CACHE_CONTROL = "public, max-age=31536000, immutable"
@@ -156,7 +159,27 @@ class Default(WorkerEntrypoint):
             return await self.album_lookup(url)
         if url.path.startswith("/api/"):
             return _json_response({"error": "not found"}, status=404)
+        if url.path.startswith("/album/"):
+            return await self.album_page(request, url)
         return await self.env.ASSETS.fetch(request)
+
+    # -- /album/<slug> -----------------------------------------------------
+
+    async def album_page(self, request, url):
+        """The page as usual (index.html), with the album in its preview tags.
+        No card (KV unbound, an unknown album, a build from before cards):
+        the plain page, which still works once its JavaScript runs."""
+        page = await self.env.ASSETS.fetch(request)
+        if page.status != 200:
+            return page
+        card = share.find_card(await self._kv_json(SHARE_CARDS_KEY), url.path[len("/album/"):].strip("/"))
+        if card is None:
+            return page
+        html = share.album_page(await page.text(), card, f"{url.scheme}://{url.netloc}", url.path)
+        return Response(html, headers={
+            "content-type": "text/html; charset=utf-8",
+            "cache-control": "public, max-age=0, must-revalidate",  # as the asset itself is served
+        })
 
     # -- /api/club-data ----------------------------------------------------
 
@@ -229,7 +252,8 @@ class Default(WorkerEntrypoint):
     async def _kv_json(self, key):
         """A small JSON value the refresh Action keeps in KV, or None. Without
         the popularity scale, looked-up albums get no popularity score;
-        without the genre places, their genres aren't placed under a top level."""
+        without the genre places, their genres aren't placed under a top level;
+        without the share cards, album links preview as the plain site."""
         kv = _env(self.env, "CLUB_DATA")
         if kv is None:
             return None

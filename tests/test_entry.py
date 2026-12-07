@@ -318,3 +318,28 @@ def test_album_lookup_retries_soon_when_a_source_is_down(entry, monkeypatch):
     assert resp.status == 200
     assert resp.headers["cache-control"] == f"public, max-age={entry.LOOKUP_RETRY_TTL}"
     assert json.loads(resp.body)["popularity"] is None  # no scale in KV
+
+
+CARDS_JSON = json.dumps({"glass-harbor": {"id": 7, "artist": "The Lanterns", "album": "Glass Harbor",
+                                          "requester": "Alice", "mean": 80.0, "count": 3}})
+
+
+class IndexAssets:
+    async def fetch(self, request):
+        return FakeResponse("<html><head><title>Records &amp; Rebuttals</title></head><body></body></html>",
+                            headers={"content-type": "text/html"})
+
+
+def test_album_page_gets_its_preview_tags(entry):
+    worker = entry.Default(None, Env(CLUB_DATA=FakeKV({"share-cards": CARDS_JSON})))
+    worker.env.ASSETS = IndexAssets()
+    resp = asyncio.run(worker.fetch(FakeRequest("https://x.test/album/glass-harbor")))
+    assert resp.status == 200 and resp.headers["content-type"].startswith("text/html")
+    assert '<meta property="og:title" content="Glass Harbor by The Lanterns">' in resp.body
+    assert "https://x.test/api/album-art?artist=The%20Lanterns" in resp.body
+
+
+def test_album_page_without_a_card_is_the_plain_page(entry):
+    for env in ({}, {"CLUB_DATA": FakeKV()}, {"CLUB_DATA": FakeKV({"share-cards": CARDS_JSON})}):
+        resp = call(entry, "https://x.test/album/unknown-album", **env)
+        assert resp.body == "static:https://x.test/album/unknown-album"
