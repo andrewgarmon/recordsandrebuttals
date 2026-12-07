@@ -27,6 +27,7 @@
   <script defer src="/js/tracks.js"></script>
   <script defer src="/js/listeners.js"></script>
   <script defer src="/js/genres.js"></script>
+  <script defer src="/js/genre.js"></script>
   <script defer src="/js/world.js"></script>
   <script defer src="/js/stats.js"></script>
   <script defer src="/js/predict.js"></script>
@@ -155,6 +156,7 @@
       </div>
       <article><header>Who picks the most genres<small>Top-level genres among each person's picks.</small></header><div id="chart-genre-variety" class="chart"></div></article>
       <article><header>Every genre</header><div class="table-wrap"><table id="genre-table" class="striped"></table></div></article>
+      <details id="genre-index-box"><summary>Every genre we've done, with its subgenres</summary><div id="genre-index"></div></details>
       <p><small id="genre-note"></small></p>
     </section>
 
@@ -248,6 +250,18 @@
     </section>
 
     <!-- One album: /album/<id>. Every album on the site links here. -->
+    <section id="genre" class="page" hidden>
+      <div id="genre-hero" class="genre-hero"></div>
+      <p id="genre-page-lede" class="lede"></p>
+      <article id="genre-lean-box">
+        <header>Who likes it most<small>How much higher or lower each person scores it than they usually score. Their own picks don't count.<span id="genre-lean-need"></span></small></header>
+        <div id="chart-genre-lean" class="chart short"></div>
+      </article>
+      <article id="genre-picks-box"><header>Best, worst, first and latest</header><div id="genre-picks" class="recent board"></div></article>
+      <details id="genre-albums"><summary></summary><ol id="genre-album-list" class="album-list"></ol></details>
+      <p id="genre-page-note"><small class="muted">An album counts toward every genre in its Genre column and every genre above them, so these counts run higher than Stats › Genres, which counts each album once, by its first genre.</small></p>
+    </section>
+
     <section id="album" class="page" hidden>
       <div id="album-hero"></div>
       <p id="album-lede" class="lede"></p>

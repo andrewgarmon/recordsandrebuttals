@@ -103,6 +103,23 @@ class Tree:
             k = (self.genres[k].parents or [None])[0]
         return out[::-1]
 
+    def ancestors(self, name: str) -> list[str]:
+        """The genre and every genre above it, through every parent, nearest
+        first: ["Shoegaze", "Alternative Rock", "Rock"]. [] if the tree doesn't list it."""
+        k = self.find(name)
+        out, todo = [], [k] if k else []
+        while todo:
+            k = todo.pop(0)
+            if k not in out:
+                out.append(k)
+                todo += self.genres[k].parents
+        return [self.genres[k].name for k in out]
+
+    def parents(self, name: str) -> list[str]:
+        """The genres a name sits directly under, first-listed first."""
+        k = self.find(name)
+        return [self.genres[p].name for p in self.genres[k].parents] if k else []
+
     def places(self) -> dict[str, dict[str, float]]:
         """{key of every name and spelling: {top level: share}}, for albumfacts.make_placer."""
         return {key: self._weights(k, set()) for key, k in self.keys.items()}
