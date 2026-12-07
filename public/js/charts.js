@@ -10,8 +10,11 @@ function plotLayout(extra = {}) {
     plot_bgcolor: "rgba(0,0,0,0)",
     font: { color, family: "system-ui, sans-serif" },
     margin: { t: 10, r: 10, b: 50, l: 60 },
-    xaxis: { gridcolor: grid, zerolinecolor: grid, ...(extra.xaxis || {}) },
-    yaxis: { gridcolor: grid, zerolinecolor: grid, ...(extra.yaxis || {}) },
+    // No drag-to-zoom: on a phone, a swipe that starts on a chart should
+    // scroll the page, and with the toolbar hidden there's no reset button.
+    dragmode: false,
+    xaxis: { gridcolor: grid, zerolinecolor: grid, fixedrange: true, ...(extra.xaxis || {}) },
+    yaxis: { gridcolor: grid, zerolinecolor: grid, fixedrange: true, ...(extra.yaxis || {}) },
     ...Object.fromEntries(Object.entries(extra).filter(([k]) => k !== "xaxis" && k !== "yaxis")),
   };
 }
