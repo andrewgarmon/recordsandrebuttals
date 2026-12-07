@@ -62,9 +62,9 @@ class Album:
     # source's state for the album ({"listenbrainz": {"value": ..., ...}}).
     popularity: float | None = None
     popularity_sources: Mapping[str, Mapping[str, Any]] = field(default_factory=dict)
-    # Filled by pipeline/listen_links.py: the album's Spotify page, and when it was last looked for.
-    spotify: str | None = None
-    spotify_mb_checked: str | None = None
+    # Filled by pipeline/listen_links.py: where to listen ({"service": "Spotify", "url": ...}), and when it was last looked for.
+    listen: Mapping[str, str] | None = None
+    listen_checked: str | None = None
 
 
 @dataclass(frozen=True)

@@ -108,14 +108,15 @@ def _edit_distance(a: str, b: str) -> int:
 def validate(master_csv: str, copies: dict[str, str] | None = None, today: date | None = None,
              spellings: dict[str, dict[str, Any]] | None = None,
              tree: genre_tree.Tree | None = None,
-             spotify: dict[str, str | None] | None = None) -> dict[str, Any]:
+             listen: dict[str, Any] | None = None) -> dict[str, Any]:
     """Every issue found, master tab first, then each copy in year order.
 
     ``spellings`` is Deezer's spelling of each album (``spelling.spellings``),
     for catching misspelled artists, titles and track picks. ``tree`` is the
     genre tree (the repo's when not given), for checking the Genre column.
-    ``spotify`` is each album's Spotify link (None: MusicBrainz has none),
-    by ``lookups.album_key``; albums not in it haven't been looked up yet.
+    ``listen`` is each album's listen link (None: MusicBrainz has no link
+    from any service), by ``lookups.album_key``; albums not in it haven't
+    been looked up yet.
     """
     today = today or date.today()
     issues: list[dict[str, Any]] = []
@@ -124,7 +125,7 @@ def validate(master_csv: str, copies: dict[str, str] | None = None, today: date 
     issues += _check_master(layout, rows, half, today)
     issues += _check_spelling(layout, rows, spellings or {})
     issues += _check_genres(layout, rows, tree if tree is not None else genre_tree.load_tree())
-    issues += _check_spotify(rows, spotify or {})
+    issues += _check_listen(rows, listen or {})
     tabs.append({"tab": MASTER, "rows": len(rows), "status": "checked"})
 
     master = sheet_parser.parse_csv(master_csv)
@@ -161,13 +162,13 @@ def _check_genres(layout: _Layout, rows: list[_Row], tree: genre_tree.Tree) -> l
     return out
 
 
-def _check_spotify(rows: list[_Row], spotify: dict[str, str | None]) -> list[dict[str, Any]]:
-    """Albums MusicBrainz has no Spotify link for, so the site shows none."""
+def _check_listen(rows: list[_Row], listen: dict[str, Any]) -> list[dict[str, Any]]:
+    """Albums MusicBrainz has no link for from any service, so the site shows none."""
     out = []
     for row in rows:
         key = lookups.album_key(row.meta("Artist"), row.meta("Album"))
-        if key in spotify and not spotify[key]:
-            out.append(_issue(MASTER, row, "check", "", "No Spotify link on MusicBrainz, so the site shows none: add it there",
+        if key in listen and not listen[key]:
+            out.append(_issue(MASTER, row, "check", "", "No streaming link on MusicBrainz, so the site shows none: add one there",
                               category="links"))
     return out
 
