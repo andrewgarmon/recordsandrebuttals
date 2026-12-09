@@ -35,7 +35,7 @@ function renderGenres() {
     text: byCount.map((r) => `${Math.round(r.share * 100)}%`), textposition: "auto",
     marker: { color: byCount.map((r) => GENRE_COLORS[r.genre]), line: gap },
     hovertemplate: "%{y}: %{x} albums (%{text})<extra></extra>",
-  }], { xaxis: { title: "Albums" }, margin: { t: 10, r: 10, b: 50, l: 100 } });
+  }], { xaxis: { title: "Albums" }, yaxis: { automargin: true }, margin: { t: 10, r: 10, b: 50, l: 100 } });
 
   const byScore = rows.filter((r) => r.album_mean !== null).sort((a, b) => a.album_mean - b.album_mean);
   plot("chart-genre-scores", [{
@@ -43,7 +43,7 @@ function renderGenres() {
     text: byScore.map((r) => fmt(r.album_mean)), textposition: "auto",
     marker: { color: byScore.map((r) => GENRE_COLORS[r.genre]), line: gap },
     hovertemplate: "%{y}: %{x:.1f} average album score<extra></extra>",
-  }], { xaxis: { title: "Average album score", range: tightRange(byScore.map((r) => r.album_mean)) }, margin: { t: 10, r: 10, b: 50, l: 100 } });
+  }], { xaxis: { title: "Average album score", range: tightRange(byScore.map((r) => r.album_mean)) }, yaxis: { automargin: true }, margin: { t: 10, r: 10, b: 50, l: 100 } });
 
   // Taste heatmap: diverging red (below their usual) - gray - green (above), the score colors.
   const L = people(DATA.listeners);
