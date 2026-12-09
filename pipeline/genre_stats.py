@@ -14,7 +14,7 @@ from typing import Any
 from core import _argbest, _index, _pick, mean
 from sheet_parser import ClubData
 
-GENRE_MAX = 7  # at most this many named genres in charts (+ "Other"): the palette has 8 colors
+GENRE_MAX = 10  # at most this many named genres in charts (+ "Other"): the palette has 10 colors
 GENRE_FEW_REVIEWS = 3  # the listener page fades a genre with fewer of their scores (shown, not hidden)
 OTHER = "Other"
 UNKNOWN = "Unknown"
