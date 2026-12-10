@@ -87,8 +87,10 @@ function renderGenre(slug) {
       .map(([label, id]) => tile(label, id)).join("");
   }
 
-  // Every album, best first, for genres with more than those four.
+  // Every album, best first, for genres with more than those four. It starts
+  // open on every genre page (the element is shared, so reset it each render).
   $("#genre-albums").hidden = n < 5;
+  $("#genre-albums").open = true;
   if (n >= 5) {
     $("#genre-albums summary").textContent = `All ${n} albums`;
     albumList($("#genre-album-list"), [...G.album_ids].sort((x, y) => ALBUMS.get(y).mean - ALBUMS.get(x).mean), (a) => fmt(a.mean));
