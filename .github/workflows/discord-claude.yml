@@ -1,0 +1,227 @@
+name: Discord → Claude
+
+# One run per /claude request, answer, round of feedback or build fix, started
+# by the Discord Worker (discord-bot/) or by discord-gate.yml with a
+# repository_dispatch. The request's GitHub issue holds the whole conversation.
+#
+# Two jobs, so Claude never shares a machine with a token that can write:
+#   claude   reads the issue, runs Claude with a read-only GITHUB_TOKEN and only
+#            the Anthropic credential, and hands its commit on as a git bundle;
+#   publish  throws the change away if it touches a protected path, pushes it
+#            to discord/issue-N, opens the PR and tells the Discord thread.
+
+on:
+  repository_dispatch:
+    types: [discord-claude]
+
+concurrency:
+  group: discord-claude-${{ github.event.client_payload.issue }}
+  cancel-in-progress: false
+
+permissions: {}
+
+env:
+  ISSUE: ${{ github.event.client_payload.issue }}
+  KIND: ${{ github.event.client_payload.kind }}
+
+jobs:
+  claude:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      issues: read
+    outputs:
+      result: ${{ steps.claude.outputs.structured_output }}
+      has_commit: ${{ steps.bundle.outputs.has_commit }}
+      base: ${{ steps.branch.outputs.base }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - run: pip install pytest
+
+      - name: Read the conversation from the issue
+        id: ctx
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node .github/discord/context.mjs
+
+      - name: Check out the request's branch
+        id: branch
+        env:
+          BRANCH: ${{ steps.ctx.outputs.branch }}
+          EXISTS: ${{ steps.ctx.outputs.branch_exists }}
+        run: |
+          if [ "$EXISTS" = true ]; then
+            git fetch -q origin "refs/heads/$BRANCH"
+            git checkout -q -B "$BRANCH" FETCH_HEAD
+          else
+            git checkout -q -B "$BRANCH" origin/main
+          fi
+          echo "base=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      # Claude may read and edit files in this checkout and run the tests.
+      # No web access, no git writes, no shell beyond the commands listed.
+      # The Discord text reaches it only as quoted data in the prompt.
+      - name: Claude
+        id: claude
+        uses: anthropics/claude-code-action@v1
+        env:
+          # Scrub Anthropic, cloud and Actions secrets from anything Claude runs.
+          CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1"
+        with:
+          # Your Pro/Max subscription if set, otherwise the API key.
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          anthropic_api_key: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN == '' && secrets.ANTHROPIC_API_KEY || '' }}
+          # This job's token is read-only, and passing it stops the action from
+          # minting a Claude GitHub App token that could push.
+          github_token: ${{ github.token }}
+          prompt: ${{ steps.ctx.outputs.prompt }}
+          claude_args: >-
+            --permission-mode dontAsk
+            --max-turns 80
+            --allowedTools "Read,Glob,Grep,Edit,Write,Bash(python -m pytest:*),Bash(git status:*),Bash(git diff:*),Bash(git log:*)"
+            --disallowedTools "WebFetch,WebSearch,Edit(.github/**),Edit(discord-bot/**),Edit(scripts/**),Edit(CLAUDE.md),Edit(wrangler.jsonc),Edit(pyproject.toml),Edit(uv.lock)"
+            --json-schema '${{ steps.ctx.outputs.schema }}'
+
+      - name: Bundle the change
+        id: bundle
+        env:
+          BASE: ${{ steps.branch.outputs.base }}
+          STATUS: ${{ fromJSON(steps.claude.outputs.structured_output || '{}').status }}
+        run: |
+          set -eu
+          if [ "$STATUS" != done ]; then echo "has_commit=false" >> "$GITHUB_OUTPUT"; exit 0; fi
+          git add -A
+          if ! git diff --cached --quiet; then
+            git -c user.name="Claude (via Discord)" -c user.email="noreply@anthropic.com" \
+              commit -q -m "Discord request #$ISSUE: $KIND"
+          fi
+          if [ "$(git rev-parse HEAD)" = "$BASE" ]; then echo "has_commit=false" >> "$GITHUB_OUTPUT"; exit 0; fi
+          git branch -f claude-result HEAD
+          git bundle create "$RUNNER_TEMP/result.bundle" claude-result "^$BASE"
+          echo "has_commit=true" >> "$GITHUB_OUTPUT"
+
+      - if: steps.bundle.outputs.has_commit == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: claude-result
+          path: ${{ runner.temp }}/result.bundle
+          retention-days: 3
+
+  publish:
+    needs: claude
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # repository_dispatch for a build fix (gate.mjs); pushes use BOT_GITHUB_PAT
+      issues: write
+      pull-requests: read
+      checks: read
+      actions: read
+    outputs:
+      reason: ${{ steps.push.outputs.reason }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - if: needs.claude.outputs.has_commit == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: claude-result
+          path: ${{ runner.temp }}/result
+
+      # Pushed with a PAT, not GITHUB_TOKEN: GitHub runs no workflows (so no
+      # CI, and nothing for the merge to wait on) for GITHUB_TOKEN pushes.
+      - name: Check and push the change
+        id: push
+        if: needs.claude.outputs.has_commit == 'true'
+        env:
+          BASE: ${{ needs.claude.outputs.base }}
+          PUSH_TOKEN: ${{ secrets.BOT_GITHUB_PAT }}
+        run: |
+          set -euo pipefail
+          case "$ISSUE" in ''|*[!0-9]*) echo "bad issue number"; exit 1;; esac
+          branch="discord/issue-$ISSUE"
+
+          # The branch must still be where Claude started from.
+          if git ls-remote --exit-code --heads origin "$branch" > /dev/null; then
+            git fetch -q origin "refs/heads/$branch"; expected=$(git rev-parse FETCH_HEAD); existed=true
+          else
+            expected=$(git rev-parse origin/main); existed=false
+          fi
+          if [ "$expected" != "$BASE" ]; then echo "reason=stale" >> "$GITHUB_OUTPUT"; exit 1; fi
+
+          git fetch -q "$RUNNER_TEMP/result/result.bundle" "claude-result:refs/claude/result"
+          head=$(git rev-parse refs/claude/result)
+          git merge-base --is-ancestor "$BASE" "$head"
+
+          # Throw the whole change away if it touches a protected path
+          # (discord-bot/src/shared.js), a symlink or a submodule.
+          git diff --name-only --no-renames "$BASE" "$head" > "$RUNNER_TEMP/changed.txt"
+          echo "Changed:"; cat "$RUNNER_TEMP/changed.txt"
+          if ! node .github/discord/check-paths.mjs < "$RUNNER_TEMP/changed.txt" \
+             || git diff --raw --no-renames "$BASE" "$head" | awk '$2 ~ /^(120000|160000)$/ { found = 1 } END { exit !found }'; then
+            echo "reason=protected" >> "$GITHUB_OUTPUT"; exit 1
+          fi
+
+          git checkout -q -B "$branch" "$head"
+          # Keep the branch up to date with main, so it ships cleanly.
+          if [ "$existed" = true ] && ! git merge-base --is-ancestor origin/main HEAD; then
+            git -c user.name="Discord bot" -c user.email="noreply@anthropic.com" merge -q --no-edit origin/main \
+              || git merge --abort
+          fi
+
+          auth=$(printf 'x-access-token:%s' "$PUSH_TOKEN" | base64 -w0)
+          echo "::add-mask::$auth"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" push -q origin "HEAD:refs/heads/$branch"
+          echo "pushed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Tell Discord
+        env:
+          RESULT: ${{ needs.claude.outputs.result }}
+          PUSHED: ${{ steps.push.outputs.pushed }}
+          GITHUB_TOKEN: ${{ github.token }}
+          PR_TOKEN: ${{ secrets.BOT_GITHUB_PAT }}
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          WORKERS_SUBDOMAIN: ${{ vars.WORKERS_SUBDOMAIN || 'andrew-garmon' }}
+        run: node .github/discord/publish.mjs
+
+  notify-failure:
+    needs: [claude, publish]
+    if: failure()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - env:
+          REASON: ${{ needs.publish.outputs.reason }}
+          GITHUB_TOKEN: ${{ github.token }}
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+        run: node .github/discord/notify-failure.mjs

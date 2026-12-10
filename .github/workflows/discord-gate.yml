@@ -1,0 +1,55 @@
+name: Discord → preview
+
+# When a check finishes on a discord/issue-N branch, see whether all of the
+# PR's required checks are done (.github/discord/gate.mjs). If they passed,
+# post the preview URL and the ship / request-changes buttons to the Discord
+# thread; if one failed, give Claude one try to fix it. Event-driven: Workers
+# Builds reports a check run (the check_run event) and CI is a workflow
+# (workflow_run), and whichever finishes last posts. No polling.
+#
+# Both events run this file as it is on main, never a request branch's copy.
+
+on:
+  check_run:
+    types: [completed]
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: ["discord/issue-*"]
+
+concurrency:
+  group: discord-gate-${{ github.event.check_run.check_suite.head_branch || github.event.workflow_run.head_branch }}
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  gate:
+    if: >-
+      (github.event_name == 'workflow_run'
+        && startsWith(github.event.workflow_run.head_branch, 'discord/issue-'))
+      || (github.event_name == 'check_run'
+        && github.event.check_run.app.slug == 'cloudflare-workers-and-pages'
+        && startsWith(github.event.check_run.check_suite.head_branch, 'discord/issue-'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write # repository_dispatch for the one build fix
+      issues: write
+      pull-requests: read
+      checks: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - env:
+          BRANCH: ${{ github.event.check_run.check_suite.head_branch || github.event.workflow_run.head_branch }}
+          GITHUB_TOKEN: ${{ github.token }}
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          WORKERS_SUBDOMAIN: ${{ vars.WORKERS_SUBDOMAIN || 'andrew-garmon' }}
+        run: node .github/discord/gate.mjs --branch "$BRANCH"

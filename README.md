@@ -84,6 +84,126 @@ and troubleshooting are in `sheet/README.md`.
 The sheet must stay viewable by anyone with the link. If it isn't, the
 Action fails and the site keeps serving the last good data.
 
+## Discord → Claude
+
+Anyone in the club's Discord can ask for a change to the site with
+`/claude <request>`. Claude builds it on a branch, the thread gets a preview
+link, and one click ships it. No server runs anywhere: a Cloudflare Worker
+answers Discord, and GitHub Actions does the rest.
+
+```
+Discord ──/claude, buttons, forms──► discord-bot/ (Cloudflare Worker)
+   ▲                                   │ checks Discord's signature and the server ID,
+   │                                   │ answers within 3 s, then in the background:
+   │                                   ├─► GitHub issue (one per request: the request and
+   │                                   │   every answer and change request; hidden state
+   │                                   │   block links thread ⇄ issue ⇄ branch ⇄ PR)
+   │                                   ├─► repository_dispatch ─► discord-claude.yml
+   │                                   │     job claude  (read-only token, no Discord token):
+   │                                   │       Claude edits files, runs pytest ─► git bundle
+   │                                   │     job publish (PAT): drops changes to protected
+   │                                   │       paths, pushes discord/issue-N, opens the PR
+   │                                   └─► "Ship it": squash-merges the PR itself (no Claude run)
+   │
+   │   push ─► CI (GitHub Actions) + Workers Builds (Cloudflare preview deploy)
+   │                 │ workflow_run          │ check_run
+   │                 └──────► discord-gate.yml ◄┘  (whichever finishes last)
+   │                            all passed: preview URL from the Workers Builds check
+   │                            one failed: Claude gets one fix run per round
+   └──── bot token, Discord REST API ◄── posts from publish / gate / failures
+```
+
+| File | Job |
+| --- | --- |
+| `discord-bot/src/index.js` | The Worker: Ed25519 signature check, server check, `/claude`, the Answer / Request changes forms, Ship it. |
+| `discord-bot/src/shared.js` | What the Worker and the workflows share: the issue's state block, button IDs, `PROTECTED_PATHS`. |
+| `discord-bot/register-commands.mjs` | Registers `/claude` in the server. |
+| `discord-bot/protect-main.sh` | Creates the ruleset that makes `main` require passing checks. |
+| `.github/workflows/discord-claude.yml` | One Claude run per request, answer, change request or build fix. |
+| `.github/workflows/discord-gate.yml` | Posts the preview and buttons once a branch's checks finish. |
+| `.github/discord/` | The scripts those workflows run (`context.mjs` builds Claude's prompt from the issue; `publish.mjs`, `gate.mjs`, `notify-failure.mjs` talk to Discord). |
+
+How a request goes: the bot replies and opens a thread. Claude either asks one
+question (an **Answer** button opens a form) or makes the change. When the
+preview is up, the thread gets a short summary, the link and **Looks good,
+ship it** / **Request changes**. Request changes sends the note back to Claude,
+which pushes to the same branch, and a new preview follows. Ship it merges
+the exact commit that was previewed, and only if every check passed. If a
+check fails, Claude gets one try to fix it; if that fails too, the thread is
+told. Errors anywhere are posted to the thread.
+
+### Keeping it contained
+
+Anyone in the server can start a run, so:
+
+- Claude only gets this repo, read-only. Its tools are file reads and edits,
+  `python -m pytest`, and read-only `git`; no web access. Its job holds only the
+  Anthropic credential and a read-only `GITHUB_TOKEN`, with secret scrubbing
+  on for anything it runs. The PAT and the Discord token are only in later
+  jobs, on other machines.
+- Discord text reaches Claude only as quoted data in its prompt. Comments on
+  the issue by anyone but the bot are ignored (the repo is public).
+- A change that touches `.github/`, `discord-bot/`, `scripts/`, `CLAUDE.md`,
+  `wrangler.jsonc`, `pyproject.toml` or `uv.lock`, or adds a symlink, is thrown
+  away whole. The build files are on the list because Cloudflare runs them
+  for every branch push.
+- Bot messages never ping anyone (`allowed_mentions` is empty).
+- `main` needs passing checks to change (`discord-bot/protect-main.sh`).
+- Requests are public: each one is an issue on this public repo, with the
+  requester's Discord display name.
+
+### Setup checklist
+
+1. **Discord app.** [discord.com/developers](https://discord.com/developers/applications)
+   → New Application. Note the **Application ID** and **Public Key**
+   (General Information). Bot → Reset Token, and note the **bot token**. Your
+   server's ID: Discord settings → Advanced → Developer Mode, then right-click
+   the server → Copy Server ID.
+2. **Invite the bot** with this link (your Application ID in it):
+   `https://discord.com/oauth2/authorize?client_id=APP_ID&scope=bot+applications.commands&permissions=309237713920`
+   (view channels, send messages, read history, create public threads, send
+   messages in threads).
+3. **GitHub token for the bot.** github.com → Settings → Developer settings →
+   Fine-grained tokens: only this repository; **Contents**, **Issues** and
+   **Pull requests**: read and write. It expires; put a reminder in.
+4. **Deploy the Worker** from `discord-bot/`:
+   ```
+   npx wrangler@4 secret put DISCORD_PUBLIC_KEY
+   npx wrangler@4 secret put DISCORD_APPLICATION_ID
+   npx wrangler@4 secret put DISCORD_GUILD_ID
+   npx wrangler@4 secret put DISCORD_BOT_TOKEN
+   npx wrangler@4 secret put GITHUB_TOKEN        # the fine-grained token
+   npx wrangler@4 deploy
+   ```
+   (If `secret put` says the Worker doesn't exist yet, deploy first.)
+5. **Interactions URL.** Discord app → General Information → Interactions
+   Endpoint URL: `https://recordsandrebuttals-discord.andrew-garmon.workers.dev`.
+   Discord checks it when you save, so this only saves once the Worker answers.
+6. **Register `/claude`:**
+   `DISCORD_APPLICATION_ID=… DISCORD_GUILD_ID=… DISCORD_BOT_TOKEN=… node discord-bot/register-commands.mjs`
+7. **GitHub Actions secrets** (Settings → Secrets and variables → Actions):
+   `CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`, uses your Pro/Max plan)
+   or `ANTHROPIC_API_KEY` (used only when the first is unset); `DISCORD_BOT_TOKEN`;
+   `BOT_GITHUB_PAT` (the same fine-grained token). Optional variable
+   `WORKERS_SUBDOMAIN` if yours isn't `andrew-garmon`.
+8. **Label:** create an issue label named `discord` (Issues → Labels).
+9. **Protect main:** `sh discord-bot/protect-main.sh` (needs `gh` logged in as
+   an admin). The Discord workflows read its list of checks; without it they
+   wait for the checks in `DEFAULT_REQUIRED` (`.github/discord/lib.mjs`).
+10. Try `/claude change the footer text to say hi` in the server.
+
+Changes to `discord-bot/` reach Discord only when you run `npx wrangler@4 deploy`
+there again. Changes to `.github/` apply once merged to `main`.
+
+### Undoing a change that shipped
+
+- **Fast:** Cloudflare dashboard → Workers & Pages → recordsandrebuttals →
+  Deployments → pick the deploy before it → Rollback. Live in seconds. It
+  lasts until the next push to `main` deploys again.
+- **For good:** open the merged PR on GitHub (its issue links to it) → **Revert**
+  → merge the PR GitHub makes once its checks pass. Or ask in Discord:
+  `/claude undo the change from #<issue number>`, then ship it like any other.
+
 ## Working locally
 
 ```
