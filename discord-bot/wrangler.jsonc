@@ -1,0 +1,16 @@
+// The Discord interactions endpoint for /claude. A separate Worker from the
+// site (../wrangler.jsonc), deployed by hand from this folder:
+//   npx wrangler@4 deploy
+// Its URL (https://recordsandrebuttals-discord.<subdomain>.workers.dev) goes in
+// the Discord app's "Interactions Endpoint URL". Secrets: see src/index.js.
+{
+  "name": "recordsandrebuttals-discord",
+  "main": "src/index.js",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "vars": {
+    "GITHUB_REPO": "andrewgarmon/recordsandrebuttals"
+  },
+  "observability": { "enabled": true }
+}

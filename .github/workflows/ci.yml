@@ -52,3 +52,14 @@ jobs:
       - run: npm install --no-save playwright@1.63.0
       - run: npx playwright install --with-deps chromium
       - run: node tests/smoke/smoke.mjs
+
+  discord-bot:
+    # The Discord bot's Worker and the scripts its workflows run (discord-bot/,
+    # .github/discord/): signature checks, guild check, state and buttons.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: node --test discord-bot/test/*.test.mjs
