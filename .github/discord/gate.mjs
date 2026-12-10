@@ -1,11 +1,11 @@
 // Runs when a check finishes on a discord/issue-N branch (discord-gate.yml), or
 // from publish.mjs. Once every required check on the PR's head commit has
 // finished, it posts exactly one message for that commit:
-//   - all passed: Claude's summary, the preview URL (read off Cloudflare's
-//     Workers Builds check) and the ship / request-changes buttons;
+//   - all passed: the preview URL (read off Cloudflare's Workers Builds
+//     check) with the Ship it and Reply buttons;
 //   - something failed: the failure goes on the issue for Claude, and Claude
-//     gets one try to fix it per round of feedback; if that fails too, the
-//     thread is told in plain English.
+//     gets one try to fix it per message from a person; if that fails too,
+//     the thread is told in plain English.
 // While checks are still running it does nothing; the next check to finish
 // runs it again.
 //
@@ -18,7 +18,6 @@ import {
   WORKERS_BUILDS,
   addComment,
   branchFor,
-  changesButton,
   dispatch,
   evaluateChecks,
   gh,
@@ -31,7 +30,7 @@ import {
   previewUrlFromCheck,
   requiredChecks,
   retireButtons,
-  reviewButtons,
+  threadButtons,
   saveState,
 } from "./lib.mjs";
 
@@ -59,10 +58,10 @@ export async function gate(issueNumber, { force = false } = {}) {
   await retireButtons(state);
   const msg = await post(
     state,
-    `**Ready to look at.** ${state.summary || ""}\n\nPreview: ${page}\n\nNothing is live yet. Click **Looks good, ship it** to put it on the real site, or **Request changes**.`,
-    reviewButtons(issueNumber, pr.number, sha, page),
+    `**The preview is ready:** ${page}\n\nNothing is live yet. Click **Looks good, ship it** to put it on the real site, or **Reply** to keep going.`,
+    threadButtons(issueNumber, { pr: pr.number, sha, previewUrl: page }),
   );
-  await saveState(issueNumber, { handled_sha: sha, buttons_message_id: msg.id, pr: pr.number });
+  await saveState(issueNumber, { handled_sha: sha, green_sha: sha, preview_url: page, buttons_message_id: msg.id, pr: pr.number });
 }
 
 async function onFailure(issueNumber, state, pr, failed) {
@@ -94,8 +93,8 @@ async function onFailure(issueNumber, state, pr, failed) {
   } else {
     const msg = await post(
       state,
-      `Claude couldn't get this change to pass the site's automatic checks, so there's nothing safe to ship. Nothing on the live site has changed. You can click **Request changes** to try a different approach, or ask the site owner to take a look (${pr.html_url}).`,
-      changesButton(issueNumber),
+      `Claude couldn't get this change to pass the site's automatic checks, so there's nothing safe to ship. Nothing on the live site has changed. You can **Reply** to try a different approach, or ask the site owner to take a look (${pr.html_url}).`,
+      threadButtons(issueNumber),
     );
     await saveState(issueNumber, { handled_sha: sha, buttons_message_id: msg.id });
   }

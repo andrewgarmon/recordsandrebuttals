@@ -78,7 +78,7 @@ test("/claude acknowledges, starts a thread, files the issue and dispatches", as
     channel: { type: 0 },
     token: "tok",
     member,
-    data: { name: "claude", options: [{ name: "request", value: "add a page of every album @everyone" }] },
+    data: { name: "claude", options: [{ name: "message", value: "add a page of every album @everyone" }] },
   });
   const out = await res.json();
   assert.equal(out.type, 4);
@@ -98,7 +98,7 @@ test("/claude reports a GitHub failure in plain English", async () => {
   routes["GET /messages/@original"] = { id: "msg1" };
   routes["POST /channels/chan/messages/msg1/threads"] = { id: "thread1" };
   routes["POST /repos/o/r/issues"] = { __status: 500, __body: { message: "boom" } };
-  await call({ type: 2, guild_id: "guild", channel_id: "chan", channel: { type: 0 }, token: "t", member, data: { name: "claude", options: [{ name: "request", value: "x" }] } });
+  await call({ type: 2, guild_id: "guild", channel_id: "chan", channel: { type: 0 }, token: "t", member, data: { name: "claude", options: [{ name: "message", value: "x" }] } });
   await settle();
   const msg = calls.filter((c) => c.url.endsWith("/channels/thread1/messages")).at(-1);
   assert.match(msg.body.content, /couldn't start/);
@@ -106,10 +106,10 @@ test("/claude reports a GitHub failure in plain English", async () => {
 
 const issueBody = (thread) => `<!-- discord-bot-state\n${JSON.stringify({ v: 1, thread_id: thread, requester: "Sam", request: "x" })}\n-->\nbody`;
 
-test("Request changes opens a modal, and the modal files feedback and dispatches", async () => {
-  const modal = await (await call({ type: 3, guild_id: "guild", channel_id: "thread1", member, data: { custom_id: "changes:9" } })).json();
+test("Reply opens a form, and the form files the reply and dispatches", async () => {
+  const modal = await (await call({ type: 3, guild_id: "guild", channel_id: "thread1", member, data: { custom_id: "reply:9" } })).json();
   assert.equal(modal.type, 9);
-  assert.equal(modal.data.custom_id, "changes-modal:9");
+  assert.equal(modal.data.custom_id, "reply-modal:9");
 
   routes["GET /repos/o/r/issues/9"] = { state: "open", labels: [{ name: "discord" }], body: issueBody("thread1"), title: "Discord: x" };
   const out = await (
@@ -119,22 +119,22 @@ test("Request changes opens a modal, and the modal files feedback and dispatches
       channel_id: "thread1",
       member,
       token: "t",
-      message: { id: "m5", channel_id: "thread1", components: [{ type: 1, components: [{ type: 2, style: 2, custom_id: "changes:9" }] }] },
-      data: { custom_id: "changes-modal:9", components: [{ type: 1, components: [{ custom_id: "text", value: "make it blue" }] }] },
+      message: { id: "m5", channel_id: "thread1", components: [{ type: 1, components: [{ type: 2, style: 1, custom_id: "reply:9" }] }] },
+      data: { custom_id: "reply-modal:9", components: [{ type: 1, components: [{ custom_id: "text", value: "make it blue" }] }] },
     })
   ).json();
   assert.equal(out.type, 4);
   await settle();
   const c = calls.find((x) => x.url.endsWith("/issues/9/comments"));
-  assert.match(c.body.body, /^<!-- discord-bot:feedback -->/);
+  assert.match(c.body.body, /^<!-- discord-bot:reply -->/);
   assert.match(c.body.body, /make it blue/);
-  assert.deepEqual(calls.find((x) => x.url.endsWith("/dispatches")).body.client_payload, { issue: 9, kind: "feedback" });
+  assert.deepEqual(calls.find((x) => x.url.endsWith("/dispatches")).body.client_payload, { issue: 9, kind: "reply" });
   assert.equal(calls.find((x) => x.method === "PATCH" && x.url.endsWith("/messages/m5")).body.components[0].components[0].disabled, true);
 });
 
 test("buttons from another thread are refused", async () => {
   routes["GET /repos/o/r/issues/9"] = { state: "open", labels: [{ name: "discord" }], body: issueBody("other"), title: "Discord: x" };
-  await call({ type: 5, guild_id: "guild", channel_id: "thread1", member, token: "t", data: { custom_id: "answer-modal:9", components: [{ type: 1, components: [{ value: "yes" }] }] } });
+  await call({ type: 5, guild_id: "guild", channel_id: "thread1", member, token: "t", data: { custom_id: "reply-modal:9", components: [{ type: 1, components: [{ value: "yes" }] }] } });
   await settle();
   assert.ok(!calls.some((x) => x.url.endsWith("/dispatches")));
   assert.match(calls.at(-1).body.content, /different thread/);

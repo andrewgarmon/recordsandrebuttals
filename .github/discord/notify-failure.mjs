@@ -2,7 +2,7 @@
 // request is dropped silently. Env: ISSUE, REASON (optional), GITHUB_TOKEN,
 // DISCORD_BOT_TOKEN.
 
-import { changesButton, intArg, loadIssue, post, retireButtons, runUrl, saveState } from "./lib.mjs";
+import { threadButtons, intArg, loadIssue, post, retireButtons, runUrl, saveState } from "./lib.mjs";
 
 const REASONS = {
   protected:
@@ -19,8 +19,8 @@ if (!state?.thread_id) {
   await retireButtons(state);
   const msg = await post(
     state,
-    `${why} Nothing on the live site has changed. Click **Request changes** to try again, or let the site owner know (details for them: ${runUrl()}).`,
-    changesButton(issueNumber),
+    `${why} Nothing on the live site has changed. Click **Reply** to try again, or let the site owner know (details for them: ${runUrl()}).`,
+    threadButtons(issueNumber),
   );
   await saveState(issueNumber, { buttons_message_id: msg.id });
 }

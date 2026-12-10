@@ -14,14 +14,14 @@ if (!app || !guild || !token) {
 const commands = [
   {
     name: "claude",
-    description: "Ask Claude to change the Records & Rebuttals site",
+    description: "Talk to Claude about the Records & Rebuttals site, or have it change something",
     type: 1,
     contexts: [0], // servers only
     options: [
       {
         type: 3,
-        name: "request",
-        description: "What should change? e.g. add a page listing every album we've scored",
+        name: "message",
+        description: "Ask a question, float an idea, or say what to change",
         required: true,
         max_length: 1500,
       },

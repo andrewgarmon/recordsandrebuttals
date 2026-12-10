@@ -16,7 +16,7 @@ const cf = ok("Workers Builds: recordsandrebuttals", {
 
 beforeEach(() => {
   calls = [];
-  issueBody = withState("body", { v: 1, thread_id: "th", requester: "Sam", request: "x", round: 1, summary: "Added a page.", preview_path: "/albums" });
+  issueBody = withState("body", { v: 1, thread_id: "th", requester: "Sam", request: "x", round: 1, preview_path: "/albums" });
   runs = [];
   globalThis.fetch = async (url, init = {}) => {
     const method = init.method || "GET";
@@ -48,9 +48,10 @@ test("posts the preview with ship buttons once, when everything passed", async (
   await gate(9);
   const [p] = posts();
   assert.match(p.body.content, /https:\/\/discord-issue-9-recordsandrebuttals\.sub\.workers\.dev\/albums/);
-  assert.match(p.body.content, /Added a page\./);
   assert.equal(p.body.components[0].components[0].custom_id, `ship:9:4:${sha}`);
   assert.equal(parseState(issueBody).handled_sha, sha);
+  assert.equal(parseState(issueBody).green_sha, sha);
+  assert.equal(p.body.components[0].components[1].custom_id, "reply:9");
   await gate(9); // a later check event for the same commit
   assert.equal(posts().length, 1);
 });
@@ -65,5 +66,5 @@ test("a failure gets one fix attempt per round, then a plain-English message", a
   await gate(9, { force: true }); // the fix failed too
   assert.ok(!calls.some((c) => c.url.endsWith("/dispatches")));
   assert.match(posts()[0].body.content, /couldn't get this change to pass/);
-  assert.equal(posts()[0].body.components[0].components[0].custom_id, "changes:9");
+  assert.deepEqual(posts()[0].body.components[0].components.map((b) => b.custom_id), ["reply:9"]);
 });

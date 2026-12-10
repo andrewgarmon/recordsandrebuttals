@@ -1,6 +1,6 @@
 name: Discord → Claude
 
-# One run per /claude request, answer, round of feedback or build fix, started
+# One run per message to Claude (/claude or a Reply) or build fix, started
 # by the Discord Worker (discord-bot/) or by discord-gate.yml with a
 # repository_dispatch. The request's GitHub issue holds the whole conversation.
 #
@@ -71,7 +71,8 @@ jobs:
           fi
           echo "base=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
-      # Claude may read and edit files in this checkout and run the tests.
+      # Claude may read and edit files in this checkout and run the tests;
+      # whatever it changes becomes the next preview.
       # No web access, no git writes, no shell beyond the commands listed.
       # The Discord text reaches it only as quoted data in the prompt.
       - name: Claude
@@ -99,10 +100,8 @@ jobs:
         id: bundle
         env:
           BASE: ${{ steps.branch.outputs.base }}
-          STATUS: ${{ fromJSON(steps.claude.outputs.structured_output || '{}').status }}
         run: |
           set -eu
-          if [ "$STATUS" != done ]; then echo "has_commit=false" >> "$GITHUB_OUTPUT"; exit 0; fi
           git add -A
           if ! git diff --cached --quiet; then
             git -c user.name="Claude (via Discord)" -c user.email="noreply@anthropic.com" \

@@ -79,16 +79,16 @@ export default {
   },
 };
 
-// ---- /claude <request> -----------------------------------------------------
+// ---- /claude <message> -----------------------------------------------------
 
 function onCommand(interaction, api, ctx) {
   if (interaction.data?.name !== "claude") return reply("Unknown command.", { ephemeral: true });
-  const request = String(interaction.data.options?.find((o) => o.name === "request")?.value ?? "").trim();
-  if (!request) return reply("Tell me what you'd like changed, e.g. `/claude add a page listing every album we've scored`.", { ephemeral: true });
+  const request = String(interaction.data.options?.find((o) => o.name === "message")?.value ?? "").trim();
+  if (!request) return reply("Say something to Claude, e.g. `/claude could we have a page listing every album we've scored?`", { ephemeral: true });
 
   const name = displayName(interaction);
   ctx.waitUntil(startRequest(interaction, api, request, name));
-  return reply(`**${mdEscape(name)}** asked Claude:\n${quote(clip(request, 1700))}\n\nOn it. Follow along in the thread.`);
+  return reply(`**${mdEscape(name)}** to Claude:\n${quote(clip(request, 1700))}\n\nOn it. Follow along in the thread.`);
 }
 
 async function startRequest(interaction, api, request, name) {
@@ -112,7 +112,7 @@ async function startRequest(interaction, api, request, name) {
       labels: [LABEL],
     });
     await api.dispatch(issue.number, "request");
-    await api.post(threadId, "Claude is working on it. This usually takes 5 to 15 minutes, and I'll post here when there's something to look at.");
+    await api.post(threadId, "Claude is on it and will reply here, usually within a few minutes (longer if it's building something). Use the **Reply** button on its messages to keep talking.");
   } catch (err) {
     console.error(err);
     const msg = `Sorry, I couldn't start on that: ${plain(err)} Try again in a bit, or let the site owner know.`;
@@ -127,11 +127,8 @@ async function onButton(interaction, api, ctx) {
   const id = parseCustomId(interaction.data?.custom_id);
   if (!id) return reply("That button doesn't do anything any more.", { ephemeral: true });
 
-  if (id.action === "answer") {
-    return textModal(`answer-modal:${id.issue}`, "Answer Claude", "Your answer", "Type your answer to Claude's question");
-  }
-  if (id.action === "changes") {
-    return textModal(`changes-modal:${id.issue}`, "Request changes", "What should change?", "e.g. make the list sort by score, highest first");
+  if (id.action === "reply") {
+    return textModal(`reply-modal:${id.issue}`, "Reply to Claude", "Your reply", "Answer a question, ask one, or say what to change");
   }
   if (id.action === "ship") {
     ctx.waitUntil(ship(interaction, api, id));
@@ -180,38 +177,36 @@ function mergeRefusal(status, message = "") {
   const m = message.toLowerCase();
   if (status === 409) return "There's a newer version of this change than the one you clicked. Use the buttons on the latest preview. Nothing was shipped.";
   if (m.includes("conflict") || m.includes("not mergeable")) {
-    return "This change clashes with something else that shipped since it was made, so I couldn't ship it. Click **Request changes** and say \"bring it up to date\", and Claude will sort it out.";
+    return "This change clashes with something else that shipped since it was made, so I couldn't ship it. Click **Reply** and ask Claude to bring it up to date.";
   }
   if (m.includes("status check") || m.includes("required") || m.includes("rule")) {
-    return "GitHub won't ship this yet because the site's checks haven't all passed. Nothing was shipped. Wait for the next preview, or click **Request changes**.";
+    return "GitHub won't ship this yet because the site's checks haven't all passed. Nothing was shipped. Wait for the next preview, or click **Reply**.";
   }
   return `GitHub wouldn't ship this (${message || `error ${status}`}). Nothing was shipped; let the site owner know.`;
 }
 
-// ---- Modals (answer / request changes) ----------------------------------------
+// ---- The reply form ----------------------------------------------------------------
 
 function onModal(interaction, api, ctx) {
   const id = parseCustomId(interaction.data?.custom_id);
-  if (!id || !["answer-modal", "changes-modal"].includes(id.action)) {
+  if (!id || id.action !== "reply-modal") {
     return reply("That form doesn't do anything any more.", { ephemeral: true });
   }
   const text = String(interaction.data.components?.[0]?.components?.[0]?.value ?? "").trim();
   if (!text) return reply("That was empty, so I didn't send anything.", { ephemeral: true });
 
   const name = displayName(interaction);
-  const isAnswer = id.action === "answer-modal";
-  ctx.waitUntil(sendFollowUp(interaction, api, id.issue, isAnswer ? "answer" : "feedback", text, name));
-  return reply(`**${mdEscape(name)}** ${isAnswer ? "answered" : "asked for changes"}:\n${quote(clip(text, 1700))}\n\nGot it. Claude is on it.`);
+  ctx.waitUntil(sendReply(interaction, api, id.issue, text, name));
+  return reply(`**${mdEscape(name)}:**\n${quote(clip(text, 1700))}\n\nPassed on to Claude.`);
 }
 
-async function sendFollowUp(interaction, api, issue, kind, text, name) {
+async function sendReply(interaction, api, issue, text, name) {
   try {
     const { iss } = await api.requestIssue(issue, interaction.channel_id);
     if (iss.state !== "open") throw new Plain("this request is already finished. Start a new one with /claude.");
     await disableButtons(api, interaction);
-    const heading = kind === "answer" ? `Answer from ${name} (via Discord)` : `Change request from ${name} (via Discord)`;
-    await api.github("POST", `/issues/${issue}/comments`, { body: comment(kind, heading, text) });
-    await api.dispatch(issue, kind);
+    await api.github("POST", `/issues/${issue}/comments`, { body: comment("reply", `${name} (via Discord)`, text) });
+    await api.dispatch(issue, "reply");
   } catch (err) {
     console.error(err);
     await api

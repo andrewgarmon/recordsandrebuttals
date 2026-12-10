@@ -3,8 +3,8 @@
 //
 // One GitHub issue per Discord request is the source of truth. Its body holds
 // a hidden state block (thread, PR, what has been posted) and its comments hold
-// the conversation: the request, Claude's question and the answer, each round
-// of feedback, and build failures.
+// the conversation: everything people said in the thread, Claude's replies, and
+// build failures.
 
 export const LABEL = "discord";
 export const BRANCH_PREFIX = "discord/issue-";
@@ -78,8 +78,7 @@ export function newIssueBody(state) {
 
 // ---- Conversation comments ------------------------------------------------
 
-// Kinds: answer, feedback (people, via the Worker); question, summary,
-// declined, ci, shipped (the bot).
+// Kinds: reply (people, via the Worker); claude, ci, shipped (the bot).
 export const COMMENT_RE = /^<!-- discord-bot:([a-z]+) -->\n/;
 
 export function comment(kind, heading, text) {
@@ -94,10 +93,9 @@ export function commentKind(body) {
 // ---- Discord components -----------------------------------------------------
 
 // custom_id formats (Discord allows 100 characters):
-//   answer:<issue>            opens the answer modal
-//   changes:<issue>           opens the feedback modal
+//   reply:<issue>             opens the reply form
+//   reply-modal:<issue>       the form's submit
 //   ship:<issue>:<pr>:<sha>   merges the PR, only if its head is still <sha>
-//   answer-modal:<issue>, changes-modal:<issue>   the modals' submits
 export function parseCustomId(id) {
   const [action, ...rest] = String(id || "").split(":");
   const issue = Number(rest[0]);
@@ -108,26 +106,19 @@ export function parseCustomId(id) {
     if (!Number.isInteger(pr) || pr <= 0 || !/^[0-9a-f]{40}$/.test(sha || "")) return null;
     return { action, issue, pr, sha };
   }
-  if (["answer", "changes", "answer-modal", "changes-modal"].includes(action)) return { action, issue };
+  if (action === "reply" || action === "reply-modal") return { action, issue };
   return null;
 }
 
 const row = (...components) => ({ type: 1, components });
+const replyBtn = (issue) => ({ type: 2, style: 1, label: "Reply", custom_id: `reply:${issue}` });
 
-export function answerButton(issue) {
-  return [row({ type: 2, style: 1, label: "Answer", custom_id: `answer:${issue}` })];
-}
-
-export function changesButton(issue) {
-  return [row({ type: 2, style: 2, label: "Request changes", custom_id: `changes:${issue}` })];
-}
-
-export function reviewButtons(issue, pr, sha, previewUrl) {
-  const buttons = [
-    { type: 2, style: 3, label: "Looks good, ship it", custom_id: `ship:${issue}:${pr}:${sha}` },
-    { type: 2, style: 2, label: "Request changes", custom_id: `changes:${issue}` },
-  ];
-  if (previewUrl) buttons.push({ type: 2, style: 5, label: "Open preview", url: previewUrl });
+// Reply, plus Ship it when there's a previewed commit that passed its checks.
+export function threadButtons(issue, ship = null) {
+  const buttons = [];
+  if (ship) buttons.push({ type: 2, style: 3, label: "Looks good, ship it", custom_id: `ship:${issue}:${ship.pr}:${ship.sha}` });
+  buttons.push(replyBtn(issue));
+  if (ship?.previewUrl) buttons.push({ type: 2, style: 5, label: "Open preview", url: ship.previewUrl });
   return [row(...buttons)];
 }
 

@@ -1,7 +1,7 @@
-// After Claude's run: records what Claude said on the issue, opens the PR if
-// this is the first push, and tells the Discord thread what happens next.
-// The preview and the ship/change buttons come from gate.mjs once the checks
-// on the pushed commit finish.
+// After Claude's run: posts Claude's reply in the Discord thread (with a Reply
+// button), records it on the issue, and opens the PR the first time Claude
+// changes something. When there's a change, gate.mjs posts its preview and the
+// Ship it button once the checks on it finish.
 //
 // Env: ISSUE, KIND, RESULT (Claude's structured output), PUSHED ("true" if a
 // commit was pushed), GITHUB_TOKEN (issues), PR_TOKEN (opens the PR, so CI
@@ -17,62 +17,56 @@ import {
   post,
   retireButtons,
   saveState,
-  answerButton,
-  changesButton,
-  quote,
+  threadButtons,
   truncate,
 } from "./lib.mjs";
-import { gate } from "./gate.mjs";
 
 const issueNumber = intArg(process.env.ISSUE, "issue");
 const kind = process.env.KIND;
 const pushed = process.env.PUSHED === "true";
 const result = JSON.parse(process.env.RESULT || "{}");
-if (!["done", "question", "declined"].includes(result.status)) throw new Error(`Claude gave no usable result: ${process.env.RESULT}`);
+if (!result.reply) throw new Error(`Claude gave no reply: ${process.env.RESULT}`);
 
 const { issue, state } = await loadIssue(issueNumber);
 const branch = branchFor(issueNumber);
-const round = kind === "answer" || kind === "feedback" ? (state.round || 1) + 1 : state.round || 1;
-const base = { round, summary: result.summary, preview_path: normalisePath(result.preview_path) };
 
-if (result.status === "question" && result.question && !(state.questions_asked > 0)) {
-  await addComment(issueNumber, "question", "Claude asked (in Discord)", result.question);
-  await retireButtons(state);
-  const msg = await post(state, `**Claude has a question before going further:**\n${quote(result.question)}`, answerButton(issueNumber));
-  await saveState(issueNumber, { ...base, questions_asked: 1, buttons_message_id: msg.id });
-} else if (result.status === "declined") {
-  await addComment(issueNumber, "declined", "Claude declined (in Discord)", result.summary);
-  await retireButtons(state);
-  const msg = await post(state, `${result.summary}\n\nYou can click **Request changes** to ask for something different.`, changesButton(issueNumber));
-  await saveState(issueNumber, { ...base, buttons_message_id: msg.id });
-} else {
-  await addComment(issueNumber, "summary", "Claude's summary (in Discord)", result.summary);
-  let pr = await openPullFor(branch);
-  if (pushed && !pr) {
-    pr = await gh("/pulls", {
-      method: "POST",
-      token: process.env.PR_TOKEN,
-      body: {
-        title: issue.title,
-        head: branch,
-        base: "main",
-        body: `Requested on Discord by ${state.requester}. Closes #${issueNumber}.\n\n${result.summary}\n\nShip it or ask for changes from the Discord thread. The conversation is on #${issueNumber}.`,
-      },
-    });
-  }
-  await saveState(issueNumber, { ...base, pr: pr?.number ?? state.pr ?? null });
-  if (pushed) {
-    await post(state, "Claude has made the change. I'm building a preview now and will post it here in a few minutes.");
-  } else if (pr) {
-    // Nothing new to build: show the current preview again with this summary.
-    await post(state, "Claude didn't need to change anything further.");
-    await gate(issueNumber, { force: true });
-  } else {
-    await retireButtons(state);
-    const msg = await post(state, `${result.summary}\n\n(Nothing on the site needed to change.)`, changesButton(issueNumber));
-    await saveState(issueNumber, { buttons_message_id: msg.id });
-  }
+await addComment(issueNumber, "claude", "Claude (in Discord)", result.reply);
+
+let pr = await openPullFor(branch);
+if (pushed && !pr) {
+  pr = await gh("/pulls", {
+    method: "POST",
+    token: process.env.PR_TOKEN,
+    body: {
+      title: issue.title,
+      head: branch,
+      base: "main",
+      body: `Asked for on Discord by ${state.requester}. Closes #${issueNumber}, which has the whole conversation.\n\nShip it, or keep talking to Claude, from the Discord thread.`,
+    },
+  });
 }
+
+await retireButtons(state);
+let msg;
+if (pushed) {
+  msg = await post(state, `${result.reply}\n\n*Building a preview of this now. I'll post the link here in a few minutes.*`, threadButtons(issueNumber));
+} else {
+  // Nothing new to build: keep offering the current preview if it passed.
+  const green = pr && state.green_sha === pr.head.sha;
+  msg = await post(
+    state,
+    result.reply,
+    threadButtons(issueNumber, green ? { pr: pr.number, sha: pr.head.sha, previewUrl: state.preview_url } : null),
+  );
+}
+
+await saveState(issueNumber, {
+  // Each message from a person starts a round; a failed build gets one fix run per round.
+  round: kind === "reply" ? (state.round || 1) + 1 : state.round || 1,
+  ...(pushed ? { preview_path: normalisePath(result.preview_path) } : {}),
+  pr: pr?.number ?? state.pr ?? null,
+  buttons_message_id: msg.id,
+});
 
 function normalisePath(p) {
   const s = truncate(p || "/", 200);

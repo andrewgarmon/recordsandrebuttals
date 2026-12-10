@@ -86,17 +86,19 @@ Action fails and the site keeps serving the last good data.
 
 ## Discord → Claude
 
-Anyone in the club's Discord can ask for a change to the site with
-`/claude <request>`. Claude builds it on a branch, the thread gets a preview
-link, and one click ships it. No server runs anywhere: a Cloudflare Worker
+Anyone in the club's Discord can talk to Claude about the site with
+`/claude <message>`: ask whether something's possible, float an idea, or ask
+for a change. It's a conversation in a thread, like Claude Code. When Claude
+changes something, it builds on a branch, the thread gets a preview link, and
+one click ships it. No server runs anywhere: a Cloudflare Worker
 answers Discord, and GitHub Actions does the rest.
 
 ```
 Discord ──/claude, buttons, forms──► discord-bot/ (Cloudflare Worker)
    ▲                                   │ checks Discord's signature and the server ID,
    │                                   │ answers within 3 s, then in the background:
-   │                                   ├─► GitHub issue (one per request: the request and
-   │                                   │   every answer and change request; hidden state
+   │                                   ├─► GitHub issue (one per thread: every message in
+   │                                   │   the conversation, as comments; hidden state
    │                                   │   block links thread ⇄ issue ⇄ branch ⇄ PR)
    │                                   ├─► repository_dispatch ─► discord-claude.yml
    │                                   │     job claude  (read-only token, no Discord token):
@@ -115,22 +117,26 @@ Discord ──/claude, buttons, forms──► discord-bot/ (Cloudflare Worker)
 
 | File | Job |
 | --- | --- |
-| `discord-bot/src/index.js` | The Worker: Ed25519 signature check, server check, `/claude`, the Answer / Request changes forms, Ship it. |
+| `discord-bot/src/index.js` | The Worker: Ed25519 signature check, server check, `/claude`, the Reply form, Ship it. |
 | `discord-bot/src/shared.js` | What the Worker and the workflows share: the issue's state block, button IDs, `PROTECTED_PATHS`. |
 | `discord-bot/register-commands.mjs` | Registers `/claude` in the server. |
 | `discord-bot/protect-main.sh` | Creates the ruleset that makes `main` require passing checks. |
-| `.github/workflows/discord-claude.yml` | One Claude run per request, answer, change request or build fix. |
+| `.github/workflows/discord-claude.yml` | One Claude run per message (`/claude` or Reply) or build fix. |
 | `.github/workflows/discord-gate.yml` | Posts the preview and buttons once a branch's checks finish. |
 | `.github/discord/` | The scripts those workflows run (`context.mjs` builds Claude's prompt from the issue; `publish.mjs`, `gate.mjs`, `notify-failure.mjs` talk to Discord). |
 
-How a request goes: the bot replies and opens a thread. Claude either asks one
-question (an **Answer** button opens a form) or makes the change. When the
-preview is up, the thread gets a short summary, the link and **Looks good,
-ship it** / **Request changes**. Request changes sends the note back to Claude,
-which pushes to the same branch, and a new preview follows. Ship it merges
-the exact commit that was previewed, and only if every check passed. If a
-check fails, Claude gets one try to fix it; if that fails too, the thread is
-told. Errors anywhere are posted to the thread.
+How a thread goes: the bot opens a thread and Claude replies there. It
+answers, asks, or makes the change, whatever the message calls for, with
+the whole thread in front of it. Every Claude message has a **Reply** button,
+which opens a form; that's how people keep talking (the bot can't read plain
+thread messages without a server that's always connected). Each reply is
+a new Claude run, so answers take a minute or two. When Claude changes
+something, the change is pushed to the thread's branch and, once its checks
+pass, the thread gets the preview link and **Looks good, ship it**. Ship it
+stays on offer while people keep talking, until Claude changes something
+again. It merges the exact commit that was previewed, and only if every check
+passed. If a check fails, Claude gets one try to fix it; if that fails too,
+the thread is told. Errors anywhere are posted to the thread.
 
 ### Keeping it contained
 
@@ -190,7 +196,7 @@ Anyone in the server can start a run, so:
 9. **Protect main:** `sh discord-bot/protect-main.sh` (needs `gh` logged in as
    an admin). The Discord workflows read its list of checks; without it they
    wait for the checks in `DEFAULT_REQUIRED` (`.github/discord/lib.mjs`).
-10. Try `/claude change the footer text to say hi` in the server.
+10. Try `/claude could the footer say hi?` in the server.
 
 Changes to `discord-bot/` reach Discord only when you run `npx wrangler@4 deploy`
 there again. Changes to `.github/` apply once merged to `main`.

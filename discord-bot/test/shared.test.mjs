@@ -7,7 +7,7 @@ import {
   newIssueBody,
   parseCustomId,
   parseState,
-  reviewButtons,
+  threadButtons,
   withState,
 } from "../src/shared.js";
 import { evaluateChecks, previewUrlFromBranch, previewUrlFromCheck } from "../../.github/discord/lib.mjs";
@@ -25,19 +25,20 @@ test("custom ids parse strictly", () => {
   const sha = "a".repeat(40);
   assert.deepEqual(parseCustomId(`ship:12:34:${sha}`), { action: "ship", issue: 12, pr: 34, sha });
   assert.equal(parseCustomId("ship:12:34:abc"), null);
-  assert.deepEqual(parseCustomId("changes:5"), { action: "changes", issue: 5 });
-  assert.equal(parseCustomId("changes:-1"), null);
+  assert.deepEqual(parseCustomId("reply:5"), { action: "reply", issue: 5 });
+  assert.deepEqual(parseCustomId("reply-modal:5"), { action: "reply-modal", issue: 5 });
+  assert.equal(parseCustomId("reply:-1"), null);
   assert.equal(parseCustomId("rm:5"), null);
-  for (const row of reviewButtons(12, 34, sha, "https://x")) {
+  for (const row of threadButtons(12, { pr: 34, sha, previewUrl: "https://x" })) {
     for (const b of row.components) assert.ok(!b.custom_id || b.custom_id.length <= 100);
   }
 });
 
 test("disabled() switches off buttons but keeps links", () => {
-  const rows = disabled(reviewButtons(1, 2, "b".repeat(40), "https://p"));
-  const [ship, changes, link] = rows[0].components;
+  const rows = disabled(threadButtons(1, { pr: 2, sha: "b".repeat(40), previewUrl: "https://p" }));
+  const [ship, reply, link] = rows[0].components;
   assert.equal(ship.disabled, true);
-  assert.equal(changes.disabled, true);
+  assert.equal(reply.disabled, true);
   assert.equal(link.disabled, undefined);
 });
 
@@ -78,4 +79,9 @@ test("preview URL comes from the Workers Builds check", () => {
     previewUrlFromBranch("discord/issue-12", "recordsandrebuttals", "andrew-garmon"),
     "https://discord-issue-12-recordsandrebuttals.andrew-garmon.workers.dev",
   );
+});
+
+test("Reply alone until there's a passing preview", () => {
+  const [row] = threadButtons(3);
+  assert.deepEqual(row.components.map((b) => b.custom_id), ["reply:3"]);
 });
