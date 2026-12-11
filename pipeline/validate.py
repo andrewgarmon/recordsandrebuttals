@@ -272,6 +272,8 @@ def _check_master(layout: _Layout, rows: list[_Row], half: list[_Row], today: da
                 continue
             given.append(s)
             for i, which in ((fi, "favorite"), (li, "least favorite")):
+                if which == "least favorite" and s == SCORE_MAX:
+                    continue  # a perfect score has no least favorite
                 if i is not None and not r.cells[i]:
                     out.append(_issue(MASTER, r, "check", name, f"Scored but no {which} track", category="tracks"))
         avg = _parse_score(r.average)

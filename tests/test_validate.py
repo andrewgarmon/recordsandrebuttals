@@ -134,6 +134,14 @@ def test_scores_need_their_track_picks():
     assert {i["category"] for i in out["issues"]} == {"tracks"}
 
 
+def test_a_perfect_score_needs_no_least_favorite():
+    header = HEADER.rstrip("\n") + ",Worst,Alice,Bob,Carol\n"
+    row = "4/1/2024,Alice,Artist A,Album A,1990,Rock,100,90,80,90,90,,Song,Song,Song,,,,"
+    out = validate.validate(header + row + "\n", {}, TODAY)
+    # Alice gave 100, so her blank least favorite is fine; Bob and Carol owe one.
+    assert problems(out, category="tracks") == {(2, "Bob", "Scored but no least favorite track"), (2, "Carol", "Scored but no least favorite track")}
+
+
 def test_albums_without_a_spotify_link_are_listed(monkeypatch):
     import lookups
 
