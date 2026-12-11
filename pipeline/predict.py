@@ -2,8 +2,7 @@
 
 One regression for the whole club, with a personal adjustment on top::
 
-    predicted = club average
-              + listener's anchor        (their usual, pulled toward the club's)
+    predicted = listener's usual         (their plain average; the club's for a newcomer)
               + genre                    (by the primary genre's shares: Pop Rock is half Pop, half Rock)
               + subgenre                 (the Genre column's other names: Boom Bap, Pop Rock, ...)
               + requester                (whose pick it is: others' picks only)
@@ -61,7 +60,6 @@ OWN_PICK = "Own pick"
 # across a wide range around these.
 LAMBDA_CLUB = 10.0      # club-wide effects
 LAMBDA_PERSONAL = 10.0  # a listener's own effects, on top of the club's
-LAMBDA_ANCHOR = 5.0     # a listener's anchor, away from the club average
 HALF_LIFE = 40.0
 HUBER = 8.0             # points: misses bigger than this are down-weighted
 REWEIGHTS = 10          # robust refits at most (each is a full ridge fit)
@@ -154,12 +152,11 @@ def features(inputs: dict[str, Any], listener: str, sc: dict[str, list[float]]) 
 class Model:
     """Fitted effects. ``predict`` works for any listener and any features."""
 
-    def __init__(self, club_mean: float, listener_means: dict[str, float], anchors: dict[str, float],
+    def __init__(self, club_mean: float, listener_means: dict[str, float],
                  club: dict[str, dict[str, float]], personal: dict[str, dict[str, dict[str, float]]],
                  sc: dict[str, list[float]]):
-        self.club_mean = club_mean            # (recency-weighted) mean of every score
-        self.listener_means = listener_means  # each listener's plain average: "their usual"
-        self.anchors = anchors                # each listener's offset from club_mean
+        self.club_mean = club_mean            # (recency-weighted) mean of every score: a newcomer's start
+        self.listener_means = listener_means  # each listener's plain average: "their usual", where guesses start
         self.club = club
         self.personal = personal
         self.scales = sc
@@ -169,20 +166,18 @@ class Model:
 
     def predict(self, listener: str, feats: list[Feature]) -> tuple[float, dict[str, float]]:
         """The guess and its parts. The parts add up to the guess minus the
-        listener's usual; ``anchor`` is how far their starting point sits from it."""
-        start = self.club_mean + self.anchors.get(listener, 0.0)
+        listener's usual."""
+        start = self.listener_means.get(listener, self.club_mean)
         parts = {f: 0.0 for f in FACTORS}
         for f, level, x in feats:
             parts[f] += x * self.effect(listener, f, level)
         guess = start + sum(parts.values())
-        parts["anchor"] = start - self.listener_means.get(listener, self.club_mean)
         return guess, parts
 
     def to_json(self) -> dict[str, Any]:
         return {
             "club_mean": self.club_mean,
             "listener_means": self.listener_means,
-            "anchors": self.anchors,
             "club": self.club,
             "personal": self.personal,
             "scales": self.scales,
@@ -198,7 +193,7 @@ def fit(rows: list[Row], sc: dict[str, list[float]], start: Model | None = None)
     refit quickly with one album left out.
     """
     if not rows:
-        return Model(0.0, {}, {}, {f: {} for f in FACTORS}, {}, sc)
+        return Model(0.0, {}, {f: {} for f in FACTORS}, {}, sc)
     last = max(aid for _, _, aid, _ in rows)
     wt = [0.5 ** ((last - aid) / HALF_LIFE) for _, _, aid, _ in rows]
     club_mean = sum(w * s for w, (_, s, _, _) in zip(wt, rows)) / sum(wt)
@@ -211,8 +206,6 @@ def fit(rows: list[Row], sc: dict[str, list[float]], start: Model | None = None)
     cols: dict[tuple, list[tuple[int, float]]] = defaultdict(list)
     penalty: dict[tuple, float] = {}
     for i, (lst, _, _, feats) in enumerate(rows):
-        cols[("anchor", lst)].append((i, 1.0))
-        penalty[("anchor", lst)] = LAMBDA_ANCHOR
         for f, level, x in feats:
             cols[("club", f, level)].append((i, x))
             cols[("personal", lst, f, level)].append((i, x))
@@ -222,13 +215,11 @@ def fit(rows: list[Row], sc: dict[str, list[float]], start: Model | None = None)
     theta = {key: 0.0 for key in cols}
     if start is not None:
         for key in theta:
-            if key[0] == "anchor":
-                theta[key] = start.anchors.get(key[1], 0.0)
-            elif key[0] == "club":
+            if key[0] == "club":
                 theta[key] = start.club.get(key[1], {}).get(key[2], 0.0)
             else:
                 theta[key] = start.personal.get(key[1], {}).get(key[2], {}).get(key[3], 0.0)
-    resid = [s - club_mean for _, s, _, _ in rows]
+    resid = [s - listener_means[lst] for lst, s, _, _ in rows]
     for key, members in cols.items():
         if theta[key]:
             for i, x in members:
@@ -255,17 +246,14 @@ def fit(rows: list[Row], sc: dict[str, list[float]], start: Model | None = None)
         if settled:
             break
 
-    anchors: dict[str, float] = {}
     club: dict[str, dict[str, float]] = {f: {} for f in FACTORS}
     personal: dict[str, dict[str, dict[str, float]]] = {lst: {} for lst in listener_means}
     for key, v in theta.items():
-        if key[0] == "anchor":
-            anchors[key[1]] = v
-        elif key[0] == "club":
+        if key[0] == "club":
             club[key[1]][key[2]] = v
         else:
             personal[key[1]].setdefault(key[2], {})[key[3]] = v
-    return Model(club_mean, listener_means, anchors, club, personal, sc)
+    return Model(club_mean, listener_means, club, personal, sc)
 
 
 def _rows(data: ClubData, sc: dict[str, list[float]]) -> list[Row]:
@@ -339,10 +327,10 @@ def _level_text(factor: str, inputs: dict[str, Any], feats: list[Feature]) -> li
 
 
 def _reasons(parts: dict[str, float], inputs: dict[str, Any], feats: list[Feature]) -> list[dict[str, Any]]:
-    present = {f for f, _, _ in feats} | {"anchor"}
+    present = {f for f, _, _ in feats}
     out = [
         {"factor": f, "label": FACTOR_LABELS.get(f, ""), "levels": _level_text(f, inputs, feats), "effect": parts[f]}
-        for f in (*FACTORS, "anchor")
+        for f in FACTORS
         if f in present
     ]
     return sorted(out, key=lambda r: -abs(r["effect"]))
