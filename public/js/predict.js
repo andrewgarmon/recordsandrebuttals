@@ -6,7 +6,6 @@ function levelText(factor, levels) {
   if (factor === "own") return "own pick";
   if (factor === "age") return `${levels[0]} years old`;
   if (factor === "trend") return "lately";
-  if (factor === "anchor") return "toward the club's usual";
   return levels.join(" / ");
 }
 
@@ -37,13 +36,12 @@ function predictFeatures(inputs, listener) {
 
 function predictScore(listener, inputs) {
   const m = DATA.predictions.model;
-  const start = m.club_mean + (m.anchors[listener] ?? 0);
+  const start = m.listener_means[listener] ?? m.club_mean;
   const parts = {};
   for (const [f, level, x] of predictFeatures(inputs, listener)) {
     parts[f] = (parts[f] ?? 0) + x * ((m.club[f]?.[level] ?? 0) + (m.personal[listener]?.[f]?.[level] ?? 0));
   }
   const total = start + Object.values(parts).reduce((a, b) => a + b, 0);
-  parts.anchor = start - (m.listener_means[listener] ?? m.club_mean);
   return { predicted: Math.max(SCALE.min, Math.min(SCALE.max, total)), parts };
 }
 
@@ -268,7 +266,7 @@ function renderPredict() {
   }
 
   $("#predict-note").textContent =
-    `Each guess starts from the listener's usual score, pulled a little toward the club's (an unusually high or low average is partly luck of the draw), ` +
+    `Each guess starts from the listener's usual score (their average over everything), ` +
     `then adjusts for the album: its genre and subgenres, whose pick it is (people score their own picks higher), how popular it is, how old the record was when picked, and how our scores have drifted lately. ` +
     `Each adjustment combines the whole club's taste with the listener's own, leaning on the club's where they've heard few albums like it, and recent albums count more than old ones. ` +
     `A score far off what the model expected counts for less, so one bomb doesn't redraw someone's taste. ` +

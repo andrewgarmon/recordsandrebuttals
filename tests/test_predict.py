@@ -135,14 +135,14 @@ def test_predictions_cover_the_upcoming_album_and_beat_the_average():
     assert p["upcoming"][0]["details"] == {"genre": ["Jazz"], "subgenre": [], "year": None, "popularity": None}
     preds = {x["listener"]: x for x in p["upcoming"][0]["predictions"]}
     assert preds["X"]["predicted"] > preds["Z"]["predicted"]  # X loves jazz
-    assert {r["factor"] for x in preds.values() for r in x["reasons"]} <= set(p["factors_used"]) | {"anchor"}
+    assert {r["factor"] for x in preds.values() for r in x["reasons"]} <= set(p["factors_used"])
     own = next(r for r in preds["Y"]["reasons"] if r["factor"] == "own")
     assert own["levels"] == [predict.OWN_PICK] and own["effect"] > 2
     assert p["accuracy"]["model_mae"] < p["accuracy"]["baseline_mae"]
     assert set(p["accuracy"]["listeners"]) == set(LISTENERS)
     assert p["levels"]["genre"] == ["Jazz", "Rock"]
     assert p["next_trend"] == 41
-    assert "anchors" in p["model"] and "scales" in p["model"]
+    assert "listener_means" in p["model"] and "scales" in p["model"]
 
 
 def test_reasons_name_levels():
