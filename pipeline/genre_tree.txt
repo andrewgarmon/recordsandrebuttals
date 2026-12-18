@@ -124,6 +124,7 @@ Pop
   French Pop
   Progressive Pop
   Pop Reggae
+  Jazz Pop
 
 R&B / Soul / Funk
   Contemporary R&B
@@ -134,6 +135,7 @@ R&B / Soul / Funk
     Neo-Soul
     Psychedelic Soul
     Pop Soul
+  Funk
 
 Dance
   Disco
